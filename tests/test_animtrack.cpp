@@ -867,6 +867,20 @@ DeplacementDuPieton(void)
 	VERIF(Pres(p.vitesseAnim.x, 0.0f) && std::fabs(p.vitesseAnim.y - 1.5f) < 1e-4f && p.vitesseAnim.z == 0.0f);
 	VERIF(p.Appliquer(dt));
 	VERIF(std::fabs(p.pos.y - 0.05f) < 1e-6f && Pres(p.pos.x, 0.0f) && std::fabs(p.vitesse.y - 1.5f) < 1e-4f);
+	// Le sol (la fin de FUN_0047d510 sans le bit 0x2) : l'octet +0x16cc baissé, rien ; levé, à 1,5 m sous +0x16d0, z est
+	// posé 1,44 m dessous ; à 1,3 m, la vitesse en z gagne +0x1d58 × dt et z avance de la moyenne ; à 1 m, rien.
+	{
+		CDeplacementPieton s;
+		s.hauteurSol = 10.0f; s.pos.z = 8.5f; s.Sol(dt);
+		VERIF(s.pos.z == 8.5f);
+		s.sol = true; s.Sol(dt);
+		VERIF(Pres(s.pos.z, 8.56f));
+		s.pos.z = 8.7f; s.gravite = -3.0f; s.vitesse.z = 0.6f; s.Sol(dt);
+		VERIF(Pres(s.vitesseZAvant, 0.6f) && Pres(s.vitesse.z, 0.5f) && Pres(s.pos.z, 8.7f + 0.55f * dt));
+		s.pos.z = 9.0f; s.vitesse.z = 0.0f; s.Sol(dt);
+		VERIF(s.pos.z == 9.0f && s.vitesse.z == 0.0f);
+		printf("le sol : à 1,5 m sous la hauteur, posé à %.2f m dessous ; à 1,3 m, la vitesse en z passe de 0,6 à 0,5 m par pas\n", 10.0f - 8.56f);
+	}
 	// Au cap π/2, l'avant du piéton est (−1 ; 0) : le même déplacement le mène vers les x négatifs.
 	CDeplacementPieton q; q.cap = 1.5707964f; q.deplAnim = CVector(0.0f, 0.05f, 0.01f);
 	VERIF(q.Appliquer(dt));

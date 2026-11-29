@@ -32,6 +32,8 @@ struct CDeplacementPieton {
 	bool fige = false;                // le bit 0x1 de +0x1bd : la vitesse tombe à 0, rien ne bouge
 	bool chute = false;               // les bits 0x1 et 0x2 de l'octet +0x1e24 (FUN_00473200) ; leur écriture n'est pas lue
 	float gravite = 0.0f;             // +0x1d58 : ce que la vitesse en z perd par pas de CTimer (FUN_00473200)
+	bool sol = false;                 // l'octet +0x16cc : la hauteur +0x16d0 tient le piéton (son écriture n'est pas lue)
+	float hauteurSol = 0.0f;          // +0x16d0
 	CVector posAvant;                 // +0x1564 : la position d'où la vitesse est refaite après une rotation (supposé : celle
 	                                  // du début de l'image ; son écriture n'est pas lue)
 
@@ -87,6 +89,21 @@ struct CDeplacementPieton {
 		vitesse.z -= gravite * dt;
 		return false;
 	}
+	// La fin de FUN_0047d510 sans le bit 0x2 de +0x1bc (lue à l'assembleur de 0x47d916 à 0x47d9e8) : rien si l'octet
+	// +0x16cc est nul. Sinon, avec e = z − (+0x16d0) (de la matrice +0x14 quand le piéton en a une, sinon +0x4) :
+	// e < −1,45 (le réel 0x90d068) pose z = (+0x16d0) − 1,44 (le double 0x90d060) ; sinon e < −1,25 (0x90d05c) : la
+	// vitesse en z est gardée en +0x1704, **augmentée** de +0x1d58 × CTimer::ms_fTimeStep (fadd, là où FUN_00473200 la
+	// retire), et z += (vz + +0x1704) × 0,5 (le double 0x8ff1f8) × dt ; sinon rien.
+	void Sol(float dt) {
+		if(!sol) return;
+		float e = pos.z - hauteurSol;
+		if(e < -1.45f){ pos.z = (float)((double)hauteurSol - 1.440000057220459); return; }
+		if(!(e < -1.25f)) return;
+		float f = gravite * dt;
+		vitesseZAvant = vitesse.z;
+		vitesse.z = vitesse.z + f;
+		pos.z = (float)((double)(vitesse.z + vitesseZAvant) * 0.5 * dt + pos.z);
+	}
 	// FUN_00472cd0 (lue en entier, 52 octets) : le quaternion remis à l'identité (0, 0, 0, 1).
 	void RotationIdentite(void) { rotAnim[0] = rotAnim[1] = rotAnim[2] = 0.0f; rotAnim[3] = 1.0f; }
 	// FUN_00432bc0(x1, y1, x2, y2) (lue en entier de 0x432bc0 à 0x432c9d) : l'angle de (dx, dy) = (x2 − x1, y2 − y1), dans
@@ -118,7 +135,7 @@ struct CDeplacementPieton {
 	//   le quaternion à l'identité (00472cd0), **la vitesse +0x1708, puis +0x124 en x et y, prend la position moins
 	//   +0x1564** (FUN_00414a20, sans division par dt), le cap +0x1700 celui de l'avant ; puis la suite commune (0x47d8dd :
 	//   le bit 0x2 de +0x1bc), sans la vitesse en z des animations ni l'octet +0x1558.
-	// - non refait : ce qui suit sans le bit 0x2 quand l'octet +0x16cc est levé (de 0x47d916 à 0x47d9e6, le sol).
+	// - sans le bit 0x2 de +0x1bc, à la fin des deux branches : Sol (de 0x47d916 à 0x47d9e6).
 	// Rend faux quand une branche non refaite est prise (rien n'est alors bougé de plus).
 	bool Appliquer(float dt) {
 		VitesseDesAnimations(dt);
@@ -146,6 +163,7 @@ struct CDeplacementPieton {
 			vitesse.x = vitesseAnim.x; vitesse.y = vitesseAnim.y;
 			CapDeLAvant();
 			if(pese) pos.z = (vitesseZAvant + vitesse.z) * 0.5f * dt + pos.z;
+			else Sol(dt);
 			return true;
 		}
 		if(!sansPlat){
@@ -162,6 +180,7 @@ struct CDeplacementPieton {
 			vitesse.z = vitesseAnim.z;
 			pos.z = vitesse.z * dt + pos.z;
 		}
+		Sol(dt);
 		return true;
 	}
 };
