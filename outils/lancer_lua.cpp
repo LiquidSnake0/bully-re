@@ -6303,15 +6303,46 @@ TetherLoco(int ped, CActionController::Laisse &l, bool premiere)
 	return true;
 }
 
+// **La partie perdue du joueur** : FUN_00479110 (l'emplacement 42 de CPed, lu de 0x4793b2 à 0x4793bf) appelle, pour le
+// joueur, FUN_004311e0(arrêté, mort, évanoui) sur 0xbd1078 avec arrêté = le premier argument (l'octet +0x18 de la piste
+// Death, que FUN_0060fdc0 passe avec 0, lue en entier), mort = arrêté nul (sete cl), évanoui = le second argument (0).
+// FUN_004311e0 (lue à l'assembleur de 0x4311e0 à 0x43130c ; 436 octets) : l'emplacement de mission actif est celui que
+// rend 006aa630 (lue : le second, 0x20c4240, s'il est actif, sinon le premier, 0x20c415c) ; actif selon 006aa290 (lue :
+// un indice qui n'est pas −1 et un état qui n'est ni 0, ni 1, ni 0xb). Sans mission active, un mort qui n'est pas arrêté
+// affiche « DEAD » (« SLEEP » évanoui, 00707390) et pose l'octet 0x20c87a8. Avec une mission active, les deux
+// emplacements (006aa530 : +0x5a0, puis 006aa520 : +0x4bc) reçoivent 006aa1a0(0, arrêté, mort, 1, …, évanoui) : lue en
+// entier, elle ne fait rien si l'état de l'emplacement (+8) n'est pas 4 ; sinon, s'il faut l'afficher, M_FAIL_BUSTED
+// (arrêté), M_FAIL_DEAD (mort) ou M_FAIL_PASSOUT, puis l'état passe à 0xc : **la mission échoue**. La suite de
+// FUN_004311e0 (de 0x4312dc : 005d7f70 et la suite, l'octet +0x2df5) n'est pas refaite. Supposé : l'état 4 est celui
+// où main tourne (DEROULEMENT), MissionCleanup qui tourne (NETTOYAGE) ne compte pas pour active, et l'échec arrête main
+// comme MissionFail.
+static void ArreterMain(void);
+static void
+PartiePerdueDuJoueur(bool arrete, bool evanoui)
+{
+	bool mort = !arrete;
+	if(mission.etat == AUCUNE || mission.etat == NETTOYAGE){
+		if(!arrete && mort) printf("%6.2f s  la partie perdue du joueur (FUN_004311e0) : sans mission active, « %s »\n", maintenant / 1000.0, evanoui ? "SLEEP" : "DEAD");
+		return;
+	}
+	if(mission.etat != DEROULEMENT) return;
+	printf("%6.2f s  la partie perdue du joueur (FUN_004311e0) : la mission %s échoue (%s)\n", maintenant / 1000.0, mission.nom.c_str(),
+	       arrete ? "M_FAIL_BUSTED" : mort ? "M_FAIL_DEAD" : "M_FAIL_PASSOUT");
+	mission.reussie = false;
+	ArreterMain();
+}
+
 // Les pistes Death qui se lancent (FUN_0060fdc0 → l'emplacement 42 de CPed, FUN_00479110) : le piéton meurt
-// (CScriptPedPool::Mourir), sauf déjà mort ou immortel.
+// (CScriptPedPool::Mourir), sauf déjà mort ou immortel ; le joueur perd la partie (PartiePerdueDuJoueur).
 static void
 AppliquerMorts(int ped, CActionController &c)
 {
 	for(const CActionController::Mort &d : c.mortsLancees)
-		if(pietons.Mourir(ped, maintenant))
+		if(pietons.Mourir(ped, maintenant)){
 			printf("%6.2f s  piéton %d : piste Death (%d), il meurt, %.0f points de vie\n", maintenant / 1000.0, ped, d.octet,
 			       pietons.Acceder(ped)->sante);
+			if(ped == SCRIPT_PED_JOUEUR) PartiePerdueDuJoueur(d.octet != 0, false);
+		}
 	c.mortsLancees.clear();
 }
 
