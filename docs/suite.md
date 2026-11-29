@@ -147,30 +147,29 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             1. **la rotation de l'image, sa source** : l'application est recréée le 26.11 (`CDeplacementPieton::
-                TournerParImage`, `FUN_00468300`, la branche 0x47d7df de `FUN_0047d510` et celle de CPhysical, test_animtrack),
-                mais [lecteur+0xa8] reste l'identité dans l'outil. Lu : seule 006b6900 (1 359 octets) reçoit le quaternion
-                dans l'évaluation d'une place (`FUN_006b6e50`, 0x6b6fb6), pour les enregistrements aux bits 6 et 7 (0xc0 :
-                553 des 3 365 animations de MAINPED.HXD, dont C_PLAYER\RUNSTOP180, GRAP_MISS, GROUND_ONBACK, test_hxd) ;
-                006b6900 commence par 006be250 sur le dernier os (rang +0x5c du dictionnaire moins 1) à l'instant d'avant
-                (+8), rend la translation si l'instant n'a pas reculé ou si la place ne boucle pas (de 0x6b6900 à 0x6b6a7f,
-                avec 006b3cc0, 00414a20 et 00412850, non refaits), puis, si le squelette porte le haché 0x6b6f323, deux
-                cas d'animations (hachés 0x23f12ad6 et 0x44a81d7) tirent un hasard (00446720) ; la suite (de 0x6b6c03 à
-                0x6b6e4c : 00413d10, 00412920, 00413930, 00414560) n'est pas lue. Puis le mélange des rangs dans 006be730
-                (de 0x6be7cc à 0x6bed08, non lu pour les quaternions ; la copie dans [lecteur+0xa8] est en 0x6bed40, dans
-                l'ordre x, y, z, w de la pile). Restent supposés dans l'application : +0x1564 (la position du début de
-                l'image), 00775ef0 (NiQuaternion::FromRotation), le cap avec matrice (le même que sans, supposé) ;
-             2. **le joueur hors des gestes de l'outil** : depuis 6163b33, tant qu'une couche de locomotion est posée à son
+             1. **la rotation de l'image : faite le 29.11** (voir « Fait »). 006b6900 est recréée (`AgrRotationImage`,
+                `AgrDeplacementRotation`, src/anim/Agr.h) et branchée (`DeplacementDuLecteur`) ; la rotation atteint
+                `CDeplacementPieton::rotAnim` et le cap. **Elle ne se voit dans aucune des sept missions** : les
+                animations 0xc0 qu'elles jouent (WRITHE_BACK_GEN, HIT_KD_DROP, PUNCH_SLOP_1, GROUND_BOUNCE_LEGSUP,
+                HEAVY_PUNCH_2, NIS\1_07_BUCKYPICKUP) rendent toutes l'identité (ARROW n'y tourne pas, mesuré). Elle se
+                voit dans test_hxd (RUNSTOP180 : 180,0°) et dans un essai de l'outil : 1_01 avec `--jouer
+                "/Global/GrappleLoco/#1b181a62/#562097bd/#0b57e31d/#0996cfd5:Act/GrappleLoco.act@5"` (le tour de la prise
+                GRAP_TURN_CW_GV) : « le piéton 0 a tourné de −8,6° … sur 0,20 s » à 5,25 s. Les arbres qui les citent
+                (lecteur d'arbres de la séance) : RUNSTOP180 dans `NPC1_09.cat` (sous #46839b0c/#0ec298f9/Locomotion/
+                #0976d4d8/…), GRAP_TURN_* dans `GrappleLoco.cat`, et l'un des trois dans `SledgeHammer.cat`. Restent supposés : la pose de l'appelante à l'instant +4 est celle de 006be250 ;
+                00413930 (lue en partie) sans effet ; l'inverse d'un quaternion nul (non vu) ; le squelette
+                MODELS\PEDS\PLAYER est celui du seul joueur ;
+             2. **le prochain chantier : le joueur hors des gestes de l'outil** : depuis 6163b33, tant qu'une couche de locomotion est posée à son
                 rang 1, le joueur n'avance pas de ses animations (supposé) ; sans cette règle, ses arrêts (RunStop,
                 WalkStop) le portaient au-delà du piéton visé et 1_03 (le joueur meurt) et 1_05 (Algie) échouaient. Les
                 autres pistes spawn de Player.act restent déroulées une fois dans son contrôleur (seule ../Locomotion a le
                 sien, `LocomotionDuJoueur`) ;
-             3. **la mort du joueur ne fait pas échouer la mission dans l'outil** : vu dans 1_03 au commit d3dd722 (le
-                joueur meurt à 80,55 s, la mission se dit réussie) ; la vérification compte désormais les morts du joueur
-                (« morts du joueur » : 0 partout depuis 7eee480). Le chemin du jeu (qui appelle l'échec) n'est pas lu ;
+             3. **la mort du joueur fait échouer la mission : fait le 29.11** (`PartiePerdueDuJoueur`, FUN_004311e0, voir
+                « Fait »). Non refait : la suite de FUN_004311e0 depuis 0x4312dc (005d7f70, 005d9ac0 et la suite, l'octet
+                +0x2df5) ; le « DEAD » hors mission n'a pas de suite dans l'outil ;
              4. dans `FUN_0047d510`, non refaits : la méthode +0x90 du piéton, 0047a130 (lue de son début à 0x47a209 : pas
                 un compte de stats, elle lit +0x1744, +0x1758, l'octet +0x16cc et la vitesse de l'intention, non refaite),
-                la branche du sol (l'octet +0x16cc, de 0x47d916 à 0x47d9e6) ; supposé : le piéton pèse ; la valeur de
+                la branche du sol est faite le 29.11 (`Sol`, mais l'écriture de +0x16cc et +0x16d0 n'est pas lue : l'outil laisse l'octet baissé) ; 0047a130 est le glissement (+0x18d8, LocomotionSlideTrack, un test de collision par 00479e70) ; supposé : le piéton pèse ; la valeur de
                 +0x1334 à la création (l'outil suppose 1) ; LocomotionJump (0060d630, 0060e0e0) et PedReset (006162d0) ;
              5. supposé dans l'outil : **un piéton que l'outil a déplacé à l'image d'avant n'avance pas de ses
                 animations**, et une marche de l'outil sans couche de locomotion vivante garde le pas de l'outil ;
@@ -180,8 +179,13 @@ chantier. Un point fini passe en bas, avec son commit.
              7. les commandes de missions dépendent des arrivées des piétons : `1_04` (les tirs posés sur la première
                 séance d'exercice de chaque jock, tirs104.py de la séance du 26.11), `1_05` (le bully 3 avant le 2),
                 `1_03` (la dalle de Davis à 19 s) ; toute nouvelle vitesse les déplacera encore ;
-             8. la troncature à l'image de 006be250 (u × 511, ou × 65 535) n'est pas refaite : l'outil interpole entre
-                les clés ; 006bd470 et 006bd660 ne sont pas lues ;
+             8. la troncature à l'image de 006be250 (u × 511, ou × 65 535) n'est pas refaite. Lu le 29.11 (006be250 de
+                0x6be337 à 0x6be427 ; 006bd470 et 006bd660 dans l'index) : l'entier tronqué ne sert qu'à chercher les clés
+                qui encadrent l'instant (006bd470 compare au mot de la clé >> 4 & 0xff80, 006bd660 au mot +2 de la clé) ;
+                l'interpolation est faite par la fonction du type ([esi+0x44], appelée en 0x6be425) avec le réel
+                u = t / durée (fst [esi+4]). La différence avec l'outil ne tient donc qu'aux bords (un instant à moins
+                d'une image d'une clé). Non lu : la fonction de chaque type ; le cas des drapeaux 0x40 et 0x8 de
+                l'enregistrement (+0x18), où le dernier os n'est pas décodé (le compte +0x2c moins 1, 0x6be3e0) ;
            - **l'autre branche de 00613480** (l'octet 76 de la piste, de 0x613623 à 0x614f71 : 35 pistes sur 343 dans les
              arbres globaux, aucune couche prise dans les missions) et le virage : 00608220 (680 octets, lue le 23.11
              sans être refaite : le cap par 00432bc0 ; si la cible n'est pas le vecteur nul, le côté (y, −x, 0) normé,
@@ -198,10 +202,7 @@ chantier. Un point fini passe en bas, avec son commit.
            **Lu et écarté, à ne pas relire** : 006b5990 (71 octets) et 006be600 (213 octets), des listes de rappels sans
            rapport avec la pose ; 00608760 n'est pas la cadence (17.11) ;
         c. **la fin de l'évaluation de la pose (006be730) : lue en entier le 23.11**, le mélange du déplacement refait
-           (voir « Fait »). Restent, non lus ou non refaits : **006b6900** (le déplacement d'une place dont
-           l'enregistrement porte les bits 7 et 6 ; lue de 0x6b6900 à 0x6b6a7f le 23.11 sans être refaite : ret 0x14,
-           elle appelle 006be250 sur l'objet 0x20c4910, puis deux fois 006b3cc0 et mêle par 00414a20 et 00412850 ;
-           006be250 n'est pas lue ; deux lignes des missions en dépendent, 1_02 à 69,70 s et 1_07 à 145,03 s) ; la
+           (voir « Fait »). Restent, non lus ou non refaits : (006b6900 est recréée le 29.11) ; la
            méthode +0x18 d'une couche (celle qui dit si une gardée compte) ; **006b4350** (lue le 23.11, non refaite :
            elle remplit les éléments de 0x34 octets de [lecteur+0x14] depuis la pose de référence de son descripteur,
            par la fonction +0x3c et le pas +0x24 de celui-ci) ; la fin de 006be730 n'est écrite qu'en commentaire
@@ -432,6 +433,20 @@ chantier. Un point fini passe en bas, avec son commit.
      cookies du compte, rien à voir avec la rétro-ingénierie).
 
 ## Fait
+
+- La rotation de l'image, sa source ; la partie perdue du joueur ; le sol de CPed::ApplyMoveSpeed (29.11 ; 5839cc3, 1d325bf,
+  612d855, 04e17b6). **006b6900 lue en entier et recréée** (5839cc3 : `AgrRotationImage`, `AgrProduitQuat`,
+  `AgrDeplacementRotation`, src/anim/Agr.h) : l'os ARROW, qAv et tAv par 006be250 à l'instant d'avant, qIci et tIci dans
+  la pose ; au tour de boucle, (dernière − première) − tAv + tIci sans quaternion ; sinon le quaternion inverse(qAv) ⊗ qIci
+  et la translation (dx, dy) tournée par l'inverse, dz gardé ; le joueur (MODELS\PEDS\PLAYER, haché 0x6b6f323) a deux
+  tours de prise (GRAP_TURN_CW_GV 0x23f12ad6, GRAP_TURN_CCW_GV 0x44a81d7) faits d'un pas de 1,333 × la durée de l'image
+  (00446720 rend la durée de l'image en ms : **pas un hasard**, ce que disait la suite) ; test_hxd : RUNSTOP180 composée
+  sur ses 21 images, 180,0°. **Branchée** (1d325bf) : les enregistrements 0xc0 passent par elle sans condition sur le bit
+  2 ; 006be730 : seule la couche de chaque rang reçoit l'adresse du quaternion (pas les gardées), sans poids, la dernière
+  place l'emporte, copié x, y, z, w en [lecteur+0xa8] ; l'outil reprend le cap ; 1_05 +4,42 s, 1_07 +0,36 s. **La mort
+  du joueur fait échouer la mission** (612d855 : `PartiePerdueDuJoueur`, FUN_004311e0, 006aa1a0, 006aa290, 006aa630 ;
+  essai : 1_01 avec le nœud KOReactions du joueur). **Le sol** (04e17b6 : `CDeplacementPieton::Sol`, de 0x47d916 à
+  0x47d9e8, invisible dans les missions : l'octet +0x16cc n'est jamais levé par l'outil).
 
 - CombatLoco, FollowPath et la couche du joueur au pas des animations ; la rotation de l'image appliquée (26.11 ; b05fe50, 6163b33, d3dd722, 7eee480, 47b91b6, 42c969b, b307894, bfc16dd, ebcf1cd, 4a532a3):
   **CombatLoco** au pas des animations (b05fe50 : 1_05 réussit sans changer de commande) ; **le joueur prend sa couche de

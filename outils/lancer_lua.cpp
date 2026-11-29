@@ -6303,15 +6303,46 @@ TetherLoco(int ped, CActionController::Laisse &l, bool premiere)
 	return true;
 }
 
+// **La partie perdue du joueur** : FUN_00479110 (l'emplacement 42 de CPed, lu de 0x4793b2 à 0x4793bf) appelle, pour le
+// joueur, FUN_004311e0(arrêté, mort, évanoui) sur 0xbd1078 avec arrêté = le premier argument (l'octet +0x18 de la piste
+// Death, que FUN_0060fdc0 passe avec 0, lue en entier), mort = arrêté nul (sete cl), évanoui = le second argument (0).
+// FUN_004311e0 (lue à l'assembleur de 0x4311e0 à 0x43130c ; 436 octets) : l'emplacement de mission actif est celui que
+// rend 006aa630 (lue : le second, 0x20c4240, s'il est actif, sinon le premier, 0x20c415c) ; actif selon 006aa290 (lue :
+// un indice qui n'est pas −1 et un état qui n'est ni 0, ni 1, ni 0xb). Sans mission active, un mort qui n'est pas arrêté
+// affiche « DEAD » (« SLEEP » évanoui, 00707390) et pose l'octet 0x20c87a8. Avec une mission active, les deux
+// emplacements (006aa530 : +0x5a0, puis 006aa520 : +0x4bc) reçoivent 006aa1a0(0, arrêté, mort, 1, …, évanoui) : lue en
+// entier, elle ne fait rien si l'état de l'emplacement (+8) n'est pas 4 ; sinon, s'il faut l'afficher, M_FAIL_BUSTED
+// (arrêté), M_FAIL_DEAD (mort) ou M_FAIL_PASSOUT, puis l'état passe à 0xc : **la mission échoue**. La suite de
+// FUN_004311e0 (de 0x4312dc : 005d7f70 et la suite, l'octet +0x2df5) n'est pas refaite. Supposé : l'état 4 est celui
+// où main tourne (DEROULEMENT), MissionCleanup qui tourne (NETTOYAGE) ne compte pas pour active, et l'échec arrête main
+// comme MissionFail.
+static void ArreterMain(void);
+static void
+PartiePerdueDuJoueur(bool arrete, bool evanoui)
+{
+	bool mort = !arrete;
+	if(mission.etat == AUCUNE || mission.etat == NETTOYAGE){
+		if(!arrete && mort) printf("%6.2f s  la partie perdue du joueur (FUN_004311e0) : sans mission active, « %s »\n", maintenant / 1000.0, evanoui ? "SLEEP" : "DEAD");
+		return;
+	}
+	if(mission.etat != DEROULEMENT) return;
+	printf("%6.2f s  la partie perdue du joueur (FUN_004311e0) : la mission %s échoue (%s)\n", maintenant / 1000.0, mission.nom.c_str(),
+	       arrete ? "M_FAIL_BUSTED" : mort ? "M_FAIL_DEAD" : "M_FAIL_PASSOUT");
+	mission.reussie = false;
+	ArreterMain();
+}
+
 // Les pistes Death qui se lancent (FUN_0060fdc0 → l'emplacement 42 de CPed, FUN_00479110) : le piéton meurt
-// (CScriptPedPool::Mourir), sauf déjà mort ou immortel.
+// (CScriptPedPool::Mourir), sauf déjà mort ou immortel ; le joueur perd la partie (PartiePerdueDuJoueur).
 static void
 AppliquerMorts(int ped, CActionController &c)
 {
 	for(const CActionController::Mort &d : c.mortsLancees)
-		if(pietons.Mourir(ped, maintenant))
+		if(pietons.Mourir(ped, maintenant)){
 			printf("%6.2f s  piéton %d : piste Death (%d), il meurt, %.0f points de vie\n", maintenant / 1000.0, ped, d.octet,
 			       pietons.Acceder(ped)->sante);
+			if(ped == SCRIPT_PED_JOUEUR) PartiePerdueDuJoueur(d.octet != 0, false);
+		}
 	c.mortsLancees.clear();
 }
 
@@ -7194,6 +7225,7 @@ struct CLecteurOutil {
 	// les animations du nœud commencé à `avDebut` (`avance`, en `avTemps` s, `avImages` images), les lignes dites.
 	bool posOk = false; CVector posApres; CVector avance; float avDebut = -1.0f, avTemps = 0.0f; int32 avImages = 0, avDits = 0;
 	const CActionNode *avNoeud = nil;
+	float tourne = 0.0f; int32 tourDits = 0;   // le cap pris par la rotation de l'image sur le nœud (degrés)
 };
 static std::map<int, CLecteurOutil> lecteurs;
 static std::map<const CHxdAnim *, CAnimOutil> animsDesPlaces;   // l'animation décodée de chaque enregistrement lancé
@@ -7202,23 +7234,36 @@ static std::map<const CHxdAnim *, CAnimOutil> animsDesPlaces;   // l'animation d
 // DeplacementDesRangs). Chaque couche rend celui de ses places évaluées (FUN_006b6e50 : une place sous le poids 0,001
 // n'est pas évaluée ; l'enregistrement qui porte le bit 2 de ses drapeaux rend le déplacement de FUN_006b47b0, ici
 // AgrDeplacementImage sur l'animation décodée ; il est multiplié par le poids de la place quand il est sous 1).
-// Non refait : les enregistrements aux bits 7 et 6 ensemble, dont le déplacement sort de 006b6900 (`nonRefait`).
+// Les enregistrements aux bits 7 et 6 ensemble (0xc0) passent par 006b6900 (AgrDeplacementRotation), sans condition sur
+// le bit 2 : leur déplacement, et la rotation de l'image `rot` (w, x, y, z). Celle-ci (006be730, lue de 0x6be7cc à
+// 0x6bed82) part de l'identité (0x6be786) ; seule la couche de chaque rang reçoit son adresse (0x6beae9) : les gardées
+// en reçoivent une à elles (0x6be8bb), que rien ne relit ; les deux places d'une AM_MotionTrack reçoivent la même
+// (FUN_006b9890, lue : [esp+0x20]) ; aucun poids n'y est appliqué : la dernière place qui l'écrit, dans l'ordre des rangs,
+// la donne. `joueur` : le squelette de MODELS\PEDS\PLAYER (supposé : celui du seul joueur), `ms` la durée de l'image
+// (00446720). `nonRefait` : une animation aux bits 7 et 6 sans position ou sans rotation décodée.
 // Supposé : chaque couche gardée compte (sa méthode +0x18, non lue, rend vrai).
 static CVector
-DeplacementDuLecteur(const CLecteurAnim &l, bool *nonRefait)
+DeplacementDuLecteur(const CLecteurAnim &l, bool *nonRefait, float *rot = nil, bool joueur = false, int32 ms = 0)
 {
-	auto couche = [nonRefait](const CAnimTrack &c){
+	auto couche = [nonRefait, rot, joueur, ms](const CAnimTrack &c, bool principale){
 		CVector v;
 		CAnimTrack::Evaluation ev[2];
 		int32 n = c.Evaluations(ev);
 		for(int32 i = 0; i < n; i++){
 			const CPlaceAnim &p = c.places[ev[i].place];
-			if(p.anim == nil || ev[i].poids < 0.001f || !(p.anim->drapeaux & 4)) continue;
-			if((p.anim->drapeaux & 0xc0) == 0xc0){ *nonRefait = true; continue; }
+			if(p.anim == nil || ev[i].poids < 0.001f) continue;
+			bool c0 = (p.anim->drapeaux & 0xc0) == 0xc0;
+			if(!c0 && !(p.anim->drapeaux & 4)) continue;
 			auto ia = animsDesPlaces.find(p.anim);
 			CVector d;
-			if(ia == animsDesPlaces.end() || !ia->second.anim) continue;
-			if(!AgrDeplacementImage(*ia->second.anim, p.anim->drapeaux, p.t, p.avant, (p.drapeaux & CPlaceAnim::BOUCLE) != 0, &d)) continue;
+			if(ia == animsDesPlaces.end() || !ia->second.anim){ if(c0) *nonRefait = true; continue; }
+			if(c0){
+				int32 tour = !joueur ? 0 : (p.anim->hachage & 0x7fffffff) == 0x23f12ad6 ? 1 : (p.anim->hachage & 0x7fffffff) == 0x44a81d7 ? 2 : 0;
+				float q[4]; bool tourne = false;
+				if(!AgrDeplacementRotation(*ia->second.anim, p.anim->drapeaux, p.t, p.avant, (p.drapeaux & CPlaceAnim::BOUCLE) != 0, tour, ms, &d, q, &tourne)){ *nonRefait = true; continue; }
+				if(tourne && principale && rot != nil) for(int32 k = 0; k < 4; k++) rot[k] = q[k];
+			}
+			else if(!AgrDeplacementImage(*ia->second.anim, p.anim->drapeaux, p.t, p.avant, (p.drapeaux & CPlaceAnim::BOUCLE) != 0, &d)) continue;
 			float w = ev[i].poids < 1.0f ? ev[i].poids : 1.0f;
 			v.x += d.x * w; v.y += d.y * w; v.z += d.z * w;
 		}
@@ -7231,14 +7276,15 @@ DeplacementDuLecteur(const CLecteurAnim &l, bool *nonRefait)
 		int32 b = c.places[0].anim ? CAnimTrack::OsDuBassin(c.places[0].anim->drapeaux) : 1;
 		return (size_t)b < w.size() ? w[b] : -1.0f;
 	};
+	if(rot != nil){ rot[0] = 1.0f; rot[1] = rot[2] = rot[3] = 0.0f; }
 	CLecteurAnim::DeplacementRang rangs[CLecteurAnim::RANGS];
 	for(int32 r = 0; r < CLecteurAnim::RANGS; r++){
 		if(!l.posee[r]) continue;
 		CLecteurAnim::DeplacementRang &x = rangs[r];
-		x.posee = true; x.d = couche(l.couches[r]); x.poids = l.couches[r].poids; x.poidsOs = os(l.couches[r], &x.masque);
+		x.posee = true; x.d = couche(l.couches[r], true); x.poids = l.couches[r].poids; x.poidsOs = os(l.couches[r], &x.masque);
 		for(size_t i = l.gardees[r].size(); i-- > 0;){
 			CLecteurAnim::DeplacementGardee g;
-			g.d = couche(l.gardees[r][i]); g.poids = l.gardees[r][i].poids; g.poidsOs = os(l.gardees[r][i], &g.masque); g.compte = true;
+			g.d = couche(l.gardees[r][i], false); g.poids = l.gardees[r][i].poids; g.poidsOs = os(l.gardees[r][i], &g.masque); g.compte = true;
 			x.gardees.push_back(g);
 		}
 	}
@@ -7389,20 +7435,37 @@ AvancerLecteurs(float dt)
 					printf("%6.2f s  le piéton %d a avancé de %.2f m (%.2f ; %.2f) par ses animations sur %d images (%.2f s) du nœud %s\n",
 					       maintenant / 1000.0, kv.first, d, o.avance.x, o.avance.y, o.avImages, o.avTemps, arbres.CheminDe(o.avNoeud).c_str());
 				}
+				if((o.tourne >= 1.0f || o.tourne <= -1.0f) && o.tourDits < 8){
+					o.tourDits++;
+					printf("%6.2f s  le piéton %d a tourné de %.1f° par la rotation de ses animations (006b6900) sur %.2f s du nœud %s\n",
+					       maintenant / 1000.0, kv.first, o.tourne, o.avTemps, arbres.CheminDe(o.avNoeud).c_str());
+				}
+				o.tourne = 0.0f;
 				o.avNoeud = nil;
 			}
 			if(o.avNoeud == nil){ o.avNoeud = c.joue; o.avDebut = c.debut; o.avance = CVector(); o.avTemps = 0.0f; o.avImages = 0; }
 			bool nr = false;
-			CVector d = o.l.posee[0] || o.l.posee[rl] ? DeplacementDuLecteur(o.l, &nr) : CVector();
+			float rot[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+			CVector d = o.l.posee[0] || o.l.posee[rl] ? DeplacementDuLecteur(o.l, &nr, rot, kv.first == SCRIPT_PED_JOUEUR, (int32)lroundf(dt * 1000.0f)) : CVector();
 			o.dep.deplAnim = d; o.dep.cap = (q->cap - 90.0f) * 3.14159265f / 180.0f;
+			// La rotation de l'image (006be730 la copie en [lecteur+0xa8] dans l'ordre x, y, z, w, 0x6bed40).
+			o.dep.rotAnim[0] = rot[1]; o.dep.rotAnim[1] = rot[2]; o.dep.rotAnim[2] = rot[3]; o.dep.rotAnim[3] = rot[0];
+			bool tourne = !o.dep.SansRotation();
 			o.dep.pos = q->pos; o.dep.pese = true; o.dep.vitesse.z = 0.0f; o.dep.vitesseZAvant = 0.0f;
 			// Supposé : la manette de l'outil mène le joueur ; tant qu'une couche de locomotion est posée à son rang 1 (celle de
 			// son spawn ../Locomotion, fondu de sortie compris), il n'avance pas de ses animations hors des gestes de l'outil (les
 			// arrêts RunStop et WalkStop le portaient au-delà du piéton visé : 1_03 et 1_05 échouaient, mesuré le 26.11).
 			bool joueurMene = kv.first == SCRIPT_PED_JOUEUR && o.l.posee[1] && o.l.couches[1].motion;
-			if(!bouge && !joueurMene && (d.x != 0.0f || d.y != 0.0f) && o.dep.Appliquer(dt)){
+			if(!bouge && !joueurMene && (d.x != 0.0f || d.y != 0.0f || tourne) && o.dep.Appliquer(dt)){
 				o.avance.x += o.dep.pos.x - q->pos.x; o.avance.y += o.dep.pos.y - q->pos.y; o.avImages++;
 				q->pos.x = o.dep.pos.x; q->pos.y = o.dep.pos.y;
+				// Le piéton tourné par la rotation de l'image : le cap +0x1700 que CapDeLAvant a tiré de l'avant.
+				if(tourne){
+					float nc = o.dep.cap * 180.0f / 3.14159265f + 90.0f, dc = nc - q->cap;
+					while(dc > 180.0f) dc -= 360.0f;
+					while(dc < -180.0f) dc += 360.0f;
+					o.tourne += dc; q->cap = nc;
+				}
 			}
 			o.avTemps += dt;
 			o.posApres = q->pos; o.posOk = true;
@@ -7433,7 +7496,7 @@ AvancerLecteurs(float dt)
 				printf("%6.2f s  le déplacement du piéton %d sur %s %.2f s de sa couche de locomotion : ses animations rendent (%.3f ; %.3f ; %.3f) m, soit %.2f m/s à plat ; "
 				       "la vitesse de la piste Locomotion donne %.2f m, soit %.2f m/s%s%s\n",
 				       maintenant / 1000.0, kv.first, o.depFenetre == 0 ? "les premières" : "les suivantes,", o.depTemps, o.depAnim.x, o.depAnim.y, o.depAnim.z, plat / o.depTemps, o.depPiste, o.depPiste / o.depTemps,
-				       nat, o.depNonRefait ? " (une animation aux bits 7 et 6 : son déplacement, de 006b6900, n'est pas refait)" : "");
+				       nat, o.depNonRefait ? " (une animation aux bits 7 et 6 sans position ou sans rotation décodée de son os)" : "");
 				if(o.depFenetre == 0){ o.depFenetre = 1; o.depTemps = 0.0f; o.depPiste = 0.0f; o.depNaturelle = 0.0f; o.depAnim = CVector(); o.depNonRefait = false; }
 				else o.depDit = true;
 			}

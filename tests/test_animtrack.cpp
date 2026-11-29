@@ -552,6 +552,40 @@ Trajets(void)
 		VERIF(AgrDeplacementImage(b, 0, 0.1f, 0.8f, true, &f) && Pres(f.y, h0.y));
 		// Le drapeau 0x200 : l'os 2, sans position ici.
 		VERIF(!AgrDeplacementImage(b, 0x200, 0.4f, 0.0f, true, &e) && e.y == 0.0f);
+		// La rotation de l'image (FUN_006b6900) : l'os tourné de 0,2 rad autour de z à l'instant d'avant, de 0,5 rad à
+		// l'instant ; le quaternion rendu est inverse(avant) ⊗ ici, 0,3 rad, et la translation (1, 0) est vue du repère
+		// d'avant (tournée de −0,2 rad), la hauteur gardée.
+		{
+			float qa[4] = {cosf(0.1f), 0.0f, 0.0f, sinf(0.1f)}, qi[4] = {cosf(0.25f), 0.0f, 0.0f, sinf(0.25f)}, r[4];
+			CVector dr;
+			AgrRotationImage(qa, CVector(0.0f, 0.0f, 0.0f), qi, CVector(1.0f, 0.0f, 0.5f), 0, 33, &dr, r);
+			VERIF(Pres(r[0], cosf(0.15f)) && Pres(r[3], sinf(0.15f)) && Pres(r[1], 0.0f) && Pres(dr.x, cosf(0.2f)) && Pres(dr.y, -sinf(0.2f)) && Pres(dr.z, 0.5f));
+			// Le tour de la prise (C_PLAYER\GRAP_TURN_CW_GV) : 20 ms, z d'avant nul : v = 0,02666 ≤ 0,7, s = −1 ; l'inverse
+			// de l'identité ne change rien.
+			float qb[4] = {sqrtf(0.75f), 0.0f, 0.0f, 0.5f}, un[4] = {1.0f, 0.0f, 0.0f, 0.0f}, e1[4], e2[4];
+			AgrRotationImage(un, CVector(), qb, CVector(), 1, 20, &dr, e1);
+			float v1 = 0.02666f;
+			VERIF(Pres(e1[3], -v1) && Pres(e1[0], sqrtf(1.0f - v1 * v1)));
+			// Au-delà de 0,7, s = 1 : z = v, w = −√(1 − v²) ; CW borné à 1, CCW à 0 (s = −1).
+			float qc[4] = {0.6f, 0.0f, 0.0f, 0.8f};
+			AgrRotationImage(qc, CVector(), qc, CVector(), 1, 20, &dr, e1);
+			float in[4] = {0.6f, 0.0f, 0.0f, -0.8f}, att[4], b2[4] = {-sqrtf(1.0f - 0.82666f * 0.82666f), 0.0f, 0.0f, 0.82666f};
+			AgrProduitQuat(in, b2, att);
+			VERIF(Pres(e1[0], att[0]) && Pres(e1[3], att[3]));
+			// CW depuis z = 1 : m = 1, s = 1, ici (−0 ; 0 ; 0 ; 1), l'inverse (0 ; 0 ; 0 ; −1) : l'identité. CCW depuis z = 0 :
+			// m = 0, s = −1, ici (1 ; 0 ; 0 ; 0).
+			float qd[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+			AgrRotationImage(qd, CVector(), qd, CVector(), 1, 20, &dr, e1);
+			AgrRotationImage(un, CVector(), qd, CVector(), 2, 20, &dr, e2);
+			VERIF(Pres(e1[0], 1.0f) && Pres(e1[3], 0.0f) && Pres(e2[0], 1.0f) && Pres(e2[3], 0.0f));
+			// Sur l'animation b : sans rotation (les os sans clé), faux ; au tour de boucle, la translation sans quaternion.
+			bool tourne = true;
+			VERIF(!AgrDeplacementRotation(b, 0x40, 0.4f, 0.0f, true, 0, 33, &dr, r, &tourne) && !tourne);
+			b.pistes[35] = { AgrCle{0.0f, {1.0f, 0.0f, 0.0f, 0.0f}}, AgrCle{0.8f, {0.0f, 0.0f, 0.0f, 1.0f}} };
+			VERIF(AgrDeplacementRotation(b, 0x40, 0.1f, 0.7f, true, 0, 33, &dr, r, &tourne) && !tourne && Pres(dr.y, 1.0f) && Pres(dr.z, 0.125f));
+			VERIF(AgrDeplacementRotation(b, 0x40, 0.4f, 0.0f, true, 0, 33, &dr, r, &tourne) && tourne && Pres(r[0], cosf(0.7853982f)) && Pres(r[3], sinf(0.7853982f)));
+			printf("rotation de l'image : 0,30 rad entre 0,2 et 0,5 ; le tour de la prise, z %.4f ; un quart de tour sur 0,4 s : (%.3f ; %.3f) m\n", -v1, dr.x, dr.y);
+		}
 		printf("déplacement d'une place : 1,30 m de 0 à 0,4 s ; au tour de boucle, de 0,7 à 0,1 s, %.2f m pour la racine comme pour l'os du drapeau 0x40\n", e.y);
 	}
 	printf("trajet : l'os 1 avance de %.2f m en %.1f s, vitesse naturelle %.2f m/s\n", t.y, 0.8f, CMotionTrack::VitesseNaturelle(0.8f, t.x, t.y));
@@ -833,6 +867,20 @@ DeplacementDuPieton(void)
 	VERIF(Pres(p.vitesseAnim.x, 0.0f) && std::fabs(p.vitesseAnim.y - 1.5f) < 1e-4f && p.vitesseAnim.z == 0.0f);
 	VERIF(p.Appliquer(dt));
 	VERIF(std::fabs(p.pos.y - 0.05f) < 1e-6f && Pres(p.pos.x, 0.0f) && std::fabs(p.vitesse.y - 1.5f) < 1e-4f);
+	// Le sol (la fin de FUN_0047d510 sans le bit 0x2) : l'octet +0x16cc baissé, rien ; levé, à 1,5 m sous +0x16d0, z est
+	// posé 1,44 m dessous ; à 1,3 m, la vitesse en z gagne +0x1d58 × dt et z avance de la moyenne ; à 1 m, rien.
+	{
+		CDeplacementPieton s;
+		s.hauteurSol = 10.0f; s.pos.z = 8.5f; s.Sol(dt);
+		VERIF(s.pos.z == 8.5f);
+		s.sol = true; s.Sol(dt);
+		VERIF(Pres(s.pos.z, 8.56f));
+		s.pos.z = 8.7f; s.gravite = -3.0f; s.vitesse.z = 0.6f; s.Sol(dt);
+		VERIF(Pres(s.vitesseZAvant, 0.6f) && Pres(s.vitesse.z, 0.5f) && Pres(s.pos.z, 8.7f + 0.55f * dt));
+		s.pos.z = 9.0f; s.vitesse.z = 0.0f; s.Sol(dt);
+		VERIF(s.pos.z == 9.0f && s.vitesse.z == 0.0f);
+		printf("le sol : à 1,5 m sous la hauteur, posé à %.2f m dessous ; à 1,3 m, la vitesse en z passe de 0,6 à 0,5 m par pas\n", 10.0f - 8.56f);
+	}
 	// Au cap π/2, l'avant du piéton est (−1 ; 0) : le même déplacement le mène vers les x négatifs.
 	CDeplacementPieton q; q.cap = 1.5707964f; q.deplAnim = CVector(0.0f, 0.05f, 0.01f);
 	VERIF(q.Appliquer(dt));

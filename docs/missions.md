@@ -801,6 +801,16 @@ Sprint/LocoTracks, 8,80 m/s). Trois commandes sont refaites (voir leurs sections
 morts du joueur (l'outil ne fait pas échouer une mission quand il meurt) : 0 partout. Les temps : 1_01 à 10,46 s, 1_02 à
 132,96 s, 1_03 à 148,90 s (aux billes 147,97 s), **1_04 à 60,75 s**, **1_05 à 181,70 s**, 1_06_01 à 61,81 s, 1_07 à 151,44 s.
 
+**La rotation de l'image et la mort du joueur (29.11).** Les animations aux bits 6 et 7 (0xc0) passent par 006b6900 : leur
+déplacement compte désormais (le coup lourd du joueur dans 1_06_01 à 46,10 s : 0,24 m au lieu de 0,08 m ; les piétons
+frappés ou à terre de 1_05 et 1_07 glissent de WRITHE_BACK_GEN, HIT_KD_DROP, PUNCH_SLOP_1, GROUND_BOUNCE_LEGSUP). Leur
+rotation est l'identité dans les sept missions (l'os ARROW n'y tourne pas) ; elle se voit dans un essai : 1_01 avec
+`--jouer "/Global/GrappleLoco/#1b181a62/#562097bd/#0b57e31d/#0996cfd5:Act/GrappleLoco.act@5"`, « le piéton 0 a tourné de
+−8,6° par la rotation de ses animations (006b6900) sur 0,20 s » à 5,25 s. La mort du joueur fait échouer la mission
+(FUN_004311e0) : 1_01 avec `--jouer "/Global/HitTree/Standing/PostHit/BellyUp/#092ed020/KOReactions/#4ab3a523@5"` échoue
+à 5,02 s (M_FAIL_DEAD). Les temps : 1_01 à 10,46 s, 1_02 à 132,96 s, 1_03 à 148,90 s (aux billes 147,97 s), 1_04 à
+60,75 s, **1_05 à 186,12 s**, 1_06_01 à 61,81 s, **1_07 à 151,80 s**.
+
 ## `1_05` (« Save Algie ») (06.11.2026)
 
 `1_05` s'enchaîne après `1_04`. Lancée seule (`build/outils/lancer_lua 90 --mission 1_05 --sans-cinematiques`), elle bouclait
