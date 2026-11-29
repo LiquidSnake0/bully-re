@@ -110,6 +110,29 @@ main(void)
 						VERIF(fabsf(somme.y - 3.0f * tr.y) < 0.001f && fabsf(tr.y - 3.023f) < 0.001f);
 
 						deplacementVu = true;
+						// La rotation de l'image (FUN_006b6900) sur C_PLAYER\RUNSTOP180 (bits 6 et 7) : à 30 images par seconde,
+						// les quaternions de chaque image composés (q ⊗ q(image), comme FUN_00468300) donnent le demi-tour.
+						const CHxdAnim *st = h.Chercher(ActionHash("C_PLAYER\\RUNSTOP180"));
+						int32 rs = -1, j = 0;
+						for(const CHxdAnim &x : h.anims) if(x.groupe == g){ if(&x == st) rs = j; j++; }
+						if(st && rs >= 0 && rs < (int32)v.size() && (st->drapeaux & 0xc0) == 0xc0){
+							const AgrAnim &b = v[rs];
+							float qc[4] = {1.0f, 0.0f, 0.0f, 0.0f}, qi[4], tmp[4], cap = 0.0f;
+							CVector dd, pos; bool tourne = false, tousR = true; int32 n = 0;
+							for(float u = 0.0f; u < b.duree; u += pas){
+								float w = u + pas > b.duree ? b.duree : u + pas;
+								tousR = AgrDeplacementRotation(b, st->drapeaux, w, u, false, 0, 33, &dd, qi, &tourne) && tourne && tousR;
+								// La sortie est dans le repère du piéton à l'image d'avant : tournée par le cap accumulé.
+								pos.x += dd.x * cosf(cap) - dd.y * sinf(cap); pos.y += dd.x * sinf(cap) + dd.y * cosf(cap);
+								AgrProduitQuat(qc, qi, tmp); for(int32 k2 = 0; k2 < 4; k2++) qc[k2] = tmp[k2];
+								cap = 2.0f * atan2f(qc[3], qc[0]); n++;
+							}
+							float deg = cap * 180.0f / 3.14159265f;
+							printf("C_PLAYER\\RUNSTOP180 (drapeaux %x, %.3f s) : %d images, rotation de l'image composée (w %.3f, x %.3f, y %.3f, z %.3f), soit %.1f° autour de z ; trajet dans le repère du départ (%.3f ; %.3f) m\n",
+							       st->drapeaux, b.duree, n, qc[0], qc[1], qc[2], qc[3], deg, pos.x, pos.y);
+							VERIF(tousR && fabsf(fabsf(deg) - 180.0f) < 20.0f);
+						}
+						else VERIF(false);
 					}
 				}
 				free(agr);
