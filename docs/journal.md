@@ -2105,3 +2105,34 @@ demande une séance entière ; le reste de la soirée a pris des points courts (
   10,46, 132,92, 148,96 (148,04), 81,15, 193,61, 61,81 et 151,11 s.
 - **Bilan** : 1 392 fonctions recréées (9,1 % du code), contre 1 388 (`FUN_00468300`, `FUN_00472cd0`, `FUN_00473200`,
   `FUN_00432bc0`) ; 2 317 comprises (13,7 %), contre 2 313.
+
+## 29.11.2026, séance 1 (de 20 h 30 à 21 h 28)
+
+Le chantier : le premier point de « Suite, dans l'ordre » de `docs/suite.md` : la source de la rotation de l'image
+(006b6900, puis le mélange de 006be730), puis les points suivants dans l'ordre. Quatre commits de moteur et celui-ci (le
+message de lancement en permettait treize, et la séance a fini bien avant l'heure limite) : après la rotation, la mort du
+joueur et le sol, les points qui restent (le joueur hors des gestes de l'outil, le glissement 0047a130 avec son test de
+collision 00479e70, l'autre branche de 00613480) demandent chacun une séance ; la troncature de 006be250 (point 8) est
+lue et ne demande rien de plus que ses bords. Le message de lancement demandait de ménager les tokens.
+
+- **006b6900 lue en entier** (5839cc3) : la rotation de l'image est inverse(qAv) ⊗ qIci sur l'os ARROW ; 00446720 rend la
+  durée de l'image en ms (pas un hasard) ; les deux cas sont les tours de prise du joueur (GRAP_TURN_CW_GV,
+  GRAP_TURN_CCW_GV, sur le squelette MODELS\PEDS\PLAYER) ; test_hxd : RUNSTOP180, 180,0°.
+- **Branchée** (1d325bf) : les animations 0xc0 déplacent les piétons ; leur rotation est l'identité dans les sept missions
+  (ARROW n'y tourne pas) ; elle se voit dans un essai (1_01, le tour de la prise : −8,6° en 0,20 s à 5,25 s).
+- **La partie perdue du joueur** (612d855, FUN_004311e0) : la mort du joueur fait échouer la mission (essai : 1_01, le
+  nœud KOReactions à 5 s, M_FAIL_DEAD à 5,02 s).
+- **Le sol de CPed::ApplyMoveSpeed** (04e17b6) : de 0x47d916 à 0x47d9e8, invisible dans les missions.
+- **Mes erreurs** : (1) deux essais de test_animtrack faux au premier passage (j'y donnais l'identité comme quaternion
+  d'avant en écrivant « z d'avant 0,5 ») : corrigés avant le commit ; (2) un premier essai de construire `lancer_lua` par
+  cmake (le dépôt le construit par `tests/construire_tests.sh`) ; (3) une recherche de la piste EndMission par son haché
+  dans tous les arbres, sans résultat, avant de trouver la partie perdue par les chaînes M_FAIL ; (4) une phrase hésitante
+  laissée dans docs/suite.md puis corrigée avant le commit.
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque push, justes à chaque commit.
+- **REA amont** : pas demandé. Le désassemblage `objdump` complet était dans `build/bully.asm` ; les scripts de la séance
+  d'avant (verif.sh, le lecteur d'arbres) ont été recopiés dans le dossier de la séance.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 132,96 s, `1_03` à 148,90 s (aux billes 147,97 s), `1_04` à 60,75 s, `1_05` à
+  186,12 s, `1_06_01` à 61,81 s et `1_07` à 151,80 s, réussies à chaque commit, 0 mort du joueur. Au départ : 10,46,
+  132,96, 148,90 (147,97), 60,75, 181,70, 61,81 et 151,44 s.
+- **Bilan** : 1 393 fonctions recréées (9,2 % du code), contre 1 392 (`FUN_006b6900`) ; 2 317 comprises (13,7 %),
+  inchangé.
