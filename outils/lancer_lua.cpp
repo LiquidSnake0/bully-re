@@ -2658,6 +2658,13 @@ AllerAuPoint(const char *cible)
 // bouger, ce que --aller, qui le pose, ne fait pas.
 struct Poursuite { uint32 debut; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; };
 static std::vector<Poursuite> poursuites;
+// --frapper N@s1-s2 : de s1 à s2 secondes, la manette appuie sur le coup léger (/Global/Player/Attacks/Strikes/LightAttacks, comme
+// --jouer) à s1, s1 + 0,6, s1 + 1,2… tant que le piéton N est là, pas mort, et a plus de 0 point de vie : une liste --jouer qui
+// s'arrête quand il tombe et qui continue quand un coup s'est perdu (un coup coupé par celui du piéton, un coup paré). La visée
+// et la poursuite restent celles de la commande (--viser, --suivre). Supposé : le joueur cesse de frapper un piéton tombé à
+// 0 point (le frapper encore relance son KnockOuts, mesuré le 04.11).
+struct Frappe { uint32 debut, fin; int ped; uint32 prochain; };
+static std::vector<Frappe> frappes;
 
 static void
 PoursuivrePieton(void)
@@ -9579,6 +9586,12 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 			q.annoncee = false;
 			poursuites.push_back(q);
 		}
+		else if(strcmp(argv[i], "--frapper") == 0 && i + 1 < argc){
+			std::string e = argv[++i]; size_t at = e.find('@'); float a = 2.0f, b = 0.0f;
+			if(at != std::string::npos) sscanf(e.c_str() + at + 1, "%f-%f", &a, &b);
+			Frappe f; f.debut = (uint32)(a * 1000); f.fin = (uint32)(b * 1000); f.ped = atoi(e.c_str()); f.prochain = f.debut;
+			frappes.push_back(f);
+		}
 		else if(strcmp(argv[i], "--courir") == 0 && i + 1 < argc){
 			std::string e = argv[++i]; size_t at = e.find('@');
 			Poursuite q;
@@ -10029,6 +10042,12 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 		}
 		// Une porte DT_ poussée : FUN_00415160 pose l'objet de porte en cours (+0x394) ; le moteur le fait depuis
 		// l'animation de la porte (FUN_00610ed0, non jouée), l'outil le fait au nom du déclencheur.
+		// --frapper : un coup léger à chaque instant prévu, tant que le piéton est debout.
+		for(Frappe &f : frappes) if(maintenant >= f.debut && maintenant < f.fin && maintenant >= f.prochain){
+			while(f.prochain <= maintenant) f.prochain += 600;
+			const CScriptPed *q = pietons.Acceder(f.ped);
+			if(q && !q->mort && q->sante > 0) gestes.push_back({maintenant, "/Global/Player/Attacks/Strikes/LightAttacks"});
+		}
 		for(auto &e : gestes) if(!e.second.empty() && maintenant >= e.first && controleJoueur != 1){
 			printf("%6.2f s  la manette est coupée : le joueur ne joue pas %s\n", maintenant / 1000.0, e.second.c_str());
 			e.second.clear();
