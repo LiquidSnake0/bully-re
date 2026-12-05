@@ -10,6 +10,7 @@
 #pragma once
 #include "../common.h"
 #include "../objects/Projectiles.h"
+#include "../anim/MotionTrack.h"
 #include <cmath>
 
 struct CDeplacementPieton {
@@ -115,6 +116,44 @@ struct CDeplacementPieton {
 		if(dy == 0.0f) return 0.0f < dx ? 1.5707964f : -1.5707964f;
 		if(dy < 0.0f) return -atanf(dx / dy);
 		return 0.0f < dx ? (float)(3.1415927410125732 - atanf(dx / dy)) : (float)(-3.1415927410125732 - atanf(dx / dy));
+	}
+	// FUN_00608220(avant, cible, pas, vmax, acc, &w) (cdecl, dix arguments : deux vecteurs par valeur, trois réels et l'adresse
+	// d'un réel ; lue en entier à l'assembleur de 0x608220 à 0x6084c7, 680 octets) : **le virage**, le cap que la piste
+	// Locomotion à l'octet +0x28 (40) pose sur le piéton (son appel en 0x61527b, dans 00613480). Dans l'ordre :
+	// - h = FUN_00432bc0(avant.x, avant.y, 0, 0), le cap de l'avant ; si la cible vaut le vecteur 0xbcc564 (dans .bss, lu ailleurs
+	//   comme un vecteur ; supposé nul), h est rendu ;
+	// - le côté (avant.y, −avant.x, 0) normé (FUN_00414cc0) ; c = avant · cible (les trois composantes), d = côté · cible ;
+	// - c borné à −1..1 (le réel 0x9009ac et fld1) ; l'angle a = FUN_00413c10(c) (ArcCosinus), sauf si |c − 1| est sous 1e-5
+	//   (le double 0x8ff1d8, le réel 0x8ff230) : a = 0 ;
+	// - le sens s = −1 si d est strictement positif (fcom, test ah,5, jp), +1 sinon ;
+	// - le réel pointé w devient w + s × pas × acc ; si |w| atteint vmax (fcom, test ah,0x41), w = ±vmax du signe de w (−1 s'il
+	//   est strictement négatif). Ce w n'entre pas dans le cap rendu ;
+	// - le pas de rotation r = s × pas × vmax ; si |r| n'est pas sous a, r = s × a ;
+	// - Hc = FUN_00432bc0(cible.x, cible.y, 0, 0) ; si |Hc − h| est sous |r| (sans ramener l'écart dans −π..π), Hc est rendu,
+	//   sinon h + r.
+	// À l'appel (0x615215 à 0x61527b) : avant = celui du piéton (FUN_00415350, normé ; retourné avec l'octet +0x3a), cible = le cap
+	// mis à plat et normé, pas = l'argument de 00613480 (+0x130 de son cadre), vmax = le réel +0x2c de la piste (44) ou, avec
+	// l'octet du cadre +0x47, +0x34 (52) multiplié (non suivi), acc = le réel +0x30 (48) ou, avec l'octet +0x3a, le produit
+	// de l'avant retourné et du cap, w = +0x88 de la piste.
+	static float Virage(const float avant[3], const float cible[3], float pas, float vmax, float acc, float *w) {
+		float h = AngleEntrePoints(avant[0], avant[1], 0.0f, 0.0f);
+		if(cible[0] == 0.0f && cible[1] == 0.0f && cible[2] == 0.0f) return h;
+		float cote[3] = { avant[1], -avant[0], 0.0f };
+		CCollisionBalayee::Normaliser(cote);
+		float c = avant[0] * cible[0] + avant[1] * cible[1] + avant[2] * cible[2];
+		float d = cote[0] * cible[0] + cote[1] * cible[1] + cote[2] * cible[2];
+		if(c < -1.0f) c = -1.0f;
+		else if(1.0f < c) c = 1.0f;
+		float a = std::fabs(c - 1.0f) < 1e-5f ? 0.0f : CMotionTrack::ArcCosinus(c);
+		float sens = 0.0f < d ? -1.0f : 1.0f;
+		float nw = *w + sens * acc * pas;
+		*w = nw;
+		if(!(vmax > std::fabs(nw))) *w = (nw < 0.0f ? -1.0f : 1.0f) * vmax;
+		float r = vmax * sens * pas;
+		if(!(std::fabs(r) < a)) r = sens * a;
+		float hc = AngleEntrePoints(cible[0], cible[1], 0.0f, 0.0f);
+		float ecart = hc - h;
+		return std::fabs(ecart) < std::fabs(r) ? h + ecart : h + r;
 	}
 	// Le cap +0x1700 que la fin des deux branches tire de l'avant (FUN_00415350, puis FUN_00432bc0(avant.x, avant.y, 0, 0) :
 	// l'angle de (0 − avant.x, 0 − avant.y) = (sin h, −cos h), soit h).
