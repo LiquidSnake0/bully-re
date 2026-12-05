@@ -935,6 +935,22 @@ DeplacementDuPieton(void)
 	VERIF(std::fabs(g.pos.z - (1.0f + 1.0f - 9.8f * dt) * 0.5f * dt) < 1e-6f);
 	CDeplacementPieton h; h.pese = true; h.gravite = 9.8f; h.vitesse = CVector(0.0f, 0.0f, 1.0f);
 	VERIF(h.Appliquer(dt) && h.vitesse.z == 1.0f);
+	// FUN_00475650, l'eau : dans la zone 0, sous z = 0, le piéton est dans la mer (+0x16cc, le niveau 0, le genre 1) ; hors du tirage,
+	// l'octet reste ; une autre zone le baisse. Le piéton qui ne pèse pas, à 2 m sous l'eau, est tenu à 1,44 m sous le niveau.
+	{
+		CDeplacementPieton e; e.pos = CVector(0.0f, 0.0f, -2.0f);
+		e.TesterEau(0, true, true);
+		VERIF(e.sol && e.hauteurSol == 0.0f && e.genreEau == 1);
+		e.pos.z = 3.0f; e.TesterEau(0, false, true);
+		VERIF(e.sol);
+		e.TesterEau(0, true, true);
+		VERIF(!e.sol && e.hauteurSol == -1000000.0f && e.genreEau == -1);
+		e.pos.z = -2.0f; e.TesterEau(0, true, true); e.TesterEau(2, true, false);
+		VERIF(!e.sol);
+		CDeplacementPieton n; n.pos = CVector(0.0f, 0.0f, -2.0f); n.TesterEau(0, true, true);
+		VERIF(n.Appliquer(dt) && std::fabs(n.pos.z + 1.44f) < 1e-6f);
+		printf("l'eau (00475650) : à z = −2 dans la zone 0, dans la mer, tenu à z = %.2f\n", n.pos.z);
+	}
 	// Le bit 0x1 de +0x1bd fige le piéton.
 	CDeplacementPieton f; f.fige = true; f.vitesse = CVector(1.0f, 1.0f, 1.0f); f.deplAnim = CVector(0.0f, 0.05f, 0.0f);
 	VERIF(f.Appliquer(dt) && f.pos.y == 0.0f && f.vitesse.x == 0.0f);

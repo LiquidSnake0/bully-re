@@ -7543,6 +7543,9 @@ AvancerLecteurs(float dt)
 			o.dep.rotAnim[0] = rot[1]; o.dep.rotAnim[1] = rot[2]; o.dep.rotAnim[2] = rot[3]; o.dep.rotAnim[3] = rot[0];
 			bool tourne = !o.dep.SansRotation();
 			o.dep.pos = q->pos; o.dep.pese = true; o.dep.vitesse.z = 0.0f; o.dep.vitesseZAvant = 0.0f;
+			// L'eau (FUN_00475650, appelée par 004812d0 à chaque image) : le joueur, ou le tirage de FUN_00465910(16) (la graine
+			// +0x10c du piéton : son indice dans l'outil, supposé).
+			o.dep.TesterEau(zones.zoneVisible, kv.first == SCRIPT_PED_JOUEUR || TirageOpportunite(16, (uint16)kv.first, imageCourante), ZoneDehors(zones.zoneVisible));
 			// Le joueur avance de ses animations comme les autres piétons, hors des gestes de l'outil aussi (ses arrêts compris).
 			// Ce que sa couche de locomotion le portera encore une fois la manette lâchée (glissementJoueur, lu par
 			// PoursuivrePieton) : sa vitesse (PedVelocity, en m/s) sur le fondu de sortie de la couche, dont le poids descend
