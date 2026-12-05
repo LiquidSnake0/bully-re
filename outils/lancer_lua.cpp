@@ -988,6 +988,15 @@ struct CJugeOutil : CJugeAction {
 		if(type == kHud) return HudComponentVisible(hud, (int32)mots[0]);
 		// Season (FUN_005fc8d0) : avec l'octet +4, la zone visible doit être dehors (FUN_004301d0) ; puis la saison du
 		// chapitre en cours est +8.
+		// IsOnSnow (la table 0x9375ec, créateur 0x63ac80, inscrit sous la chaîne 0x938e28 en 0x64dee8 ; le juge, son emplacement 1,
+		// FUN_00603510, lu en entier : FUN_00457e00 sur le piéton du contexte, +8). FUN_00457e00 (lue de 0x457e00 à 0x457e40) : faux
+		// si la zone visible (0xbd1008) n'est pas dehors (FUN_004301d0) ou si la saison du chapitre (DAT_00a147ec[DAT_00a147e0])
+		// n'est pas 2 (l'hiver) ; sinon FUN_00457970 sur l'octet +0x1be du piéton (la surface sous lui, non lue : jugée -1).
+		static const uint32 kNeige = ActionHash("IsOnSnow");
+		if(type == kNeige){
+			if(!ZoneDehors(zones.zoneVisible) || !(chapitre < 7 && kSaisonDuChapitre[chapitre] == 2)) return 0;
+			return -1;
+		}
 		static const uint32 kSaison = ActionHash("Season");
 		if(type == kSaison){
 			if((mots[0] & 0xff) && !ZoneDehors(zones.zoneVisible)) return 0;
