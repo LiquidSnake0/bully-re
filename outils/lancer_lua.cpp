@@ -2651,11 +2651,12 @@ AllerAuPoint(const char *cible)
 }
 
 // --suivre PIETON[,d]@s : à partir de s secondes, la manette du joueur le mène au sprint vers le piéton PIETON tant qu'il en
-// est à plus de d mètres (2 par défaut) ; la dernière poursuite commencée l'emporte, elle cesse quand le piéton n'existe plus.
+// est à plus de d mètres (2 par défaut ; plus son élan, glissementJoueur) ; la dernière poursuite commencée l'emporte, elle cesse quand le piéton n'existe plus.
 // Comme le stick dans le jeu, elle ne fait rien quand le script a repris le contrôle (PlayerSetControl(0)) ni quand le joueur
 // suit lui-même un trajet (l'objectif FollowPath de sa file passe devant).
 // --courir x,y,z@s : la même manette, vers un point fixe (le joueur s'arrête à 0,3 m) ; un allié qui le suit (TetherLoco) le voit
 // bouger, ce que --aller, qui le pose, ne fait pas.
+static float glissementJoueur = 0.0f;   // AvancerLecteurs : ce que la couche de locomotion du joueur le portera encore
 struct Poursuite { uint32 debut; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; };
 static std::vector<Poursuite> poursuites;
 // --frapper N@s1-s2 : de s1 à s2 secondes, la manette appuie sur le coup léger (/Global/Player/Attacks/Strikes/LightAttacks, comme
@@ -2689,9 +2690,12 @@ PoursuivrePieton(void)
 		else printf("%6.2f s  le joueur poursuit le piéton %d (à %.1f m)\n", maintenant / 1000.0, active->ped, active->distance);
 	}
 	else if(ecart(j->pos, active->dernier) > 0.01f){ active->trace.clear(); active->trace.push_back(cible); }   // posé ailleurs (--entrer, un script)
+	// Le joueur glisse quand la manette est lâchée (sa couche de locomotion sort en fondu) : la manette, comme un joueur qui
+	// connaît son élan, se lâche à la distance voulue plus ce que la couche le portera encore (glissementJoueur), et ne
+	// repousse qu'au-delà (supposé : le joueur, pas le moteur).
 	float reste = PasDuPieton(*j, ScriptPedVitesse(ALLURE_SPRINT) * 0.033f);
 	j->intentionVitesse = 0;
-	while(reste > 0 && sqrtf((cible.x - j->pos.x) * (cible.x - j->pos.x) + (cible.y - j->pos.y) * (cible.y - j->pos.y)) > active->distance && !active->trace.empty()){
+	while(reste > 0 && sqrtf((cible.x - j->pos.x) * (cible.x - j->pos.x) + (cible.y - j->pos.y) * (cible.y - j->pos.y)) > active->distance + glissementJoueur && !active->trace.empty()){
 		CVector v(active->trace.front().x - j->pos.x, active->trace.front().y - j->pos.y, active->trace.front().z - j->pos.z);
 		float d = ecart(active->trace.front(), j->pos);
 		if(d <= reste){ j->pos = active->trace.front(); reste -= d; active->trace.erase(active->trace.begin()); continue; }
@@ -7235,7 +7239,7 @@ struct CPoseJouee { uint32 hache = 0; float t = 0, entree = 0, fondu = 0; int32 
 // chaque lancement d'une de ces pistes) ; le temps depuis chaque appui avance du pas de l'image (ce qui l'avance n'est pas
 // lu) ; un nœud dont la piste Locomotion donne un rang autre que 0 garde l'ancienne lecture (une boucle ordinaire).
 struct CLecteurOutil {
-	struct Cle { bool ok = false; float debut = 0.0f; CActionController::PisteAnimation p; bool motion = false; };
+	struct Cle { bool ok = false; float debut = 0.0f; CActionController::PisteAnimation p; bool motion = false; float sortieLoco = 0.0f; };
 	CLecteurAnim l;
 	Cle cles[CLecteurAnim::RANGS];
 	CMotionPieton pieton;
@@ -7374,7 +7378,7 @@ AvancerLecteurs(float dt)
 				CLecteurOutil::Cle &k = o.cles[r];
 				if(m != nil && r == loc.rang && m->loco && loc.ok && loc.entree <= tl){
 					if(!k.ok || !k.motion || k.debut != cl.debut){
-						k.ok = true; k.motion = true; k.debut = cl.debut; k.p = *m;
+						k.ok = true; k.motion = true; k.debut = cl.debut; k.p = *m; k.sortieLoco = loc.FonduDeSortie();
 						CAnimTrack mt = CAnimTrack::Motion();
 						float f = loc.Fondu();
 						if(f == 0.0f){ mt.reste = 0.0f; mt.fondu = 0.0f; mt.poids = 1.0f; }
@@ -7432,7 +7436,10 @@ AvancerLecteurs(float dt)
 				}else if(k.ok && r > 0){
 					k.ok = false;
 					int32 mr = o.l.posee[r] ? o.l.couches[r].masque : -1;
-					o.l.Sortir(r, k.p.sortie, mr >= 0 && mr < (int32)hxdPietons.fonduMasques.size() ? hxdPietons.fonduMasques[mr] : -1.0f);
+					// Une couche de locomotion sort au fondu de sa piste Locomotion (FUN_0060c890), pas à celui de la piste
+					// d'animation qui a donné son entrée : le −1 de celle-ci, pris par Sortir pour un fondu d'une seconde, la
+					// laissait posée pour toujours, son poids remontant à 1.
+					o.l.Sortir(r, k.motion ? k.sortieLoco : k.p.sortie, mr >= 0 && mr < (int32)hxdPietons.fonduMasques.size() ? hxdPietons.fonduMasques[mr] : -1.0f);
 				}
 			}
 		}
@@ -7481,11 +7488,18 @@ AvancerLecteurs(float dt)
 			o.dep.rotAnim[0] = rot[1]; o.dep.rotAnim[1] = rot[2]; o.dep.rotAnim[2] = rot[3]; o.dep.rotAnim[3] = rot[0];
 			bool tourne = !o.dep.SansRotation();
 			o.dep.pos = q->pos; o.dep.pese = true; o.dep.vitesse.z = 0.0f; o.dep.vitesseZAvant = 0.0f;
-			// Supposé : la manette de l'outil mène le joueur ; tant qu'une couche de locomotion est posée à son rang 1 (celle de
-			// son spawn ../Locomotion, fondu de sortie compris), il n'avance pas de ses animations hors des gestes de l'outil (les
-			// arrêts RunStop et WalkStop le portaient au-delà du piéton visé : 1_03 et 1_05 échouaient, mesuré le 26.11).
-			bool joueurMene = kv.first == SCRIPT_PED_JOUEUR && o.l.posee[1] && o.l.couches[1].motion;
-			if(!bouge && !joueurMene && (d.x != 0.0f || d.y != 0.0f || tourne) && o.dep.Appliquer(dt)){
+			// Le joueur avance de ses animations comme les autres piétons, hors des gestes de l'outil aussi (ses arrêts compris).
+			// Ce que sa couche de locomotion le portera encore une fois la manette lâchée (glissementJoueur, lu par
+			// PoursuivrePieton) : sa vitesse (PedVelocity, en m/s) sur le fondu de sortie de la couche, dont le poids descend
+			// linéairement de 1 à 0 (FUN_006b26f0) : v × f / 2.
+			if(kv.first == SCRIPT_PED_JOUEUR){
+				glissementJoueur = 0.0f;
+				if(o.l.posee[rl] && o.l.couches[rl].motion && o.cles[rl].ok && o.cles[rl].motion){
+					const CVector &v = vitessesPietons[SCRIPT_PED_JOUEUR];
+					glissementJoueur = sqrtf(v.x * v.x + v.y * v.y) * 50.0f * o.cles[rl].sortieLoco / 2.0f;
+				}
+			}
+			if(!bouge && (d.x != 0.0f || d.y != 0.0f || tourne) && o.dep.Appliquer(dt)){
 				o.avance.x += o.dep.pos.x - q->pos.x; o.avance.y += o.dep.pos.y - q->pos.y; o.avImages++;
 				q->pos.x = o.dep.pos.x; q->pos.y = o.dep.pos.y;
 				// Le piéton tourné par la rotation de l'image : le cap +0x1700 que CapDeLAvant a tiré de l'avant.
