@@ -204,6 +204,8 @@ public:
 		float haute = 0.0f, basse = 0.0f, seuilBas = 0.0f, seuilHaut = 0.0f;   // 24, 28, 32, 36
 		int32 rang = 0;                                                        // 64
 		float fondu = 0.0f;                                                    // 68
+		float sortie = 0.0f;                                                   // 72 (+0x48) : le fondu de sortie de la couche
+		float vmaxVirage = 0.0f, accVirage = 0.0f;                             // 44 (+0x2c), 48 (+0x30) : passés au virage (00608220)
 		// Les octets que la mise à jour lit : 40 (+0x28, le piéton tourne vers le cap), 56 (+0x38, le cap vers la
 		// cible), 57 (+0x39, le cap voulu de l'intention), 58 (+0x3a) et 76 (+0x4c, l'autre branche).
 		bool tourne = false, cible = false, capVoulu = false, retourne = false, autre = false;
@@ -225,6 +227,9 @@ public:
 		static void Finir(CDeplacementPieton &d) { d.parAnimations = true; d.locomotion = false; d.tourneParAnim = false; }
 		// Le fondu d'entrée de la couche, en secondes (0 : sans fondu).
 		float Fondu(void) const { return fondu < 0.0f ? 0.5f : fondu; }
+		// Le fondu de sortie que la fin (FUN_0060c890, de 0x60c926 à 0x60c964) passe à 006bd320 : le réel +0x48 de la piste
+		// s'il n'est pas négatif (fldz, fcomp, test ah,0x41 : 0 compris), sinon 0,5 (0x9055a0).
+		float FonduDeSortie(void) const { return sortie >= 0.0f ? sortie : 0.5f; }
 	};
 	PisteLocomotion locomotion;
 	// Les pistes LocomotionEvent du nœud joué : le bruit des pas. Leur mise à jour, FUN_0060ec30 (méthode de la piste, ret 4,

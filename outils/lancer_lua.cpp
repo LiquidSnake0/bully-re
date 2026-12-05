@@ -514,6 +514,12 @@ VieillirBoutons(void)   // FUN_005f3720
 struct CoupRecu { uint32 drapeau = 0; float jusqua = -1.0f; float degats = 0.0f; int attaquant = -1; float instant = -1.0f, precedent = -1.0f;
                   int32 arme = -1, genre = 0; };
 static std::map<int, CoupRecu> coups;
+// La vitesse d'un piéton (CPhysical +0x124, +0x128, +0x12c : des mètres par pas de CTimer, le pas 0xc1a9a4 en cinquantièmes de
+// seconde) : CPed::ApplyMoveSpeed (FUN_0047d510) la tire de ses animations et la position avance de vitesse × pas. L'outil, qui
+// déplace aussi les piétons lui-même (ses marches, la manette du joueur), la mesure : le déplacement de l'image d'avant divisé
+// par son pas (1,65 pour 33 ms). Supposé : une téléportation de l'outil (--aller, --entrer, une porte) compte pour une vitesse.
+static CVector vitessesPietons[SCRIPT_PED_POOL_SIZE], positionsAvant[SCRIPT_PED_POOL_SIZE];
+static bool positionsVues[SCRIPT_PED_POOL_SIZE];
 // Un piéton qui disparaît emporte ses contrôleurs (le composant +0x2e0, libéré avec le CPed) : une entrée du pool reprise
 // plus tard (PedCreatePoint) part de contrôleurs neufs.
 static void OublierSuivi(int h);   // la piste FollowPath et les rappels de son objectif
@@ -671,7 +677,7 @@ struct CJugeOutil : CJugeAction {
 		                    kTaille = ActionHash("CharacterSize"), kDrapeaux = ActionHash("PedFlags"),
 		                    kGroupeHumiliation = ActionHash("HumiliationGroupIs"), kTempsPasse = ActionHash("ActionNodePlayTimePast"),
 		                    kGroupeAnim = ActionHash("AnimationGroupLoaded"), kParolePrete = ActionHash("IsSpeechPreloaded"),
-		                    kPositionCible = ActionHash("TargetRelativePosition");
+		                    kPositionCible = ActionHash("TargetRelativePosition"), kVitesse = ActionHash("PedVelocity");
 		// Les conditions des objets animés (leurs juges, l'emplacement 1 des tables : lus dans l'index le 06.11.2026) : PropFlags
 		// (0x936874, FUN_00654f90) : le mot +0x160 + 4 × (+4) de l'objet du contexte non nul ; PropPedIsUsingMe (0x937d88,
 		// FUN_006551c0) : son +0x234 (un piéton s'en sert) ; PropModelID (0x937cac, FUN_00655480) : le nom haché de son modèle (+4 du
@@ -982,6 +988,15 @@ struct CJugeOutil : CJugeAction {
 		if(type == kHud) return HudComponentVisible(hud, (int32)mots[0]);
 		// Season (FUN_005fc8d0) : avec l'octet +4, la zone visible doit être dehors (FUN_004301d0) ; puis la saison du
 		// chapitre en cours est +8.
+		// IsOnSnow (la table 0x9375ec, créateur 0x63ac80, inscrit sous la chaîne 0x938e28 en 0x64dee8 ; le juge, son emplacement 1,
+		// FUN_00603510, lu en entier : FUN_00457e00 sur le piéton du contexte, +8). FUN_00457e00 (lue de 0x457e00 à 0x457e40) : faux
+		// si la zone visible (0xbd1008) n'est pas dehors (FUN_004301d0) ou si la saison du chapitre (DAT_00a147ec[DAT_00a147e0])
+		// n'est pas 2 (l'hiver) ; sinon FUN_00457970 sur l'octet +0x1be du piéton (la surface sous lui, non lue : jugée -1).
+		static const uint32 kNeige = ActionHash("IsOnSnow");
+		if(type == kNeige){
+			if(!ZoneDehors(zones.zoneVisible) || !(chapitre < 7 && kSaisonDuChapitre[chapitre] == 2)) return 0;
+			return -1;
+		}
 		static const uint32 kSaison = ActionHash("Season");
 		if(type == kSaison){
 			if((mots[0] & 0xff) && !ZoneDehors(zones.zoneVisible)) return 0;
@@ -1132,6 +1147,22 @@ struct CJugeOutil : CJugeAction {
 			}
 			// La manette de l'outil : une demande en attente pose le bit 0 du bouton, un bouton tenu (--tenir) ses octets d'état.
 			return EtatBoutonCondition(EtatBoutonJoueur(mots[0]), mots[1]);
+		}
+		// PedVelocity (PedVelocityCond, la table 0x92e860 posée par le créateur 0x63b7d0, inscrit sous la chaîne 0x9388c8 en
+		// 0x64ec50 ; le juge, son emplacement 1, FUN_00604c50, lu à l'assembleur de 0x604c50 à 0x604e07) : la vitesse du piéton
+		// (+0x124, +0x128, +0x12c ; celle de l'entité +0x1554 si elle n'est pas nulle, non suivie : l'outil n'a pas de véhicule).
+		// L'octet +0xc nul : sa composante z. Sinon, l'octet +0xd levé : avec l'octet +0xe, son produit scalaire avec l'avant
+		// (FUN_00415350 : la ligne +0x10 de la matrice), sinon sa norme (la racine 0x85c4d0 de |x² + y² + z²|) ; l'octet +0xd
+		// baissé : avec +0xe, le produit avec l'avant, z compté × 0 (le double 0x9009a0), sinon la norme à plat. Comparée à +4 par
+		// +8 (FUN_005fb750). L'avant du piéton de l'outil est (cos cap, sin cap, 0).
+		if(type == kVitesse){
+			const CScriptPed *p = pietons.Acceder(ped);
+			if(p == nil || ped >= SCRIPT_PED_POOL_SIZE) return -1;
+			const CVector &v = vitessesPietons[ped];
+			float a = p->cap * 3.14159265f / 180.0f, fx = cosf(a), fy = sinf(a);
+			bool c = (mots[2] & 0xff) != 0, d3 = (mots[2] >> 8 & 0xff) != 0, avant = (mots[2] >> 16 & 0xff) != 0;
+			float x = !c ? v.z : avant ? v.x * fx + v.y * fy : d3 ? sqrtf(fabsf(v.x * v.x + v.y * v.y + v.z * v.z)) : sqrtf(fabsf(v.x * v.x + v.y * v.y));
+			return ComparerCondition(x, seuil, mots[1]);
 		}
 		if(type == kTemps){
 			bool ok; float v = TempsDuNoeud(&ok);
@@ -2629,13 +2660,23 @@ AllerAuPoint(const char *cible)
 }
 
 // --suivre PIETON[,d]@s : à partir de s secondes, la manette du joueur le mène au sprint vers le piéton PIETON tant qu'il en
-// est à plus de d mètres (2 par défaut) ; la dernière poursuite commencée l'emporte, elle cesse quand le piéton n'existe plus.
+// est à plus de d mètres (2 par défaut ; plus son élan, glissementJoueur) ; la dernière poursuite commencée l'emporte, elle cesse quand le piéton n'existe plus.
 // Comme le stick dans le jeu, elle ne fait rien quand le script a repris le contrôle (PlayerSetControl(0)) ni quand le joueur
 // suit lui-même un trajet (l'objectif FollowPath de sa file passe devant).
 // --courir x,y,z@s : la même manette, vers un point fixe (le joueur s'arrête à 0,3 m) ; un allié qui le suit (TetherLoco) le voit
 // bouger, ce que --aller, qui le pose, ne fait pas.
-struct Poursuite { uint32 debut; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; };
+static float glissementJoueur = 0.0f;   // AvancerLecteurs : ce que la couche de locomotion du joueur le portera encore
+static bool pietonVire[SCRIPT_PED_POOL_SIZE];   // AvancerLecteurs : une piste Locomotion à l'octet 40 vit, elle tourne le piéton (00608220)
+#define joueurVire pietonVire[SCRIPT_PED_JOUEUR]
+struct Poursuite { uint32 debut; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; bool lachee = false; };
 static std::vector<Poursuite> poursuites;
+// --frapper N@s1-s2 : de s1 à s2 secondes, la manette appuie sur le coup léger (/Global/Player/Attacks/Strikes/LightAttacks, comme
+// --jouer) à s1, s1 + 0,6, s1 + 1,2… tant que le piéton N est là, pas mort, et a plus de 0 point de vie : une liste --jouer qui
+// s'arrête quand il tombe et qui continue quand un coup s'est perdu (un coup coupé par celui du piéton, un coup paré). La visée
+// et la poursuite restent celles de la commande (--viser, --suivre). Supposé : le joueur cesse de frapper un piéton tombé à
+// 0 point (le frapper encore relance son KnockOuts, mesuré le 04.11).
+struct Frappe { uint32 debut, fin; int ped; uint32 prochain; };
+static std::vector<Frappe> frappes;
 
 static void
 PoursuivrePieton(void)
@@ -2645,7 +2686,12 @@ PoursuivrePieton(void)
 	if(active == nil) return;
 	CScriptPed *j = pietons.Acceder(SCRIPT_PED_JOUEUR);
 	const CScriptPed *c = active->fixe ? nil : pietons.Acceder(active->ped);
-	if(!active->fixe && (c == nil || c->mort)) return;
+	// Le piéton poursuivi mort ou parti : la manette est lâchée (sans cela l'intention de la dernière image restait, et le
+	// joueur courait au sprint sans fin).
+	if(!active->fixe && (c == nil || c->mort)){
+		if(active->annoncee && !active->lachee && controleJoueur == 1){ active->lachee = true; j->intentionVitesse = 0; }
+		return;
+	}
 	const CVector cible = active->fixe ? active->point : c->pos;
 	// La trace du piéton poursuivi : ses positions, une tous les 0,5 m ; le joueur court dessus, il passe où il est passé.
 	auto ecart = [](const CVector &a, const CVector &b){ return sqrtf((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)); };
@@ -2660,14 +2706,17 @@ PoursuivrePieton(void)
 		else printf("%6.2f s  le joueur poursuit le piéton %d (à %.1f m)\n", maintenant / 1000.0, active->ped, active->distance);
 	}
 	else if(ecart(j->pos, active->dernier) > 0.01f){ active->trace.clear(); active->trace.push_back(cible); }   // posé ailleurs (--entrer, un script)
+	// Le joueur glisse quand la manette est lâchée (sa couche de locomotion sort en fondu) : la manette, comme un joueur qui
+	// connaît son élan, se lâche à la distance voulue plus ce que la couche le portera encore (glissementJoueur), et ne
+	// repousse qu'au-delà (supposé : le joueur, pas le moteur).
 	float reste = PasDuPieton(*j, ScriptPedVitesse(ALLURE_SPRINT) * 0.033f);
 	j->intentionVitesse = 0;
-	while(reste > 0 && sqrtf((cible.x - j->pos.x) * (cible.x - j->pos.x) + (cible.y - j->pos.y) * (cible.y - j->pos.y)) > active->distance && !active->trace.empty()){
+	while(reste > 0 && sqrtf((cible.x - j->pos.x) * (cible.x - j->pos.x) + (cible.y - j->pos.y) * (cible.y - j->pos.y)) > active->distance + glissementJoueur && !active->trace.empty()){
 		CVector v(active->trace.front().x - j->pos.x, active->trace.front().y - j->pos.y, active->trace.front().z - j->pos.z);
 		float d = ecart(active->trace.front(), j->pos);
 		if(d <= reste){ j->pos = active->trace.front(); reste -= d; active->trace.erase(active->trace.begin()); continue; }
 		j->pos = CVector(j->pos.x + v.x * reste / d, j->pos.y + v.y * reste / d, j->pos.z + v.z * reste / d);
-		j->cap = atan2f(v.y, v.x) * 180.0f / 3.14159265f;
+		if(!joueurVire) j->cap = atan2f(v.y, v.x) * 180.0f / 3.14159265f;   // sinon le virage (00608220) le tourne
 		j->intention = CVector(v.x / d, v.y / d, 0);
 		j->intentionVitesse = ScriptPedIntentionVitesse(ALLURE_SPRINT, 1.5f);
 		reste = 0;
@@ -2752,12 +2801,17 @@ ChargerPedStats(void)
 // (FUN_005f36d0) ; à chaque image, faute de nœud joué, son contrôleur y redescend (FUN_00484040 pour les actions,
 // FUN_00483ec0 dans FUN_00484490 pour l'IA). Le contrôleur du visage (+0x4bc : /Global/PlayerFacial pour le type 13,
 // sinon DAT_01b649bc hors de quatre modèles) n'est pas suivi.
-// La piste spawn ../Locomotion du nœud Default_KEY/Default de Player.act : son contrôleur (FUN_005f8860) joue la locomotion du
-// joueur (Default_KEY/Locomotion, la référence GlobalLoco.act : Idle, Walk, Run et Sprint jugés par MotionIntentionSpeed).
+// Les pistes spawn des arbres du joueur ont chacune leur contrôleur (FUN_005f8860, le lancement de SpawnTrack, sans condition
+// sur le nœud visé), comme celles de l'IA : la piste ../Locomotion du nœud Default_KEY/Default de Player.act (la locomotion du
+// joueur, Default_KEY/Locomotion, la référence GlobalLoco.act : Idle, Walk, Run et Sprint jugés par MotionIntentionSpeed), mais
+// aussi celles de TrainingPlayer, de SlingShot, des banques d'actions (KickBallSpawn), HealthIncrement/GiveHealth, WeaponSelect…
+// L'arbre des lances est donc la racine. Le chemin de la locomotion est cherché d'abord pour le journal seulement : Trouver
+// apprend le nom de Default_KEY (#0ec298f9), que les chemins écrits gardent ainsi.
 static const CActionNode *
-LocomotionDuJoueur(void)
+ArbreDesLancesDuJoueur(void)
 {
-	return arbres.Trouver("/Global/Player/Default_KEY/Locomotion");
+	arbres.Trouver("/Global/Player/Default_KEY/Locomotion");
+	return arbres.Trouver("/Global");
 }
 
 static void
@@ -2783,7 +2837,7 @@ PoserArbresDuModele(int h, int32 modele)
 		c = CActionController();
 		c.arbre = ac;
 		c.Racine(arbres, ac);
-		if(h == SCRIPT_PED_JOUEUR) c.arbreDesLances = LocomotionDuJoueur();
+		if(h == SCRIPT_PED_JOUEUR) c.arbreDesLances = ArbreDesLancesDuJoueur();
 	}
 	printf("%6.2f s  piéton %d (modèle %d) : arbre d'actions %s%s, arbre de l'IA %s%s\n", t, h, modele, a.actions.c_str(),
 	       ac ? "" : " (absent)", a.ia.c_str(), ia ? "" : " (absent)");
@@ -5599,7 +5653,7 @@ AvancerSuivis(lua_State *L)
 		if(d > 1e-3f){
 			float k = d < pas ? 1.0f : pas / d;
 			p->pos.x += dx * k; p->pos.y += dy * k; p->pos.z += dz * k;
-			p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f;
+			if(!(ped < SCRIPT_PED_POOL_SIZE && pietonVire[ped])) p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f;
 			p->intention = CVector(dx / d, dy / d, 0);
 		}
 		++it;
@@ -6173,7 +6227,7 @@ CombatLoco(int ped, bool joueur, bool premiere)
 		float k = d - 0.2f < pas ? (d - 0.2f) / d : pas / d;
 		p->pos.x += dx * k; p->pos.y += dy * k;
 	}
-	if(e.mode == 3 || e.mode == 7 || e.mode == 12){ if(d > 0 && p->intentionVitesse > 0) p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f; }
+	if(e.mode == 3 || e.mode == 7 || e.mode == 12){ if(d > 0 && p->intentionVitesse > 0 && !(ped < SCRIPT_PED_POOL_SIZE && pietonVire[ped])) p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f; }
 	else if(d2Cible > 0) p->cap = atan2f(q->pos.y - p->pos.y, q->pos.x - p->pos.x) * 180.0f / 3.14159265f;
 }
 
@@ -6294,7 +6348,7 @@ TetherLoco(int ped, CActionController::Laisse &l, bool premiere)
 		// L'outil n'a ni sol ni escaliers : la hauteur suit celle du point visé au même pas (supposé ; dans le moteur, la
 		// navigation et la physique le portent sur le sol, ce qui fait monter Algie à l'étage derrière le joueur).
 		p->pos.x += dx * k; p->pos.y += dy * k; p->pos.z += (vise.z - p->pos.z) * k;
-		p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f;
+		if(!(ped < SCRIPT_PED_POOL_SIZE && pietonVire[ped])) p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f;
 	}else if(l.b2c && tenu && p->laissePieton == pietons.PremierMeneur(ped)){
 		float fx = tenu->pos.x - p->pos.x, fy = tenu->pos.y - p->pos.y;
 		if(fx * fx + fy * fy > 0) p->cap = atan2f(fy, fx) * 180.0f / 3.14159265f;
@@ -7206,7 +7260,7 @@ struct CPoseJouee { uint32 hache = 0; float t = 0, entree = 0, fondu = 0; int32 
 // chaque lancement d'une de ces pistes) ; le temps depuis chaque appui avance du pas de l'image (ce qui l'avance n'est pas
 // lu) ; un nœud dont la piste Locomotion donne un rang autre que 0 garde l'ancienne lecture (une boucle ordinaire).
 struct CLecteurOutil {
-	struct Cle { bool ok = false; float debut = 0.0f; CActionController::PisteAnimation p; bool motion = false; };
+	struct Cle { bool ok = false; float debut = 0.0f; CActionController::PisteAnimation p; bool motion = false; float sortieLoco = 0.0f; };
 	CLecteurAnim l;
 	Cle cles[CLecteurAnim::RANGS];
 	CMotionPieton pieton;
@@ -7221,6 +7275,8 @@ struct CLecteurOutil {
 	// et la fin de la piste Locomotion posent (CActionController::PisteLocomotion::Lancer et Finir) ; +0x1334 supposé
 	// levé à la création. `locoVive` : une piste Locomotion vit, lancée au nœud commencé à `locoDebut`.
 	CDeplacementPieton dep; bool locoVive = false; float locoDebut = 0.0f;
+	float virageW = 0.0f;   // +0x88 de la piste Locomotion : le réel que le virage (00608220) tient
+	int32 virageDits = 0;
 	// CPed::ApplyMoveSpeed (FUN_0047d510) : la position laissée à l'image d'avant (`posApres`), le déplacement cumulé par
 	// les animations du nœud commencé à `avDebut` (`avance`, en `avTemps` s, `avImages` images), les lignes dites.
 	bool posOk = false; CVector posApres; CVector avance; float avDebut = -1.0f, avTemps = 0.0f; int32 avImages = 0, avDits = 0;
@@ -7291,8 +7347,8 @@ DeplacementDuLecteur(const CLecteurAnim &l, bool *nonRefait, float *rot = nil, b
 	return CLecteurAnim::DeplacementDesRangs(rangs);
 }
 
-// Le contrôleur dont le lecteur suit les animations : celui du piéton ; pour le joueur, le contrôleur de la piste spawn
-// ../Locomotion (LocomotionDuJoueur) quand sa piste Locomotion vit.
+// Le contrôleur dont le lecteur suit les animations : celui du piéton ; pour le joueur, le premier contrôleur de ses pistes
+// spawn (ArbreDesLancesDuJoueur) dont la piste Locomotion vit (celui de ../Locomotion).
 static const CActionController &
 ControleurDeLocomotion(int ped, CActionController &c)
 {
@@ -7339,13 +7395,45 @@ AvancerLecteurs(float dt)
 			if(locVit && !loc.Muette()) o.pieton.vitesse = loc.Vitesse(o.pieton.intentionVitesse);
 			// La fin de la piste quittée (FUN_0060c890), puis le lancement de la nouvelle (0060c5b0).
 			if(o.locoVive && (!locVit || o.locoDebut != cl.debut)){ CActionController::PisteLocomotion::Finir(o.dep); o.locoVive = false; }
-			if(locVit && !o.locoVive){ loc.Lancer(o.dep); o.locoVive = true; o.locoDebut = cl.debut; }
+			if(locVit && !o.locoVive){ loc.Lancer(o.dep); o.locoVive = true; o.locoDebut = cl.debut; o.virageW = 0.0f; }
+			// Le virage (FUN_00608220, de 0x614f74 à 0x6152ce dans 00613480) : la piste à l'octet 40 (+0x28), hors de la piste muette
+			// et de l'autre branche (l'octet 76), tourne le piéton vers sa direction voulue, à vmax (le champ 44) par seconde au plus ;
+			// le réel +0x88 de la piste (w) part de 0 au lancement (supposé). Tant que le virage tient un piéton (pietonVire), ni la
+			// manette de l'outil (le joueur) ni les marches de l'outil (FollowPath, TetherLoco, les modes 3, 7 et 12 de CombatLoco)
+			// ne lui posent son cap : elles ne donnent que sa direction voulue. Restent posés d'un coup : le regard vers la cible de
+			// CombatLoco, SeekEntityPosition, FaceTarget (supposé). Non refaits : l'octet +0x3a (l'avant retourné), l'octet du
+			// cadre +0x47 (vmax tiré de +0x34).
+			if(kv.first < SCRIPT_PED_POOL_SIZE) pietonVire[kv.first] = false;
+			if(kv.first < SCRIPT_PED_POOL_SIZE && locVit && loc.tourne && !loc.Muette() && !loc.autre)
+				if(CScriptPed *q = pietons.Acceder(kv.first)){
+					float c = q->cap * 3.14159265f / 180.0f;
+					float avant[3] = {cosf(c), sinf(c), 0.0f}, cible[3] = {q->intention.x, q->intention.y, 0.0f};
+					CCollisionBalayee::Normaliser(cible);
+					float h = CDeplacementPieton::Virage(avant, cible, dt, loc.vmaxVirage, loc.accVirage, &o.virageW);
+					float nc = h * 180.0f / 3.14159265f + 90.0f, dc = nc - q->cap, reste = atan2f(cible[1], cible[0]) * 180.0f / 3.14159265f - nc;
+					while(dc > 180.0f) dc -= 360.0f;
+					while(dc < -180.0f) dc += 360.0f;
+					while(reste > 180.0f) reste -= 360.0f;
+					while(reste < -180.0f) reste += 360.0f;
+					if(kv.first == SCRIPT_PED_JOUEUR && (cible[0] != 0.0f || cible[1] != 0.0f) && (reste > 1.0f || reste < -1.0f) && o.virageDits < 8){
+						o.virageDits++;
+						printf("%6.2f s  le virage (00608220) tourne le joueur de %.1f° vers son intention (%.0f rad/s au plus, piste %s), il en reste %.1f°\n",
+						       maintenant / 1000.0, dc, loc.vmaxVirage, arbres.CheminDe(cl.joue).c_str(), reste);
+					}
+					if(kv.first != SCRIPT_PED_JOUEUR && o.virageDits == 0){
+						o.virageDits = 1;
+						printf("%6.2f s  le virage (00608220) tourne le piéton %d (%.0f rad/s au plus, piste %s) : les marches de l'outil ne lui posent plus son cap\n",
+						       maintenant / 1000.0, kv.first, loc.vmaxVirage, arbres.CheminDe(cl.joue).c_str());
+					}
+					q->cap = nc;
+					pietonVire[kv.first] = true;
+				}
 			for(int32 r = 0; r < CLecteurAnim::RANGS; r++){
 				const CActionController::PisteAnimation *m = vivantes[r];
 				CLecteurOutil::Cle &k = o.cles[r];
 				if(m != nil && r == loc.rang && m->loco && loc.ok && loc.entree <= tl){
 					if(!k.ok || !k.motion || k.debut != cl.debut){
-						k.ok = true; k.motion = true; k.debut = cl.debut; k.p = *m;
+						k.ok = true; k.motion = true; k.debut = cl.debut; k.p = *m; k.sortieLoco = loc.FonduDeSortie();
 						CAnimTrack mt = CAnimTrack::Motion();
 						float f = loc.Fondu();
 						if(f == 0.0f){ mt.reste = 0.0f; mt.fondu = 0.0f; mt.poids = 1.0f; }
@@ -7403,7 +7491,10 @@ AvancerLecteurs(float dt)
 				}else if(k.ok && r > 0){
 					k.ok = false;
 					int32 mr = o.l.posee[r] ? o.l.couches[r].masque : -1;
-					o.l.Sortir(r, k.p.sortie, mr >= 0 && mr < (int32)hxdPietons.fonduMasques.size() ? hxdPietons.fonduMasques[mr] : -1.0f);
+					// Une couche de locomotion sort au fondu de sa piste Locomotion (FUN_0060c890), pas à celui de la piste
+					// d'animation qui a donné son entrée : le −1 de celle-ci, pris par Sortir pour un fondu d'une seconde, la
+					// laissait posée pour toujours, son poids remontant à 1.
+					o.l.Sortir(r, k.motion ? k.sortieLoco : k.p.sortie, mr >= 0 && mr < (int32)hxdPietons.fonduMasques.size() ? hxdPietons.fonduMasques[mr] : -1.0f);
 				}
 			}
 		}
@@ -7452,11 +7543,21 @@ AvancerLecteurs(float dt)
 			o.dep.rotAnim[0] = rot[1]; o.dep.rotAnim[1] = rot[2]; o.dep.rotAnim[2] = rot[3]; o.dep.rotAnim[3] = rot[0];
 			bool tourne = !o.dep.SansRotation();
 			o.dep.pos = q->pos; o.dep.pese = true; o.dep.vitesse.z = 0.0f; o.dep.vitesseZAvant = 0.0f;
-			// Supposé : la manette de l'outil mène le joueur ; tant qu'une couche de locomotion est posée à son rang 1 (celle de
-			// son spawn ../Locomotion, fondu de sortie compris), il n'avance pas de ses animations hors des gestes de l'outil (les
-			// arrêts RunStop et WalkStop le portaient au-delà du piéton visé : 1_03 et 1_05 échouaient, mesuré le 26.11).
-			bool joueurMene = kv.first == SCRIPT_PED_JOUEUR && o.l.posee[1] && o.l.couches[1].motion;
-			if(!bouge && !joueurMene && (d.x != 0.0f || d.y != 0.0f || tourne) && o.dep.Appliquer(dt)){
+			// L'eau (FUN_00475650, appelée par 004812d0 à chaque image) : le joueur, ou le tirage de FUN_00465910(16) (la graine
+			// +0x10c du piéton : son indice dans l'outil, supposé).
+			o.dep.TesterEau(zones.zoneVisible, kv.first == SCRIPT_PED_JOUEUR || TirageOpportunite(16, (uint16)kv.first, imageCourante), ZoneDehors(zones.zoneVisible));
+			// Le joueur avance de ses animations comme les autres piétons, hors des gestes de l'outil aussi (ses arrêts compris).
+			// Ce que sa couche de locomotion le portera encore une fois la manette lâchée (glissementJoueur, lu par
+			// PoursuivrePieton) : sa vitesse (PedVelocity, en m/s) sur le fondu de sortie de la couche, dont le poids descend
+			// linéairement de 1 à 0 (FUN_006b26f0) : v × f / 2.
+			if(kv.first == SCRIPT_PED_JOUEUR){
+				glissementJoueur = 0.0f;
+				if(o.l.posee[rl] && o.l.couches[rl].motion && o.cles[rl].ok && o.cles[rl].motion){
+					const CVector &v = vitessesPietons[SCRIPT_PED_JOUEUR];
+					glissementJoueur = sqrtf(v.x * v.x + v.y * v.y) * 50.0f * o.cles[rl].sortieLoco / 2.0f;
+				}
+			}
+			if(!bouge && (d.x != 0.0f || d.y != 0.0f || tourne) && o.dep.Appliquer(dt)){
 				o.avance.x += o.dep.pos.x - q->pos.x; o.avance.y += o.dep.pos.y - q->pos.y; o.avImages++;
 				q->pos.x = o.dep.pos.x; q->pos.y = o.dep.pos.y;
 				// Le piéton tourné par la rotation de l'image : le cap +0x1700 que CapDeLAvant a tiré de l'avant.
@@ -8226,7 +8327,7 @@ RendreArbreAvantArme(int ped)
 	const CActionNode *arme = c.arbre;
 	c.arbre = it->second;
 	c.Racine(arbres, it->second);
-	c.arbreDesLances = ped == SCRIPT_PED_JOUEUR ? LocomotionDuJoueur() : nil;   // les spawn de l'arbre de l'arme n'ont plus leur contrôleur
+	c.arbreDesLances = ped == SCRIPT_PED_JOUEUR ? ArbreDesLancesDuJoueur() : nil;   // un autre piéton : les spawn de l'arbre de l'arme n'ont plus leur contrôleur
 	arbresAvantArme.erase(it);
 	float t = maintenant / 1000.0f;   // comme à la prise : revenu dans l'arbre de l'arme, il redescend depuis celui du piéton
 	if(arme && c.joue && c.arbre && arbres.Sous(arme, c.joue) && c.Poser(arbres, c.arbre, CJugeOutil(ped, t), t))
@@ -8334,7 +8435,9 @@ AppliquerArmes(int ped, CActionController &c)
 					if(!arbresAvantArme.count(ped)) arbresAvantArme[ped] = avant;
 					k.arbre = n;
 					k.Racine(arbres, n);
-					k.arbreDesLances = n;   // ses pistes spawn ont leur contrôleur (le haut du corps de l'arme)
+					// Ses pistes spawn ont leur contrôleur (le haut du corps de l'arme). Pour le joueur, la racine à la place (comme
+					// sans arme) fait échouer 1_04 à 49,17 s (essayé le 05.12, non expliqué) : l'arbre de l'arme reste.
+					k.arbreDesLances = n;
 					printf("%6.2f s  contexte des actions de %d : %s\n", maintenant / 1000.0, ped, t.arbre.c_str());
 					// L'outil lance les pistes d'un nœud à l'image qui suit son entrée : un nœud court (Weapons/SelectActions/
 					// WeaponSelect/select/default, 0,067 s) a déjà rendu la main à l'arbre d'avant, d'où le moteur le ferait
@@ -9557,6 +9660,12 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 			q.annoncee = false;
 			poursuites.push_back(q);
 		}
+		else if(strcmp(argv[i], "--frapper") == 0 && i + 1 < argc){
+			std::string e = argv[++i]; size_t at = e.find('@'); float a = 2.0f, b = 0.0f;
+			if(at != std::string::npos) sscanf(e.c_str() + at + 1, "%f-%f", &a, &b);
+			Frappe f; f.debut = (uint32)(a * 1000); f.fin = (uint32)(b * 1000); f.ped = atoi(e.c_str()); f.prochain = f.debut;
+			frappes.push_back(f);
+		}
 		else if(strcmp(argv[i], "--courir") == 0 && i + 1 < argc){
 			std::string e = argv[++i]; size_t at = e.find('@');
 			Poursuite q;
@@ -9928,6 +10037,14 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 		horloge.Avancer(0.033f);
 		imageCourante = (uint32)images;
 		groupesAnim.Avancer(imageCourante);
+		// La vitesse de chaque piéton (PedVelocity), mesurée sur l'image d'avant.
+		for(int i = 0; i < SCRIPT_PED_POOL_SIZE; i++){
+			const CScriptPed *q = pietons.Acceder(i);
+			if(q == nil){ positionsVues[i] = false; vitessesPietons[i] = CVector(); continue; }
+			const float pas = 0.033f * 50.0f;
+			vitessesPietons[i] = positionsVues[i] ? CVector((q->pos.x - positionsAvant[i].x) / pas, (q->pos.y - positionsAvant[i].y) / pas, (q->pos.z - positionsAvant[i].z) / pas) : CVector();
+			positionsAvant[i] = q->pos; positionsVues[i] = true;
+		}
 		AvancerLecteurs(0.033f);
 		if(aLancer && maintenant >= 1000){
 			lua_pushcfunction(L, ForceStartMission);
@@ -9999,6 +10116,12 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 		}
 		// Une porte DT_ poussée : FUN_00415160 pose l'objet de porte en cours (+0x394) ; le moteur le fait depuis
 		// l'animation de la porte (FUN_00610ed0, non jouée), l'outil le fait au nom du déclencheur.
+		// --frapper : un coup léger à chaque instant prévu, tant que le piéton est debout.
+		for(Frappe &f : frappes) if(maintenant >= f.debut && maintenant < f.fin && maintenant >= f.prochain){
+			while(f.prochain <= maintenant) f.prochain += 600;
+			const CScriptPed *q = pietons.Acceder(f.ped);
+			if(q && !q->mort && q->sante > 0) gestes.push_back({maintenant, "/Global/Player/Attacks/Strikes/LightAttacks"});
+		}
 		for(auto &e : gestes) if(!e.second.empty() && maintenant >= e.first && controleJoueur != 1){
 			printf("%6.2f s  la manette est coupée : le joueur ne joue pas %s\n", maintenant / 1000.0, e.second.c_str());
 			e.second.clear();

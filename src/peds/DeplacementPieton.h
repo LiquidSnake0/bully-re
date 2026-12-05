@@ -10,6 +10,7 @@
 #pragma once
 #include "../common.h"
 #include "../objects/Projectiles.h"
+#include "../anim/MotionTrack.h"
 #include <cmath>
 
 struct CDeplacementPieton {
@@ -32,8 +33,10 @@ struct CDeplacementPieton {
 	bool fige = false;                // le bit 0x1 de +0x1bd : la vitesse tombe à 0, rien ne bouge
 	bool chute = false;               // les bits 0x1 et 0x2 de l'octet +0x1e24 (FUN_00473200) ; leur écriture n'est pas lue
 	float gravite = 0.0f;             // +0x1d58 : ce que la vitesse en z perd par pas de CTimer (FUN_00473200)
-	bool sol = false;                 // l'octet +0x16cc : la hauteur +0x16d0 tient le piéton (son écriture n'est pas lue)
-	float hauteurSol = 0.0f;          // +0x16d0
+	bool sol = false;                 // l'octet +0x16cc : le piéton est dans l'eau (TesterEau, FUN_00475650) ; la hauteur +0x16d0
+	                                  // (le niveau de l'eau) le tient (Sol)
+	float hauteurSol = 0.0f;          // +0x16d0 : le niveau de l'eau (0 dans la mer, −1e6 hors de l'eau)
+	int32 genreEau = 0;               // +0x1620 : le genre de l'eau que rend FUN_006d48d0 (1 la mer, −1 aucune)
 	CVector posAvant;                 // +0x1564 : la position d'où la vitesse est refaite après une rotation (supposé : celle
 	                                  // du début de l'image ; son écriture n'est pas lue)
 
@@ -89,6 +92,20 @@ struct CDeplacementPieton {
 		vitesse.z -= gravite * dt;
 		return false;
 	}
+	// FUN_00475650 (ecx = le piéton, appelée par 004812d0 ; lue à l'assembleur de 0x475650 à 0x4756c9, la suite depuis 0x4756c9
+	// non lue : ce que le piéton fait dans l'eau) : **l'octet +0x16cc est l'eau, pas le sol**. Si la zone visible (l'entier
+	// 0xbd1008) n'est pas 0, l'octet tombe et c'est tout. Sinon, pour le joueur (+0x1310 = 13) ou au tirage de FUN_00465910(16)
+	// (une image sur seize au plus), FUN_006d48d0 (CPlacesProjectiles::DansLaMer, déjà lue) sur sa position (la matrice +0x30,
+	// sinon +4), avec +0x16d0 pour le niveau et le genre +0x1620 : son résultat devient l'octet +0x16cc et le genre +0x1620 ;
+	// dans l'eau, +0x16d0 est remis à 0 (fldz, fstp). Hors du tirage, l'octet garde sa valeur. `tirage` : le joueur, ou le tirage.
+	void TesterEau(int32 zoneVisible, bool tirage, bool zoneDehors) {
+		if(zoneVisible != 0){ sol = false; return; }
+		if(!tirage) return;
+		int32 genre = genreEau;
+		sol = CPlacesProjectiles::DansLaMer(pos.z, zoneDehors, &hauteurSol, &genre);
+		genreEau = genre;
+		if(sol) hauteurSol = 0.0f;
+	}
 	// La fin de FUN_0047d510 sans le bit 0x2 de +0x1bc (lue à l'assembleur de 0x47d916 à 0x47d9e8) : rien si l'octet
 	// +0x16cc est nul. Sinon, avec e = z − (+0x16d0) (de la matrice +0x14 quand le piéton en a une, sinon +0x4) :
 	// e < −1,45 (le réel 0x90d068) pose z = (+0x16d0) − 1,44 (le double 0x90d060) ; sinon e < −1,25 (0x90d05c) : la
@@ -115,6 +132,44 @@ struct CDeplacementPieton {
 		if(dy == 0.0f) return 0.0f < dx ? 1.5707964f : -1.5707964f;
 		if(dy < 0.0f) return -atanf(dx / dy);
 		return 0.0f < dx ? (float)(3.1415927410125732 - atanf(dx / dy)) : (float)(-3.1415927410125732 - atanf(dx / dy));
+	}
+	// FUN_00608220(avant, cible, pas, vmax, acc, &w) (cdecl, dix arguments : deux vecteurs par valeur, trois réels et l'adresse
+	// d'un réel ; lue en entier à l'assembleur de 0x608220 à 0x6084c7, 680 octets) : **le virage**, le cap que la piste
+	// Locomotion à l'octet +0x28 (40) pose sur le piéton (son appel en 0x61527b, dans 00613480). Dans l'ordre :
+	// - h = FUN_00432bc0(avant.x, avant.y, 0, 0), le cap de l'avant ; si la cible vaut le vecteur 0xbcc564 (dans .bss, lu ailleurs
+	//   comme un vecteur ; supposé nul), h est rendu ;
+	// - le côté (avant.y, −avant.x, 0) normé (FUN_00414cc0) ; c = avant · cible (les trois composantes), d = côté · cible ;
+	// - c borné à −1..1 (le réel 0x9009ac et fld1) ; l'angle a = FUN_00413c10(c) (ArcCosinus), sauf si |c − 1| est sous 1e-5
+	//   (le double 0x8ff1d8, le réel 0x8ff230) : a = 0 ;
+	// - le sens s = −1 si d est strictement positif (fcom, test ah,5, jp), +1 sinon ;
+	// - le réel pointé w devient w + s × pas × acc ; si |w| atteint vmax (fcom, test ah,0x41), w = ±vmax du signe de w (−1 s'il
+	//   est strictement négatif). Ce w n'entre pas dans le cap rendu ;
+	// - le pas de rotation r = s × pas × vmax ; si |r| n'est pas sous a, r = s × a ;
+	// - Hc = FUN_00432bc0(cible.x, cible.y, 0, 0) ; si |Hc − h| est sous |r| (sans ramener l'écart dans −π..π), Hc est rendu,
+	//   sinon h + r.
+	// À l'appel (0x615215 à 0x61527b) : avant = celui du piéton (FUN_00415350, normé ; retourné avec l'octet +0x3a), cible = le cap
+	// mis à plat et normé, pas = l'argument de 00613480 (+0x130 de son cadre), vmax = le réel +0x2c de la piste (44) ou, avec
+	// l'octet du cadre +0x47, +0x34 (52) multiplié (non suivi), acc = le réel +0x30 (48) ou, avec l'octet +0x3a, le produit
+	// de l'avant retourné et du cap, w = +0x88 de la piste.
+	static float Virage(const float avant[3], const float cible[3], float pas, float vmax, float acc, float *w) {
+		float h = AngleEntrePoints(avant[0], avant[1], 0.0f, 0.0f);
+		if(cible[0] == 0.0f && cible[1] == 0.0f && cible[2] == 0.0f) return h;
+		float cote[3] = { avant[1], -avant[0], 0.0f };
+		CCollisionBalayee::Normaliser(cote);
+		float c = avant[0] * cible[0] + avant[1] * cible[1] + avant[2] * cible[2];
+		float d = cote[0] * cible[0] + cote[1] * cible[1] + cote[2] * cible[2];
+		if(c < -1.0f) c = -1.0f;
+		else if(1.0f < c) c = 1.0f;
+		float a = std::fabs(c - 1.0f) < 1e-5f ? 0.0f : CMotionTrack::ArcCosinus(c);
+		float sens = 0.0f < d ? -1.0f : 1.0f;
+		float nw = *w + sens * acc * pas;
+		*w = nw;
+		if(!(vmax > std::fabs(nw))) *w = (nw < 0.0f ? -1.0f : 1.0f) * vmax;
+		float r = vmax * sens * pas;
+		if(!(std::fabs(r) < a)) r = sens * a;
+		float hc = AngleEntrePoints(cible[0], cible[1], 0.0f, 0.0f);
+		float ecart = hc - h;
+		return std::fabs(ecart) < std::fabs(r) ? h + ecart : h + r;
 	}
 	// Le cap +0x1700 que la fin des deux branches tire de l'avant (FUN_00415350, puis FUN_00432bc0(avant.x, avant.y, 0, 0) :
 	// l'angle de (0 − avant.x, 0 − avant.y) = (sin h, −cos h), soit h).

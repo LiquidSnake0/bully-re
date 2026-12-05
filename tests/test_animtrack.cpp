@@ -912,12 +912,45 @@ DeplacementDuPieton(void)
 		float a = CDeplacementPieton::AngleEntrePoints(-sinf(h), cosf(h), 0.0f, 0.0f);
 		VERIF(std::fabs(a - h) < 1e-5f);
 	}
+	// FUN_00608220, le virage : l'avant au cap 0 (0 ; 1), la cible au cap −π/2 (1 ; 0), le côté (1 ; 0) la voit (d = 1 > 0) :
+	// le sens −1 ; à 10 rad/s sur 0,033 s, le cap passe à −0,33 ; w descend de 3 × 0,033 (acc 3). Une cible à 0,2 rad de
+	// l'avant (de l'autre côté : d < 0, le sens +1), sous le pas : son cap est rendu, w revient à 0. La cible nulle rend le cap
+	// de l'avant sans toucher w. w borné à ±vmax.
+	{
+		float av[3] = {0.0f, 1.0f, 0.0f}, ci[3] = {1.0f, 0.0f, 0.0f}, nul[3] = {0.0f, 0.0f, 0.0f}, w = 0.0f;
+		float v = CDeplacementPieton::Virage(av, ci, 0.033f, 10.0f, 3.0f, &w);
+		VERIF(std::fabs(v + 0.33f) < 1e-5f && std::fabs(w + 0.099f) < 1e-6f);
+		float pr[3] = {-sinf(0.2f), cosf(0.2f), 0.0f};
+		VERIF(std::fabs(CDeplacementPieton::Virage(av, pr, 0.033f, 10.0f, 3.0f, &w) - 0.2f) < 1e-5f && std::fabs(w) < 1e-6f);
+		VERIF(CDeplacementPieton::Virage(av, nul, 0.033f, 10.0f, 3.0f, &w) == 0.0f && std::fabs(w) < 1e-6f);
+		float w2 = 9.95f;
+		VERIF(std::fabs(CDeplacementPieton::Virage(av, pr, 0.033f, 10.0f, 3.0f, &w2) - 0.2f) < 1e-5f && w2 == 10.0f);
+		float der[3] = {0.0f, -1.0f, 0.0f}, w3 = 0.0f;   // la cible derrière : c = −1, a = π ; d = 0, le sens +1
+		VERIF(std::fabs(CDeplacementPieton::Virage(av, der, 0.033f, 10.0f, 3.0f, &w3) - 0.33f) < 1e-5f);
+		printf("virage (00608220) : de 0 vers −π/2 à 10 rad/s en 0,033 s, %.3f rad\n", v);
+	}
 	// La méthode 36 (FUN_00473200) : le piéton qui pèse et tombe (+0x1e24) perd 9,8 × dt en z ; z monte de la moyenne des deux.
 	CDeplacementPieton g; g.pese = true; g.chute = true; g.gravite = 9.8f; g.vitesse = CVector(0.0f, 0.0f, 1.0f);
 	VERIF(g.Appliquer(dt) && std::fabs(g.vitesseZAvant - 1.0f) < 1e-6f && std::fabs(g.vitesse.z - (1.0f - 9.8f * dt)) < 1e-6f);
 	VERIF(std::fabs(g.pos.z - (1.0f + 1.0f - 9.8f * dt) * 0.5f * dt) < 1e-6f);
 	CDeplacementPieton h; h.pese = true; h.gravite = 9.8f; h.vitesse = CVector(0.0f, 0.0f, 1.0f);
 	VERIF(h.Appliquer(dt) && h.vitesse.z == 1.0f);
+	// FUN_00475650, l'eau : dans la zone 0, sous z = 0, le piéton est dans la mer (+0x16cc, le niveau 0, le genre 1) ; hors du tirage,
+	// l'octet reste ; une autre zone le baisse. Le piéton qui ne pèse pas, à 2 m sous l'eau, est tenu à 1,44 m sous le niveau.
+	{
+		CDeplacementPieton e; e.pos = CVector(0.0f, 0.0f, -2.0f);
+		e.TesterEau(0, true, true);
+		VERIF(e.sol && e.hauteurSol == 0.0f && e.genreEau == 1);
+		e.pos.z = 3.0f; e.TesterEau(0, false, true);
+		VERIF(e.sol);
+		e.TesterEau(0, true, true);
+		VERIF(!e.sol && e.hauteurSol == -1000000.0f && e.genreEau == -1);
+		e.pos.z = -2.0f; e.TesterEau(0, true, true); e.TesterEau(2, true, false);
+		VERIF(!e.sol);
+		CDeplacementPieton n; n.pos = CVector(0.0f, 0.0f, -2.0f); n.TesterEau(0, true, true);
+		VERIF(n.Appliquer(dt) && std::fabs(n.pos.z + 1.44f) < 1e-6f);
+		printf("l'eau (00475650) : à z = −2 dans la zone 0, dans la mer, tenu à z = %.2f\n", n.pos.z);
+	}
 	// Le bit 0x1 de +0x1bd fige le piéton.
 	CDeplacementPieton f; f.fige = true; f.vitesse = CVector(1.0f, 1.0f, 1.0f); f.deplAnim = CVector(0.0f, 0.05f, 0.0f);
 	VERIF(f.Appliquer(dt) && f.pos.y == 0.0f && f.vitesse.x == 0.0f);

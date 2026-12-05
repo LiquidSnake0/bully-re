@@ -147,6 +147,15 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
+             0. **le prochain chantier : la sortie de l'outil change avec sa construction** (mesuré le 05.12) : deux
+                lignes de 1_06_01 (à 50,06 s, les spawn de Locomotion/#48bdc3a0/#1fa5b359/#5618bc60 et de
+                FullBodyActionOpps/KickBallSpawn) sont là ou non selon la disposition de `CDeplacementPieton` : présentes
+                avec l'en-tête de d09e6a0 (le champ `genreEau` ajouté) même sans appeler `TesterEau`, absentes avec celui
+                de 65fd96c (reconstruit à part et rejoué : 0 ligne). Les temps des missions ne bougent pas, mais toute
+                mesure de « lignes changées » peut en porter. Les assainisseurs (`-fsanitize=address,undefined`) ne disent
+                rien ; `-ftrivial-auto-var-init=zero` ou `pattern` ne changent rien. À chercher : une lecture hors d'un
+                membre ou d'un tableau dans `CLecteurOutil` (les rangs `rl`, `cles[]`, `couches[]`), un ordre de
+                `std::map` à clé pointeur ; valgrind n'est pas sur la tour ;
              1. **la rotation de l'image : faite le 29.11** (voir « Fait »). 006b6900 est recréée (`AgrRotationImage`,
                 `AgrDeplacementRotation`, src/anim/Agr.h) et branchée (`DeplacementDuLecteur`) ; la rotation atteint
                 `CDeplacementPieton::rotAnim` et le cap. **Elle ne se voit dans aucune des sept missions** : les
@@ -159,24 +168,39 @@ chantier. Un point fini passe en bas, avec son commit.
                 #0976d4d8/…), GRAP_TURN_* dans `GrappleLoco.cat`, et l'un des trois dans `SledgeHammer.cat`. Restent supposés : la pose de l'appelante à l'instant +4 est celle de 006be250 ;
                 00413930 (lue en partie) sans effet ; l'inverse d'un quaternion nul (non vu) ; le squelette
                 MODELS\PEDS\PLAYER est celui du seul joueur ;
-             2. **le prochain chantier : le joueur hors des gestes de l'outil** : depuis 6163b33, tant qu'une couche de locomotion est posée à son
-                rang 1, le joueur n'avance pas de ses animations (supposé) ; sans cette règle, ses arrêts (RunStop,
-                WalkStop) le portaient au-delà du piéton visé et 1_03 (le joueur meurt) et 1_05 (Algie) échouaient. Les
-                autres pistes spawn de Player.act restent déroulées une fois dans son contrôleur (seule ../Locomotion a le
-                sien, `LocomotionDuJoueur`) ;
+             2. **le joueur hors des gestes de l'outil : fait le 05.12** (voir « Fait »). La règle de 6163b33 est retirée
+                (0709ae3) : elle cachait une couche de locomotion qui ne sortait jamais (sortie au −1 de la piste
+                d'animation, pris pour un fondu d'entrée ; la fin FUN_0060c890 est lue : le fondu +0x48 de la piste
+                Locomotion, 0,5 s'il est négatif). PedVelocity est jugée (d734930 : sans elle WalkStop ne passait pas et
+                l'arrêt ne finissait jamais). Toutes les pistes spawn du joueur ont leur contrôleur (17126ac), sauf quand il
+                tient une arme : la racine à la place de l'arbre de l'arme fait échouer 1_04 à 49,17 s (essayé, non
+                expliqué). Le virage 00608220 est recréé et branché pour tous les piétons (a5fc647, e81a8c4, faef9ea).
+                Restent supposés, côté manette (le joueur, pas le moteur) : le lâcher à la distance voulue plus le
+                glissement v × f / 2 de la couche ; le lâcher quand le piéton poursuivi meurt (558de54) ; `--frapper`
+                (79e1d96 : un jab toutes les 0,6 s tant que le piéton a plus de 0 point) ; la manette porte toujours le
+                joueur elle-même (sa position, z compris, le long de la trace) : ses animations ne le portent que hors
+                d'elle ;
              3. **la mort du joueur fait échouer la mission : fait le 29.11** (`PartiePerdueDuJoueur`, FUN_004311e0, voir
                 « Fait »). Non refait : la suite de FUN_004311e0 depuis 0x4312dc (005d7f70, 005d9ac0 et la suite, l'octet
                 +0x2df5) ; le « DEAD » hors mission n'a pas de suite dans l'outil ;
-             4. dans `FUN_0047d510`, non refaits : la méthode +0x90 du piéton, 0047a130 (lue de son début à 0x47a209 : pas
-                un compte de stats, elle lit +0x1744, +0x1758, l'octet +0x16cc et la vitesse de l'intention, non refaite),
-                la branche du sol est faite le 29.11 (`Sol`, mais l'écriture de +0x16cc et +0x16d0 n'est pas lue : l'outil laisse l'octet baissé) ; 0047a130 est le glissement (+0x18d8, LocomotionSlideTrack, un test de collision par 00479e70) ; supposé : le piéton pèse ; la valeur de
-                +0x1334 à la création (l'outil suppose 1) ; LocomotionJump (0060d630, 0060e0e0) et PedReset (006162d0) ;
+             4. dans `FUN_0047d510`, non refaits : 0047a130, le glissement sur une pente (lu le 05.12 de 0x47a130 à
+                0x47a270 et dans l'index : +0x1530 non nul remet +0x18d8 à 0 ; la normale du sol +0x1744 (z) sous le
+                seuil 0xc2b1a4 (0xc2b1a8 pour le joueur avec l'octet +0x130c), l'entité du sol +0x1758 non nulle et
+                l'octet +0x16cc baissé, puis un test de trois lignes dans le monde par 00479e70 → 00461d50 (le rayon dans
+                le monde, non lu) ; le temps +0x18d8 monte de dt jusqu'au réel 0x900c14 ou descend de (+0x18d8 / k + 1) ×
+                dt ; positif, une LocomotionSlideTrack temporaire est jouée (006085e0, 0061a940, 00615410)) : **l'outil
+                n'a ni la normale ni l'entité du sol des piétons**, la fonction n'y ferait rien ; **l'octet +0x16cc est
+                l'eau, pas le sol** (d09e6a0 : FUN_00475650 lue jusqu'à 0x4756c9, `TesterEau`) : non lu, ce que le
+                piéton fait dans l'eau (de 0x4756d6 à 0x47581c) ; supposé : le piéton pèse ; la valeur de +0x1334 à la
+                création (l'outil suppose 1) ; LocomotionJump (0060d630, 0060e0e0) et PedReset (006162d0) ;
              5. supposé dans l'outil : **un piéton que l'outil a déplacé à l'image d'avant n'avance pas de ses
                 animations**, et une marche de l'outil sans couche de locomotion vivante garde le pas de l'outil ;
              6. la première seconde d'une couche (36d47ed) : 67 lignes sur 128 suivent le fondu d'entrée depuis l'arrêt,
                 29 la piste ; 19 entre les deux (supposé : une gardée en mouvement) et 13 ailleurs. Les gardées qui ne
                 sont pas des couches de locomotion ne sont pas avancées (`ParImage`, comme `FUN_006c05b0`) : à confronter ;
-             7. les commandes de missions dépendent des arrivées des piétons : `1_04` (les tirs posés sur la première
+             7. les commandes de missions dépendent des arrivées des piétons ; `--frapper` (05.12) tient les jabs de
+                1_03, 1_05 et 1_07 jusqu'à la chute ; restent : les jabs de 1_02 (TrainingPlayer) et ceux de Davis dans
+                1_03, `1_04` (les tirs posés sur la première
                 séance d'exercice de chaque jock, tirs104.py de la séance du 26.11), `1_05` (le bully 3 avant le 2),
                 `1_03` (la dalle de Davis à 19 s) ; toute nouvelle vitesse les déplacera encore ;
              8. la troncature à l'image de 006be250 (u × 511, ou × 65 535) n'est pas refaite. Lu le 29.11 (006be250 de
@@ -187,11 +211,13 @@ chantier. Un point fini passe en bas, avec son commit.
                 d'une image d'une clé). Non lu : la fonction de chaque type ; le cas des drapeaux 0x40 et 0x8 de
                 l'enregistrement (+0x18), où le dernier os n'est pas décodé (le compte +0x2c moins 1, 0x6be3e0) ;
            - **l'autre branche de 00613480** (l'octet 76 de la piste, de 0x613623 à 0x614f71 : 35 pistes sur 343 dans les
-             arbres globaux, aucune couche prise dans les missions) et le virage : 00608220 (680 octets, lue le 23.11
-             sans être refaite : le cap par 00432bc0 ; si la cible n'est pas le vecteur nul, le côté (y, −x, 0) normé,
-             les deux produits scalaires, le premier borné entre −1 et 1 puis passé à 00413c10 sauf s'il est à moins de
-             0,00001 de 1 ; 00413c10 n'est pas lue (`FUN_00432bc0` est recréée le 26.11, `CDeplacementPieton::AngleEntrePoints`) ; son seul appel vu est en 0x61527b, hors de
-             00613480). Les octets 56, 57 et 58 de la piste sont lus, leur effet non refait ;
+             arbres globaux, aucune couche prise dans les missions). Le virage 00608220 est fait le 05.12
+             (`CDeplacementPieton::Virage`, branché pour tous les piétons). Restent de son appel (de 0x614f74 à 0x615215) :
+             la voie du joueur (+0x1310 = 13, +0x131c non nul, les entiers 0xc2b10c et 0xc2b110 : l'octet du cadre +0x47,
+             le vecteur 0xc2b144, 004144f0, 004145e0 avec 0x9e33dc ; vmax tiré du réel +0x34 de la piste ; lu sans être
+             compris, de 0x614fa9 à 0x6150d5) et l'octet +0x3a (l'avant retourné, π ajouté) ; le regard de CombatLoco
+             vers sa cible, SeekEntityPosition et FaceTarget posent toujours le cap d'un coup (supposé). Les octets 56,
+             57 et 58 de la piste sont lus, leur effet non refait ;
            - un nœud dont la piste Locomotion donne un rang autre que 0 garde l'ancienne lecture, sauf la couche du joueur
              (rang 1, depuis le 26.11) ; la méthode +0x40 de
              la table du piéton (non lue : d'où sort la vitesse lue par 00731b90) ; les deux vecteurs dont 00731b90
@@ -433,6 +459,19 @@ chantier. Un point fini passe en bas, avec son commit.
      cookies du compte, rien à voir avec la rétro-ingénierie).
 
 ## Fait
+
+- Le joueur hors des gestes de l'outil, PedVelocity, `--frapper`, le virage, IsOnSnow, l'eau (05.12 ; d734930, 79e1d96,
+  0709ae3, 558de54, 2e46a29, 990132f, 17126ac, a5fc647, e81a8c4, faef9ea, 65fd96c, d09e6a0). **PedVelocity**
+  (FUN_00604c50 : la vitesse +0x124 du piéton, sa composante z, sa norme ou son produit avec l'avant, comparés à +4 par +8 ;
+  l'outil la mesure sur le déplacement de l'image d'avant, en mètres par pas). **`--frapper N@s1-s2`** (un jab à s1, s1 +
+  0,6… tant que le piéton a plus de 0 point, jusqu'à s2) : les vagues de 1_03, 1_05 et 1_07. **La sortie d'une couche de
+  locomotion** au fondu de sa piste (FUN_0060c890 : +0x48, 0,5 s'il est négatif) et **la règle du 26.11 retirée** : le
+  joueur avance de ses animations, ses arrêts compris ; la manette se lâche à la distance voulue plus v × f / 2 et quand le
+  piéton poursuivi meurt. **Toutes les pistes spawn du joueur** ont leur contrôleur (FUN_005f8860), hors arme en main.
+  **Le virage FUN_00608220** lu en entier (`CDeplacementPieton::Virage`) et branché pour tous les piétons à piste
+  Locomotion à l'octet 40 (le joueur tourne de 11,3° par image à 6 rad/s). **IsOnSnow** (FUN_00603510, FUN_00457e00 :
+  l'hiver et une zone dehors, puis la surface +0x1be non lue). **L'eau** : l'octet +0x16cc (FUN_00475650 jusqu'à 0x4756c9,
+  `TesterEau`). 1 395 fonctions recréées (9,2 % du code), 2 324 comprises.
 
 - La rotation de l'image, sa source ; la partie perdue du joueur ; le sol de CPed::ApplyMoveSpeed (29.11 ; 5839cc3, 1d325bf,
   612d855, 04e17b6). **006b6900 lue en entier et recréée** (5839cc3 : `AgrRotationImage`, `AgrProduitQuat`,
