@@ -2657,7 +2657,7 @@ AllerAuPoint(const char *cible)
 // --courir x,y,z@s : la même manette, vers un point fixe (le joueur s'arrête à 0,3 m) ; un allié qui le suit (TetherLoco) le voit
 // bouger, ce que --aller, qui le pose, ne fait pas.
 static float glissementJoueur = 0.0f;   // AvancerLecteurs : ce que la couche de locomotion du joueur le portera encore
-struct Poursuite { uint32 debut; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; };
+struct Poursuite { uint32 debut; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; bool lachee = false; };
 static std::vector<Poursuite> poursuites;
 // --frapper N@s1-s2 : de s1 à s2 secondes, la manette appuie sur le coup léger (/Global/Player/Attacks/Strikes/LightAttacks, comme
 // --jouer) à s1, s1 + 0,6, s1 + 1,2… tant que le piéton N est là, pas mort, et a plus de 0 point de vie : une liste --jouer qui
@@ -2675,7 +2675,12 @@ PoursuivrePieton(void)
 	if(active == nil) return;
 	CScriptPed *j = pietons.Acceder(SCRIPT_PED_JOUEUR);
 	const CScriptPed *c = active->fixe ? nil : pietons.Acceder(active->ped);
-	if(!active->fixe && (c == nil || c->mort)) return;
+	// Le piéton poursuivi mort ou parti : la manette est lâchée (sans cela l'intention de la dernière image restait, et le
+	// joueur courait au sprint sans fin).
+	if(!active->fixe && (c == nil || c->mort)){
+		if(active->annoncee && !active->lachee && controleJoueur == 1){ active->lachee = true; j->intentionVitesse = 0; }
+		return;
+	}
 	const CVector cible = active->fixe ? active->point : c->pos;
 	// La trace du piéton poursuivi : ses positions, une tous les 0,5 m ; le joueur court dessus, il passe où il est passé.
 	auto ecart = [](const CVector &a, const CVector &b){ return sqrtf((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)); };
