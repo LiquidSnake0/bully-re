@@ -2136,3 +2136,41 @@ lue et ne demande rien de plus que ses bords. Le message de lancement demandait 
   132,96, 148,90 (147,97), 60,75, 181,70, 61,81 et 151,44 s.
 - **Bilan** : 1 393 fonctions recréées (9,2 % du code), contre 1 392 (`FUN_006b6900`) ; 2 317 comprises (13,7 %),
   inchangé.
+
+## 05.12.2026, séance 1 (de 23 h 00 à 00 h 32)
+
+Le chantier : le premier point de « Suite, dans l'ordre » de `docs/suite.md`, le joueur hors des gestes de l'outil, puis les
+suivants (le glissement 0047a130, l'autre branche de 00613480). Douze commits de moteur et celui-ci (le message de lancement en
+permettait vingt) : la première séance jouée sur la tour Metal Gear. Arrêtée avant l'heure limite pour finir proprement, le
+contexte de l'agent devenant lourd ; 0047a130 ne demande rien à l'outil tant qu'il n'a ni la normale ni l'entité du sol des
+piétons (lu, écrit dans la suite), et l'autre branche de 00613480 reste entière.
+
+- **PedVelocity** (d734930, FUN_00604c50) : sans elle, WalkStop ne passait pas et l'arrêt du joueur ne finissait jamais.
+- **`--frapper N@s1-s2`** (79e1d96) : les vagues de 1_03 ; puis 1_05 (2e46a29) et 1_07 (990132f).
+- **Le joueur avance de ses animations** (0709ae3) : la règle du 26.11 cachait une couche de locomotion jamais sortie (le −1
+  de la piste d'animation pris pour un fondu d'entrée) ; la fin FUN_0060c890 est lue (le fondu +0x48) ; la manette se lâche
+  à la distance voulue plus le glissement de la couche ; puis lâchée quand le piéton poursuivi meurt (558de54).
+- **Toutes les pistes spawn du joueur** ont leur contrôleur (17126ac), sauf arme en main (1_04 échoue sinon, non expliqué).
+- **Le virage FUN_00608220** lu en entier et recréé (a5fc647), branché pour le joueur (e81a8c4) puis pour tous les piétons
+  (faef9ea).
+- **IsOnSnow** (65fd96c, FUN_00603510 → FUN_00457e00) ; **l'eau** : l'octet +0x16cc (d09e6a0, FUN_00475650 jusqu'à 0x4756c9).
+- **La machine** : `verif.sh` réécrit dans `/home/snake/.cache/bully-re/bully-seance-2026-12-05a` (construit, joue les tests et
+  les sept missions, `1_03` aux briques compris, et compte tests échoués, missions réussies, temps et morts du joueur) ; main
+  reproduisait les Chronos du 29.11 au centième. Une vérification complète : 98 s au début (compilations en série), 53 à 57 s
+  depuis qu'elle compile à -j8 (`xargs -P 8`, le plafond du brief ; un passage à -j24 et 48 Go relayé par le coordinateur a été
+  refusé par le garde de permissions et n'a pas été appliqué).
+- **Mes erreurs** : (1) le message de 17126ac dit que le joueur de TrainingPlayer prend une couche de locomotion dans 1_02 :
+  c'est faux (mesuré ensuite : aucune) ; ce sont ses spawn d'attente (Idle, AmbientSpawn, le groupe Ambient demandé à 31,68 s) qui changent ce qu'il joue ; ma correction du
+  message a échoué (un remplacement Python sans effet) et le commit est parti sans elle ; (2) le message de 65fd96c attribue à
+  IsOnSnow deux lignes de 1_06_01 (50,06 s) : elles changent avec la construction de l'outil (docs/suite.md, point 0) ; (3) le
+  message de 2e46a29 annonce la commande de 1_05 « au commit des docs », elle est dans ce commit-là ; (4) plusieurs essais
+  inutiles avant de lire la couche restée posée (un lâcher calé sur C_PLAYER\RUNSTOP0, une attente de la fin de RunStop, un
+  `--frapper` qui enchaînait les cibles), tous écartés.
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque push, justes à chaque commit (1 394 à
+  a5fc647, 1 395 à d09e6a0).
+- **REA amont** : pas demandé. `export/index.sqlite` et `build/bully.asm` étaient régénérés sur la tour.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 133,78 s, `1_03` à 148,90 s (aux billes 148,10 s), `1_04` à 60,75 s, `1_05` à
+  186,88 s, `1_06_01` à 61,81 s et `1_07` à 152,00 s, réussies à chaque commit, 0 mort du joueur. Au départ : 10,46, 132,96,
+  148,90 (147,97), 60,75, 186,12, 61,81 et 151,80 s.
+- **Bilan** : 1 395 fonctions recréées (9,2 % du code), contre 1 393 (`FUN_00608220`, `FUN_00475650`) ; 2 325 comprises
+  (13,7 %), contre 2 317.

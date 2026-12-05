@@ -530,20 +530,22 @@ pistes `Script` appellent `cbBobbleDone` et `cbFallDone`, puis `PlayerPickupSlin
 est frappé de loin (les briques, armes 311 et 315 que `T_BossBattleTutorial` attend) ; l'outil, sans projectiles, fait porter le
 coup sur la cible verrouillée sans regarder la distance : le jab tient lieu du jet.
 
-    R="--suivre 1,0.8@60 --viser 1@60 --jouer /Global/Player/Attacks/Strikes/LightAttacks@61,61.6,62.2,62.8,63.4,64,64.6,65.2,65.8,66.4,67,67.6"
-    R="$R --suivre 5,0.8@68.5 --viser 5@68.5 --jouer /Global/Player/Attacks/Strikes/LightAttacks@69,69.6,70.2,70.8,71.4,72,72.6,73.2,73.8,74.4,75"
+    R="--suivre 1,0.8@60 --viser 1@60 --frapper 1@61-68.5 --suivre 5,0.8@68.5 --viser 5@68.5 --frapper 5@69-80"
     P="/Global/1_03/ParametricDoor/POpenUp/PedPropActions/#3be30de2/LiftOpen/success:Act/Conv/1_03.act"
     R="$R --aller _1_03_DOOR1CORONA@80 --jouer $P@81"
-    R="$R --suivre 4,0.8@82 --viser 4@82 --jouer /Global/Player/Attacks/Strikes/LightAttacks@83,83.6,84.2,84.8,85.4,86,86.6,87.2,87.8,88.4,89,89.6"
+    R="$R --suivre 4,0.8@82 --viser 4@82 --frapper 4@83-96"
     R="$R --aller _1_03_DOOR2CORONA@96 --jouer $P@97"
-    R="$R --suivre 2,0.8@100.5 --viser 2@100.5 --jouer /Global/Player/Attacks/Strikes/LightAttacks@101,101.6,102.2,102.8,103.4,104,104.6,105.2,105.8,106.4,107,107.6"
-    R="$R --suivre 3,0.8@108.5 --viser 3@108.5 --jouer /Global/Player/Attacks/Strikes/LightAttacks@109,109.6,110.2,110.8,111.4,112,112.6,113.2,113.8,114.4,115,115.6"
-    R="$R --suivre 2,0.8@116.5 --viser 2@116.5 --jouer /Global/Player/Attacks/Strikes/LightAttacks@117,117.6,118.2,118.8"
+    R="$R --suivre 2,0.8@100.5 --viser 2@100.5 --frapper 2@101-108.5 --suivre 3,0.8@108.5 --viser 3@108.5 --frapper 3@109-116.5"
+    R="$R --suivre 2,0.8@116.5 --viser 2@116.5 --frapper 2@117-122"
     R="$R --suivre 6,0.8@122 --viser 6@122 --jouer /Global/Player/Attacks/Strikes/LightAttacks@124,126,128"
     build/outils/lancer_lua 160 --mission 1_03 --sans-cinematiques --suivre 6,3@3.4 --entrer _1_03_DAVISREGISTERHIT@19 \
       --suivre 5,0.8@35 --viser 5@35 --jouer /Global/Player/Attacks/Strikes/LightAttacks@38 --suivre 6,1@38.5 $R
 
-(sous zsh, `${=R}`.) Les bullies 1 et 5 meurent à 70,62 et 78,01 s (douze et onze jabs ; chacun tombe à 0 point, joue
+(sous zsh, `${=R}`.) **Depuis le 05.12**, les listes de jabs des vagues (douze sur le 1 de 61 à 67,6 s, onze sur le 5 de 69 à
+75 s, douze sur le 4, douze puis quatre sur le 2, douze sur le 3) sont des `--frapper N@s1-s2` : un jab à s1, s1 + 0,6… tant que le
+piéton a plus de 0 point de vie, jusqu'au geste suivant ; un jab coupé ou paré se rattrape, et le joueur, rendu à ses animations
+(ses arrêts le portent, la manette se lâche avant), ne frappe plus un bully à terre. Le récit qui suit garde les instants d'avant.
+Les bullies 1 et 5 meurent à 70,62 et 78,01 s (douze et onze jabs ; chacun tombe à 0 point, joue
 `HitTree/KnockOuts` puis la piste `Death` environ 2,9 s plus tard ; un piéton à terre que l'outil frappe encore recommence son
 `KnockOuts`, d'où l'arrêt des jabs à 0 point) ; la porte 1 s'ouvre à 81,02 s, le bully du garage (le piéton 4) meurt à 92,63 s ; la
 porte 2 à 97,02 s, les gardiens (3 et 2) à 118,64 et 121,77 s, deux jabs sur le 2 manquant « dans son dos » ; `Chase2_HandleBarrelFight`
@@ -559,7 +561,7 @@ ramasse, vise Davis et la lance (`--ramasser`, `--tirer`) :
     B="--aller 130.631,8.68252,6.16985@122 --ramasser @122.3 --viser 6@122.4 --tirer @122.6"
     B="$B --aller 127.722,16.6468,6.16985@124 --ramasser @124.3 --viser 6@124.4 --tirer @124.6"
     B="$B --aller 121.868,21.2301,6.09985@126 --ramasser @126.3 --viser 6@126.4 --tirer @126.6"
-    (la commande de la riposte jusqu'à --jouer …/LightAttacks@117,117.6,118.2,118.8, puis $B à la place de la dernière ligne de $R)
+    (la commande de la riposte jusqu'à --frapper 2@117-122, puis $B à la place de la dernière ligne de $R)
 
 Chaque brique (la fiche BRICK : 0,38 m par pas, 30 points) touche Davis sur ses tonneaux (123,72, 125,30 et 127,22 s : 140, 80 puis 18
 points, `cbDavisHit`) ; `T_BossBattleTutorial` affiche `1_03_T02` quand le joueur tient la deuxième ; `CutsceneDavisBegs`, puis
@@ -982,6 +984,15 @@ la grille ouverte (138,04 s), la prise du don (145,17 s), Bucky dit `THANKS_JIMM
 se termine réussie à 151,47 s**.
 Depuis le 11.11 (séance 1), elle se termine réussie à 150,88 s, pour la même raison que `1_05` (la durée d'un nœud par ses pistes
 retenantes, `FUN_005f4230` : la première piste `Death` à 52,30 s au lieu de 53,00 s).
+
+## Les sept missions au 05.12.2026 (le joueur rendu à ses animations)
+
+Le 05.12 (séance du soir), le joueur avance de ses animations hors des gestes de l'outil (ses arrêts le portent ; la manette se
+lâche à la distance voulue plus son glissement, et quand le piéton poursuivi meurt), PedVelocity est jugée, toutes les pistes
+spawn du joueur ont leur contrôleur, le virage (00608220) tourne les piétons dont la piste Locomotion porte l'octet 40, et les
+vagues de `1_03`, `1_05` et `1_07` sont frappées par `--frapper`. Les commandes sont celles des sections ci-dessus. Les temps :
+`1_01` à 10,46 s, `1_02` à 133,78 s, `1_03` à 148,90 s (aux briques 148,10 s), `1_04` à 60,75 s, `1_05` à 186,88 s, `1_06_01` à
+61,81 s et `1_07` à 152,00 s, toutes réussies, le joueur ne mourant dans aucune.
 
 ## Suite
 
