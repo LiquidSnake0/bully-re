@@ -836,16 +836,16 @@ recréées (`src/peds/Patrouilles`). Lu dans `1_05.lur` (`main`, la fonction 2 :
 
 Avec l'outil (sous zsh, `${=…}`) :
 
-    LA=/Global/Player/Attacks/Strikes/LightAttacks
-    J1=13.5,14.1,…,24.3 (dix-neuf jabs) ; J2=28,28.6,…,37 (seize) ; J3=39,39.6,…,48 (seize)
     build/outils/lancer_lua 200 --mission 1_05 --sans-cinematiques --courir 187.3,-132.2,6.1@5 \
-      --suivre 1,0.8@12.5 --viser 1@12.5 --jouer $LA@$J1 --suivre 3,0.8@27 --viser 3@27 --jouer $LA@$J2 \
-      --suivre 2,0.8@38 --viser 2@38 --jouer $LA@$J3 \
+      --suivre 1,0.8@12.5 --viser 1@12.5 --frapper 1@13.5-27 --suivre 3,0.8@27 --viser 3@27 --frapper 3@28-38 \
+      --suivre 2,0.8@38 --viser 2@38 --frapper 2@39-59 \
       --courir 209.2,-73.3,6@59 --porte DT_tschool_SchoolFrontDoorL@66 --courir -675.8,-325.4,5.9@70 \
-      --suivre 9,0.8@105 --viser 9@105 --jouer $LA@106,106.6,…,115 --suivre 10,0.8@117 --viser 10@117 --jouer $LA@118,118.6,…,127 \
+      --suivre 9,0.8@105 --viser 9@105 --frapper 9@106-117 --suivre 10,0.8@117 --viser 10@117 --frapper 10@118-155 \
       --courir -657.2,-293.5,5.9@155
 
-(`J1`, `J2`, `J3` et les deux séries de l'embuscade : seize ou dix-neuf instants de 0,6 s en 0,6 s.) **Depuis le 26.11**, le joueur
+**Depuis le 05.12** (`--frapper N@s1-s2` : un jab à s1, s1 + 0,6… tant que le piéton N a plus de 0 point de vie, jusqu'à s2), les cinq
+listes de jabs comptées d'avant (`J1` = 13,5 à 24,3 s, dix-neuf jabs ; seize de 28, 39, 106 et 118 s) deviennent cinq `--frapper` : 62
+jabs au lieu de 83, les bullies tombent de 1,8 à 3,6 s plus tôt et **`1_05` se termine réussie à 183,58 s**. **Depuis le 26.11**, le joueur
 bat le bully 3 avant le 2 : quand le premier bully atteint le nœud 1 de sa fuite, `F_routeBullyFleeNew` lance `PedAttackPlayer(2, 1)` et
 `PedAttack(3, 7, 1)` (le bully 3 sur Algie, le piéton critique) ; le joueur, qui court désormais au pas de sa couche de locomotion, arrive
 autrement, et le bully 3 mettait Algie à 0 point (1_05_FAIL_01, 33,73 s) pendant que le joueur battait le 2. Le récit qui suit garde
