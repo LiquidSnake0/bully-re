@@ -2790,12 +2790,17 @@ ChargerPedStats(void)
 // (FUN_005f36d0) ; à chaque image, faute de nœud joué, son contrôleur y redescend (FUN_00484040 pour les actions,
 // FUN_00483ec0 dans FUN_00484490 pour l'IA). Le contrôleur du visage (+0x4bc : /Global/PlayerFacial pour le type 13,
 // sinon DAT_01b649bc hors de quatre modèles) n'est pas suivi.
-// La piste spawn ../Locomotion du nœud Default_KEY/Default de Player.act : son contrôleur (FUN_005f8860) joue la locomotion du
-// joueur (Default_KEY/Locomotion, la référence GlobalLoco.act : Idle, Walk, Run et Sprint jugés par MotionIntentionSpeed).
+// Les pistes spawn des arbres du joueur ont chacune leur contrôleur (FUN_005f8860, le lancement de SpawnTrack, sans condition
+// sur le nœud visé), comme celles de l'IA : la piste ../Locomotion du nœud Default_KEY/Default de Player.act (la locomotion du
+// joueur, Default_KEY/Locomotion, la référence GlobalLoco.act : Idle, Walk, Run et Sprint jugés par MotionIntentionSpeed), mais
+// aussi celles de TrainingPlayer, de SlingShot, des banques d'actions (KickBallSpawn), HealthIncrement/GiveHealth, WeaponSelect…
+// L'arbre des lances est donc la racine. Le chemin de la locomotion est cherché d'abord pour le journal seulement : Trouver
+// apprend le nom de Default_KEY (#0ec298f9), que les chemins écrits gardent ainsi.
 static const CActionNode *
-LocomotionDuJoueur(void)
+ArbreDesLancesDuJoueur(void)
 {
-	return arbres.Trouver("/Global/Player/Default_KEY/Locomotion");
+	arbres.Trouver("/Global/Player/Default_KEY/Locomotion");
+	return arbres.Trouver("/Global");
 }
 
 static void
@@ -2821,7 +2826,7 @@ PoserArbresDuModele(int h, int32 modele)
 		c = CActionController();
 		c.arbre = ac;
 		c.Racine(arbres, ac);
-		if(h == SCRIPT_PED_JOUEUR) c.arbreDesLances = LocomotionDuJoueur();
+		if(h == SCRIPT_PED_JOUEUR) c.arbreDesLances = ArbreDesLancesDuJoueur();
 	}
 	printf("%6.2f s  piéton %d (modèle %d) : arbre d'actions %s%s, arbre de l'IA %s%s\n", t, h, modele, a.actions.c_str(),
 	       ac ? "" : " (absent)", a.ia.c_str(), ia ? "" : " (absent)");
@@ -7329,8 +7334,8 @@ DeplacementDuLecteur(const CLecteurAnim &l, bool *nonRefait, float *rot = nil, b
 	return CLecteurAnim::DeplacementDesRangs(rangs);
 }
 
-// Le contrôleur dont le lecteur suit les animations : celui du piéton ; pour le joueur, le contrôleur de la piste spawn
-// ../Locomotion (LocomotionDuJoueur) quand sa piste Locomotion vit.
+// Le contrôleur dont le lecteur suit les animations : celui du piéton ; pour le joueur, le premier contrôleur de ses pistes
+// spawn (ArbreDesLancesDuJoueur) dont la piste Locomotion vit (celui de ../Locomotion).
 static const CActionController &
 ControleurDeLocomotion(int ped, CActionController &c)
 {
@@ -8274,7 +8279,7 @@ RendreArbreAvantArme(int ped)
 	const CActionNode *arme = c.arbre;
 	c.arbre = it->second;
 	c.Racine(arbres, it->second);
-	c.arbreDesLances = ped == SCRIPT_PED_JOUEUR ? LocomotionDuJoueur() : nil;   // les spawn de l'arbre de l'arme n'ont plus leur contrôleur
+	c.arbreDesLances = ped == SCRIPT_PED_JOUEUR ? ArbreDesLancesDuJoueur() : nil;   // un autre piéton : les spawn de l'arbre de l'arme n'ont plus leur contrôleur
 	arbresAvantArme.erase(it);
 	float t = maintenant / 1000.0f;   // comme à la prise : revenu dans l'arbre de l'arme, il redescend depuis celui du piéton
 	if(arme && c.joue && c.arbre && arbres.Sous(arme, c.joue) && c.Poser(arbres, c.arbre, CJugeOutil(ped, t), t))
@@ -8382,7 +8387,9 @@ AppliquerArmes(int ped, CActionController &c)
 					if(!arbresAvantArme.count(ped)) arbresAvantArme[ped] = avant;
 					k.arbre = n;
 					k.Racine(arbres, n);
-					k.arbreDesLances = n;   // ses pistes spawn ont leur contrôleur (le haut du corps de l'arme)
+					// Ses pistes spawn ont leur contrôleur (le haut du corps de l'arme). Pour le joueur, la racine à la place (comme
+					// sans arme) fait échouer 1_04 à 49,17 s (essayé le 05.12, non expliqué) : l'arbre de l'arme reste.
+					k.arbreDesLances = n;
 					printf("%6.2f s  contexte des actions de %d : %s\n", maintenant / 1000.0, ped, t.arbre.c_str());
 					// L'outil lance les pistes d'un nœud à l'image qui suit son entrée : un nœud court (Weapons/SelectActions/
 					// WeaponSelect/select/default, 0,067 s) a déjà rendu la main à l'arbre d'avant, d'où le moteur le ferait
