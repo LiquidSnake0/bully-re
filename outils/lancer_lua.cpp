@@ -514,6 +514,12 @@ VieillirBoutons(void)   // FUN_005f3720
 struct CoupRecu { uint32 drapeau = 0; float jusqua = -1.0f; float degats = 0.0f; int attaquant = -1; float instant = -1.0f, precedent = -1.0f;
                   int32 arme = -1, genre = 0; };
 static std::map<int, CoupRecu> coups;
+// La vitesse d'un piéton (CPhysical +0x124, +0x128, +0x12c : des mètres par pas de CTimer, le pas 0xc1a9a4 en cinquantièmes de
+// seconde) : CPed::ApplyMoveSpeed (FUN_0047d510) la tire de ses animations et la position avance de vitesse × pas. L'outil, qui
+// déplace aussi les piétons lui-même (ses marches, la manette du joueur), la mesure : le déplacement de l'image d'avant divisé
+// par son pas (1,65 pour 33 ms). Supposé : une téléportation de l'outil (--aller, --entrer, une porte) compte pour une vitesse.
+static CVector vitessesPietons[SCRIPT_PED_POOL_SIZE], positionsAvant[SCRIPT_PED_POOL_SIZE];
+static bool positionsVues[SCRIPT_PED_POOL_SIZE];
 // Un piéton qui disparaît emporte ses contrôleurs (le composant +0x2e0, libéré avec le CPed) : une entrée du pool reprise
 // plus tard (PedCreatePoint) part de contrôleurs neufs.
 static void OublierSuivi(int h);   // la piste FollowPath et les rappels de son objectif
@@ -671,7 +677,7 @@ struct CJugeOutil : CJugeAction {
 		                    kTaille = ActionHash("CharacterSize"), kDrapeaux = ActionHash("PedFlags"),
 		                    kGroupeHumiliation = ActionHash("HumiliationGroupIs"), kTempsPasse = ActionHash("ActionNodePlayTimePast"),
 		                    kGroupeAnim = ActionHash("AnimationGroupLoaded"), kParolePrete = ActionHash("IsSpeechPreloaded"),
-		                    kPositionCible = ActionHash("TargetRelativePosition");
+		                    kPositionCible = ActionHash("TargetRelativePosition"), kVitesse = ActionHash("PedVelocity");
 		// Les conditions des objets animés (leurs juges, l'emplacement 1 des tables : lus dans l'index le 06.11.2026) : PropFlags
 		// (0x936874, FUN_00654f90) : le mot +0x160 + 4 × (+4) de l'objet du contexte non nul ; PropPedIsUsingMe (0x937d88,
 		// FUN_006551c0) : son +0x234 (un piéton s'en sert) ; PropModelID (0x937cac, FUN_00655480) : le nom haché de son modèle (+4 du
@@ -1132,6 +1138,22 @@ struct CJugeOutil : CJugeAction {
 			}
 			// La manette de l'outil : une demande en attente pose le bit 0 du bouton, un bouton tenu (--tenir) ses octets d'état.
 			return EtatBoutonCondition(EtatBoutonJoueur(mots[0]), mots[1]);
+		}
+		// PedVelocity (PedVelocityCond, la table 0x92e860 posée par le créateur 0x63b7d0, inscrit sous la chaîne 0x9388c8 en
+		// 0x64ec50 ; le juge, son emplacement 1, FUN_00604c50, lu à l'assembleur de 0x604c50 à 0x604e07) : la vitesse du piéton
+		// (+0x124, +0x128, +0x12c ; celle de l'entité +0x1554 si elle n'est pas nulle, non suivie : l'outil n'a pas de véhicule).
+		// L'octet +0xc nul : sa composante z. Sinon, l'octet +0xd levé : avec l'octet +0xe, son produit scalaire avec l'avant
+		// (FUN_00415350 : la ligne +0x10 de la matrice), sinon sa norme (la racine 0x85c4d0 de |x² + y² + z²|) ; l'octet +0xd
+		// baissé : avec +0xe, le produit avec l'avant, z compté × 0 (le double 0x9009a0), sinon la norme à plat. Comparée à +4 par
+		// +8 (FUN_005fb750). L'avant du piéton de l'outil est (cos cap, sin cap, 0).
+		if(type == kVitesse){
+			const CScriptPed *p = pietons.Acceder(ped);
+			if(p == nil || ped >= SCRIPT_PED_POOL_SIZE) return -1;
+			const CVector &v = vitessesPietons[ped];
+			float a = p->cap * 3.14159265f / 180.0f, fx = cosf(a), fy = sinf(a);
+			bool c = (mots[2] & 0xff) != 0, d3 = (mots[2] >> 8 & 0xff) != 0, avant = (mots[2] >> 16 & 0xff) != 0;
+			float x = !c ? v.z : avant ? v.x * fx + v.y * fy : d3 ? sqrtf(fabsf(v.x * v.x + v.y * v.y + v.z * v.z)) : sqrtf(fabsf(v.x * v.x + v.y * v.y));
+			return ComparerCondition(x, seuil, mots[1]);
 		}
 		if(type == kTemps){
 			bool ok; float v = TempsDuNoeud(&ok);
@@ -9928,6 +9950,14 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 		horloge.Avancer(0.033f);
 		imageCourante = (uint32)images;
 		groupesAnim.Avancer(imageCourante);
+		// La vitesse de chaque piéton (PedVelocity), mesurée sur l'image d'avant.
+		for(int i = 0; i < SCRIPT_PED_POOL_SIZE; i++){
+			const CScriptPed *q = pietons.Acceder(i);
+			if(q == nil){ positionsVues[i] = false; vitessesPietons[i] = CVector(); continue; }
+			const float pas = 0.033f * 50.0f;
+			vitessesPietons[i] = positionsVues[i] ? CVector((q->pos.x - positionsAvant[i].x) / pas, (q->pos.y - positionsAvant[i].y) / pas, (q->pos.z - positionsAvant[i].z) / pas) : CVector();
+			positionsAvant[i] = q->pos; positionsVues[i] = true;
+		}
 		AvancerLecteurs(0.033f);
 		if(aLancer && maintenant >= 1000){
 			lua_pushcfunction(L, ForceStartMission);
