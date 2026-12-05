@@ -962,15 +962,17 @@ passe à 4 (`1_07_Objective4`) et la mission attend le joueur dans le pavé de 0
 `HoboOpenGate`, et part sur `_1_07_TOBUSPATH`), puis le don de la planche (`/Global/Give1_07/Give_Attempt` : la prise, `Player_Part2`
 par le `PlayOnTarget` de Bucky), `SK8_Examine`, l'écran `M_PASS` et `MissionSucceed`. Avec l'outil (sous zsh, `${=…}`) :
 
-    LA=/Global/Player/Attacks/Strikes/LightAttacks
     P=/Global/1_07/ParametricDoor/POpenUp/PedPropActions/#3be30de2/LiftOpen/success:Act/Conv/1_07.act
-    J(a) = seize instants de 0,6 s en 0,6 s depuis a
     build/outils/lancer_lua 200 --mission 1_07 --sans-cinematiques --courir 157.9,6.66,6.4@5 --courir 150.15,6.6,6.4@25 \
-      --suivre 5,0.8@40 --viser 5@40 --jouer $LA@J(41) --suivre 6,0.8@51 --viser 6@51 --jouer $LA@J(52) \
-      --suivre 7,0.8@62 --viser 7@62 --jouer $LA@J(63) --suivre 8,0.8@73 --viser 8@73 --jouer $LA@J(74) \
+      --suivre 5,0.8@40 --viser 5@40 --frapper 5@41-51 --suivre 6,0.8@51 --viser 6@51 --frapper 6@52-62 \
+      --suivre 7,0.8@62 --viser 7@62 --frapper 7@63-73 --suivre 8,0.8@73 --viser 8@73 --frapper 8@74-87 \
       --courir 124.1,12.3,6.1@87 --jouer $P@94 --courir 157.6,6.48,6.35@97 \
-      --courir 135,27,6.1@103 --suivre 9,0.8@108 --viser 9@108 --jouer $LA@J(109) \
-      --suivre 10,0.8@120 --viser 10@120 --jouer $LA@J(121) --courir 157.646,6.477,6.354@132
+      --courir 135,27,6.1@103 --suivre 9,0.8@108 --viser 9@108 --frapper 9@109-120 \
+      --suivre 10,0.8@120 --viser 10@120 --frapper 10@121-132 --courir 157.646,6.477,6.354@132
+
+**Depuis le 05.12**, les six listes de seize jabs (`J(41)`, `J(52)`, `J(63)`, `J(74)`, `J(109)`, `J(121)` : seize instants de 0,6 s en
+0,6 s) deviennent six `--frapper` du même piéton jusqu'au geste suivant : douze jabs sur chacun (72 au lieu de 96), les six bullies
+meurent 2,34 à 2,38 s plus tôt (le 5 à 49,93 s, le 10 à 129,92 s), `M_PASS` à 149,75 s et **`1_07` se termine réussie à 152,49 s**.
 
 Après la porte (94,02 s), Bucky arrive à 1,00 m de la caisse (98,14 s), s'en sert (100,42 s) et prend le circuit (101,54 s) ; le joueur
 reprend la main à 102,96 s, entre dans `_1_07_FIGHTTRIGGER` et la seconde vague l'attaque (105,77 s) ; seize jabs sur chacun : le piéton
