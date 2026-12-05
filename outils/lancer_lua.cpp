@@ -2657,7 +2657,8 @@ AllerAuPoint(const char *cible)
 // --courir x,y,z@s : la même manette, vers un point fixe (le joueur s'arrête à 0,3 m) ; un allié qui le suit (TetherLoco) le voit
 // bouger, ce que --aller, qui le pose, ne fait pas.
 static float glissementJoueur = 0.0f;   // AvancerLecteurs : ce que la couche de locomotion du joueur le portera encore
-static bool joueurVire = false;         // AvancerLecteurs : une piste Locomotion à l'octet 40 vit, elle tourne le joueur (00608220)
+static bool pietonVire[SCRIPT_PED_POOL_SIZE];   // AvancerLecteurs : une piste Locomotion à l'octet 40 vit, elle tourne le piéton (00608220)
+#define joueurVire pietonVire[SCRIPT_PED_JOUEUR]
 struct Poursuite { uint32 debut; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; bool lachee = false; };
 static std::vector<Poursuite> poursuites;
 // --frapper N@s1-s2 : de s1 à s2 secondes, la manette appuie sur le coup léger (/Global/Player/Attacks/Strikes/LightAttacks, comme
@@ -5643,7 +5644,7 @@ AvancerSuivis(lua_State *L)
 		if(d > 1e-3f){
 			float k = d < pas ? 1.0f : pas / d;
 			p->pos.x += dx * k; p->pos.y += dy * k; p->pos.z += dz * k;
-			p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f;
+			if(!(ped < SCRIPT_PED_POOL_SIZE && pietonVire[ped])) p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f;
 			p->intention = CVector(dx / d, dy / d, 0);
 		}
 		++it;
@@ -6217,7 +6218,7 @@ CombatLoco(int ped, bool joueur, bool premiere)
 		float k = d - 0.2f < pas ? (d - 0.2f) / d : pas / d;
 		p->pos.x += dx * k; p->pos.y += dy * k;
 	}
-	if(e.mode == 3 || e.mode == 7 || e.mode == 12){ if(d > 0 && p->intentionVitesse > 0) p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f; }
+	if(e.mode == 3 || e.mode == 7 || e.mode == 12){ if(d > 0 && p->intentionVitesse > 0 && !(ped < SCRIPT_PED_POOL_SIZE && pietonVire[ped])) p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f; }
 	else if(d2Cible > 0) p->cap = atan2f(q->pos.y - p->pos.y, q->pos.x - p->pos.x) * 180.0f / 3.14159265f;
 }
 
@@ -6338,7 +6339,7 @@ TetherLoco(int ped, CActionController::Laisse &l, bool premiere)
 		// L'outil n'a ni sol ni escaliers : la hauteur suit celle du point visé au même pas (supposé ; dans le moteur, la
 		// navigation et la physique le portent sur le sol, ce qui fait monter Algie à l'étage derrière le joueur).
 		p->pos.x += dx * k; p->pos.y += dy * k; p->pos.z += (vise.z - p->pos.z) * k;
-		p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f;
+		if(!(ped < SCRIPT_PED_POOL_SIZE && pietonVire[ped])) p->cap = atan2f(dy, dx) * 180.0f / 3.14159265f;
 	}else if(l.b2c && tenu && p->laissePieton == pietons.PremierMeneur(ped)){
 		float fx = tenu->pos.x - p->pos.x, fy = tenu->pos.y - p->pos.y;
 		if(fx * fx + fy * fy > 0) p->cap = atan2f(fy, fx) * 180.0f / 3.14159265f;
@@ -7388,11 +7389,13 @@ AvancerLecteurs(float dt)
 			if(locVit && !o.locoVive){ loc.Lancer(o.dep); o.locoVive = true; o.locoDebut = cl.debut; o.virageW = 0.0f; }
 			// Le virage (FUN_00608220, de 0x614f74 à 0x6152ce dans 00613480) : la piste à l'octet 40 (+0x28), hors de la piste muette
 			// et de l'autre branche (l'octet 76), tourne le piéton vers sa direction voulue, à vmax (le champ 44) par seconde au plus ;
-			// le réel +0x88 de la piste (w) part de 0 au lancement (supposé). Pour le joueur seulement : la manette de l'outil ne lui
-			// pose plus son cap tant que le virage le tient (joueurVire). Les autres piétons gardent le cap que posent les marches de
-			// l'outil (supposé). Non refaits : l'octet +0x3a (l'avant retourné), l'octet du cadre +0x47 (vmax tiré de +0x34).
-			if(kv.first == SCRIPT_PED_JOUEUR) joueurVire = false;
-			if(kv.first == SCRIPT_PED_JOUEUR && locVit && loc.tourne && !loc.Muette() && !loc.autre)
+			// le réel +0x88 de la piste (w) part de 0 au lancement (supposé). Tant que le virage tient un piéton (pietonVire), ni la
+			// manette de l'outil (le joueur) ni les marches de l'outil (FollowPath, TetherLoco, les modes 3, 7 et 12 de CombatLoco)
+			// ne lui posent son cap : elles ne donnent que sa direction voulue. Restent posés d'un coup : le regard vers la cible de
+			// CombatLoco, SeekEntityPosition, FaceTarget (supposé). Non refaits : l'octet +0x3a (l'avant retourné), l'octet du
+			// cadre +0x47 (vmax tiré de +0x34).
+			if(kv.first < SCRIPT_PED_POOL_SIZE) pietonVire[kv.first] = false;
+			if(kv.first < SCRIPT_PED_POOL_SIZE && locVit && loc.tourne && !loc.Muette() && !loc.autre)
 				if(CScriptPed *q = pietons.Acceder(kv.first)){
 					float c = q->cap * 3.14159265f / 180.0f;
 					float avant[3] = {cosf(c), sinf(c), 0.0f}, cible[3] = {q->intention.x, q->intention.y, 0.0f};
@@ -7403,13 +7406,18 @@ AvancerLecteurs(float dt)
 					while(dc < -180.0f) dc += 360.0f;
 					while(reste > 180.0f) reste -= 360.0f;
 					while(reste < -180.0f) reste += 360.0f;
-					if((cible[0] != 0.0f || cible[1] != 0.0f) && (reste > 1.0f || reste < -1.0f) && o.virageDits < 8){
+					if(kv.first == SCRIPT_PED_JOUEUR && (cible[0] != 0.0f || cible[1] != 0.0f) && (reste > 1.0f || reste < -1.0f) && o.virageDits < 8){
 						o.virageDits++;
 						printf("%6.2f s  le virage (00608220) tourne le joueur de %.1f° vers son intention (%.0f rad/s au plus, piste %s), il en reste %.1f°\n",
 						       maintenant / 1000.0, dc, loc.vmaxVirage, arbres.CheminDe(cl.joue).c_str(), reste);
 					}
+					if(kv.first != SCRIPT_PED_JOUEUR && o.virageDits == 0){
+						o.virageDits = 1;
+						printf("%6.2f s  le virage (00608220) tourne le piéton %d (%.0f rad/s au plus, piste %s) : les marches de l'outil ne lui posent plus son cap\n",
+						       maintenant / 1000.0, kv.first, loc.vmaxVirage, arbres.CheminDe(cl.joue).c_str());
+					}
 					q->cap = nc;
-					joueurVire = true;
+					pietonVire[kv.first] = true;
 				}
 			for(int32 r = 0; r < CLecteurAnim::RANGS; r++){
 				const CActionController::PisteAnimation *m = vivantes[r];
