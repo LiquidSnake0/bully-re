@@ -205,6 +205,7 @@ public:
 		int32 rang = 0;                                                        // 64
 		float fondu = 0.0f;                                                    // 68
 		float sortie = 0.0f;                                                   // 72 (+0x48) : le fondu de sortie de la couche
+		float vmaxVirage = 0.0f, accVirage = 0.0f;                             // 44 (+0x2c), 48 (+0x30) : passés au virage (00608220)
 		// Les octets que la mise à jour lit : 40 (+0x28, le piéton tourne vers le cap), 56 (+0x38, le cap vers la
 		// cible), 57 (+0x39, le cap voulu de l'intention), 58 (+0x3a) et 76 (+0x4c, l'autre branche).
 		bool tourne = false, cible = false, capVoulu = false, retourne = false, autre = false;

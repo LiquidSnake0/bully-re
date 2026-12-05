@@ -2657,6 +2657,7 @@ AllerAuPoint(const char *cible)
 // --courir x,y,z@s : la même manette, vers un point fixe (le joueur s'arrête à 0,3 m) ; un allié qui le suit (TetherLoco) le voit
 // bouger, ce que --aller, qui le pose, ne fait pas.
 static float glissementJoueur = 0.0f;   // AvancerLecteurs : ce que la couche de locomotion du joueur le portera encore
+static bool joueurVire = false;         // AvancerLecteurs : une piste Locomotion à l'octet 40 vit, elle tourne le joueur (00608220)
 struct Poursuite { uint32 debut; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; bool lachee = false; };
 static std::vector<Poursuite> poursuites;
 // --frapper N@s1-s2 : de s1 à s2 secondes, la manette appuie sur le coup léger (/Global/Player/Attacks/Strikes/LightAttacks, comme
@@ -2705,7 +2706,7 @@ PoursuivrePieton(void)
 		float d = ecart(active->trace.front(), j->pos);
 		if(d <= reste){ j->pos = active->trace.front(); reste -= d; active->trace.erase(active->trace.begin()); continue; }
 		j->pos = CVector(j->pos.x + v.x * reste / d, j->pos.y + v.y * reste / d, j->pos.z + v.z * reste / d);
-		j->cap = atan2f(v.y, v.x) * 180.0f / 3.14159265f;
+		if(!joueurVire) j->cap = atan2f(v.y, v.x) * 180.0f / 3.14159265f;   // sinon le virage (00608220) le tourne
 		j->intention = CVector(v.x / d, v.y / d, 0);
 		j->intentionVitesse = ScriptPedIntentionVitesse(ALLURE_SPRINT, 1.5f);
 		reste = 0;
@@ -7264,6 +7265,8 @@ struct CLecteurOutil {
 	// et la fin de la piste Locomotion posent (CActionController::PisteLocomotion::Lancer et Finir) ; +0x1334 supposé
 	// levé à la création. `locoVive` : une piste Locomotion vit, lancée au nœud commencé à `locoDebut`.
 	CDeplacementPieton dep; bool locoVive = false; float locoDebut = 0.0f;
+	float virageW = 0.0f;   // +0x88 de la piste Locomotion : le réel que le virage (00608220) tient
+	int32 virageDits = 0;
 	// CPed::ApplyMoveSpeed (FUN_0047d510) : la position laissée à l'image d'avant (`posApres`), le déplacement cumulé par
 	// les animations du nœud commencé à `avDebut` (`avance`, en `avTemps` s, `avImages` images), les lignes dites.
 	bool posOk = false; CVector posApres; CVector avance; float avDebut = -1.0f, avTemps = 0.0f; int32 avImages = 0, avDits = 0;
@@ -7382,7 +7385,32 @@ AvancerLecteurs(float dt)
 			if(locVit && !loc.Muette()) o.pieton.vitesse = loc.Vitesse(o.pieton.intentionVitesse);
 			// La fin de la piste quittée (FUN_0060c890), puis le lancement de la nouvelle (0060c5b0).
 			if(o.locoVive && (!locVit || o.locoDebut != cl.debut)){ CActionController::PisteLocomotion::Finir(o.dep); o.locoVive = false; }
-			if(locVit && !o.locoVive){ loc.Lancer(o.dep); o.locoVive = true; o.locoDebut = cl.debut; }
+			if(locVit && !o.locoVive){ loc.Lancer(o.dep); o.locoVive = true; o.locoDebut = cl.debut; o.virageW = 0.0f; }
+			// Le virage (FUN_00608220, de 0x614f74 à 0x6152ce dans 00613480) : la piste à l'octet 40 (+0x28), hors de la piste muette
+			// et de l'autre branche (l'octet 76), tourne le piéton vers sa direction voulue, à vmax (le champ 44) par seconde au plus ;
+			// le réel +0x88 de la piste (w) part de 0 au lancement (supposé). Pour le joueur seulement : la manette de l'outil ne lui
+			// pose plus son cap tant que le virage le tient (joueurVire). Les autres piétons gardent le cap que posent les marches de
+			// l'outil (supposé). Non refaits : l'octet +0x3a (l'avant retourné), l'octet du cadre +0x47 (vmax tiré de +0x34).
+			if(kv.first == SCRIPT_PED_JOUEUR) joueurVire = false;
+			if(kv.first == SCRIPT_PED_JOUEUR && locVit && loc.tourne && !loc.Muette() && !loc.autre)
+				if(CScriptPed *q = pietons.Acceder(kv.first)){
+					float c = q->cap * 3.14159265f / 180.0f;
+					float avant[3] = {cosf(c), sinf(c), 0.0f}, cible[3] = {q->intention.x, q->intention.y, 0.0f};
+					CCollisionBalayee::Normaliser(cible);
+					float h = CDeplacementPieton::Virage(avant, cible, dt, loc.vmaxVirage, loc.accVirage, &o.virageW);
+					float nc = h * 180.0f / 3.14159265f + 90.0f, dc = nc - q->cap, reste = atan2f(cible[1], cible[0]) * 180.0f / 3.14159265f - nc;
+					while(dc > 180.0f) dc -= 360.0f;
+					while(dc < -180.0f) dc += 360.0f;
+					while(reste > 180.0f) reste -= 360.0f;
+					while(reste < -180.0f) reste += 360.0f;
+					if((cible[0] != 0.0f || cible[1] != 0.0f) && (reste > 1.0f || reste < -1.0f) && o.virageDits < 8){
+						o.virageDits++;
+						printf("%6.2f s  le virage (00608220) tourne le joueur de %.1f° vers son intention (%.0f rad/s au plus, piste %s), il en reste %.1f°\n",
+						       maintenant / 1000.0, dc, loc.vmaxVirage, arbres.CheminDe(cl.joue).c_str(), reste);
+					}
+					q->cap = nc;
+					joueurVire = true;
+				}
 			for(int32 r = 0; r < CLecteurAnim::RANGS; r++){
 				const CActionController::PisteAnimation *m = vivantes[r];
 				CLecteurOutil::Cle &k = o.cles[r];
