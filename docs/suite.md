@@ -147,15 +147,24 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             0. **le prochain chantier : la sortie de l'outil change avec sa construction** (mesuré le 05.12) : deux
-                lignes de 1_06_01 (à 50,06 s, les spawn de Locomotion/#48bdc3a0/#1fa5b359/#5618bc60 et de
-                FullBodyActionOpps/KickBallSpawn) sont là ou non selon la disposition de `CDeplacementPieton` : présentes
-                avec l'en-tête de d09e6a0 (le champ `genreEau` ajouté) même sans appeler `TesterEau`, absentes avec celui
-                de 65fd96c (reconstruit à part et rejoué : 0 ligne). Les temps des missions ne bougent pas, mais toute
-                mesure de « lignes changées » peut en porter. Les assainisseurs (`-fsanitize=address,undefined`) ne disent
-                rien ; `-ftrivial-auto-var-init=zero` ou `pattern` ne changent rien. À chercher : une lecture hors d'un
-                membre ou d'un tableau dans `CLecteurOutil` (les rangs `rl`, `cles[]`, `couches[]`), un ordre de
-                `std::map` à clé pointeur ; valgrind n'est pas sur la tour ;
+             0. **le prochain chantier : ce que le piéton fait dans l'eau, et les pistes ajoutées d'un nœud** (lu le 06.12,
+                rien de refait). La suite de FUN_00475650 (de 0x4756d6 à 0x47581c), l'octet +0x16cc levé : la méthode +0x4c
+                du nœud 0x1b649c0 (`/Global/AI/InLiquid/IsSwimming`, résolu par 005f3670 avec 0x1b649b4 HitTreeBase,
+                0x1b649b8 `/Global/Actions/Swimming/Base`, 0x1b649bc NPCFacial, 0x1b649c4 `…/JumpActions/Jump/FallingOpps/
+                FallingOppsBase`) sur le contexte de l'IA (+0x358 du composant +0x2e0) ; hors du joueur et s'il rend un
+                nœud : la laisse lâchée si +0x360 (004998f0), puis 005f3bc0(nœud, 0, 0) sur le contrôleur de l'IA (+0x290) ;
+                pour tous : la méthode +0x4c de 0x1b649b8 sur le contexte +0x300, et s'il rend un nœud, **005f4960** sur le
+                contrôleur d'actions (+0x258) ; la santé +0x1cb8 remise à 1 si elle n'est pas positive ; deux
+                PedMePlaying (005f46a0) sur les noms 0x1b652b8 et 0x1b652bc (aussi lus par 00476c20 avec 0x1b652c0 ;
+                posés en 00617c1f, non identifiés) ; vrai, et l'octet 0xc2b1b4 baissé : un son (00595a30 sur 0xcf3da0, la
+                chaîne 0x90ce90, puis 0059b750) et l'octet levé ; faux, il retombe ; enfin +0x18d8 = 0 (le temps du
+                glissement). **005f4960** (55 octets, lu dans l'index) : pour chaque piste du nœud (sa méthode +0x40, le
+                compte), 005f4580 (163 octets) l'ajoute à la liste +0x20/+0x24/+0x28 du contrôleur si sa clé (+0x48) n'est
+                pas déjà dans la liste +0x2c, créée par +0x44 et lancée si son test passe (+0x1c, +0x14). Ses autres
+                appelants : 00473a70 (la chute : FallingOppsBase quand la hauteur dépasse [0x20c88b8+0x100]), 0047b810 (le
+                coup reçu : le nœud +0x4b8 du composant), 005f7be0 (une piste, l'octet +0x28). À confronter d'abord avec ce
+                que l'outil fait des pistes ajoutées (`FUN_005f3e20`, « une seule liste », ActionController.cpp) ;
+                **la sortie de l'outil qui changeait avec sa construction : faite le 06.12** (3e8ce91, voir « Fait ») ;
              1. **la rotation de l'image : faite le 29.11** (voir « Fait »). 006b6900 est recréée (`AgrRotationImage`,
                 `AgrDeplacementRotation`, src/anim/Agr.h) et branchée (`DeplacementDuLecteur`) ; la rotation atteint
                 `CDeplacementPieton::rotAnim` et le cap. **Elle ne se voit dans aucune des sept missions** : les
@@ -190,19 +199,30 @@ chantier. Un point fini passe en bas, avec son commit.
                 le monde, non lu) ; le temps +0x18d8 monte de dt jusqu'au réel 0x900c14 ou descend de (+0x18d8 / k + 1) ×
                 dt ; positif, une LocomotionSlideTrack temporaire est jouée (006085e0, 0061a940, 00615410)) : **l'outil
                 n'a ni la normale ni l'entité du sol des piétons**, la fonction n'y ferait rien ; **l'octet +0x16cc est
-                l'eau, pas le sol** (d09e6a0 : FUN_00475650 lue jusqu'à 0x4756c9, `TesterEau`) : non lu, ce que le
-                piéton fait dans l'eau (de 0x4756d6 à 0x47581c) ; supposé : le piéton pèse ; la valeur de +0x1334 à la
-                création (l'outil suppose 1) ; LocomotionJump (0060d630, 0060e0e0) et PedReset (006162d0) ;
+                l'eau, pas le sol** (d09e6a0 : FUN_00475650 lue jusqu'à 0x4756c9, `TesterEau`) : ce que le piéton fait dans
+                l'eau (de 0x4756d6 à 0x47581c) est lu le 06.12 (point 0) ; supposé : le piéton pèse ; la valeur de
+                +0x1334 à la création (l'outil suppose 1 ; le constructeur 0047ffe0 ne l'écrit pas, cherché le 06.12 dans
+                build/bully.asm : ses écritures en mot sont en 0x60c7f1, 0x60c89d, 0x60d641, 0x60e0eb et 0x61649e) ;
+                LocomotionJump (0060d630, 0060e0e0) ; PedReset (006162d0) : point 7 bis ;
              5. supposé dans l'outil : **un piéton que l'outil a déplacé à l'image d'avant n'avance pas de ses
                 animations**, et une marche de l'outil sans couche de locomotion vivante garde le pas de l'outil ;
              6. la première seconde d'une couche (36d47ed) : 67 lignes sur 128 suivent le fondu d'entrée depuis l'arrêt,
                 29 la piste ; 19 entre les deux (supposé : une gardée en mouvement) et 13 ailleurs. Les gardées qui ne
                 sont pas des couches de locomotion ne sont pas avancées (`ParImage`, comme `FUN_006c05b0`) : à confronter ;
-             7. les commandes de missions dépendent des arrivées des piétons ; `--frapper` (05.12) tient les jabs de
-                1_03, 1_05 et 1_07 jusqu'à la chute ; restent : les jabs de 1_02 (TrainingPlayer) et ceux de Davis dans
-                1_03, `1_04` (les tirs posés sur la première
-                séance d'exercice de chaque jock, tirs104.py de la séance du 26.11), `1_05` (le bully 3 avant le 2),
-                `1_03` (la dalle de Davis à 19 s) ; toute nouvelle vitesse les déplacera encore ;
+             7. les commandes de missions : **faites le 06.12** pour les jabs de 1_02 et de Davis (`--frapper`), les
+                tirs de 1_04 (`--mitrailler`), les bullies de 1_03, 1_05 et 1_07 (`--battre`), la dalle de Davis
+                (`--entrer-dessus`) (voir « Fait »). Restent calés à la main : les `--courir` de 1_05 et 1_07 et les
+                bornes de fin des `--battre` (le joueur court au point suivant à un instant fixe), les portes de 1_03
+                (80 et 96 s), l'humiliation de 1_02 à 80 s (la seconde après `HUMILIATEX`, 79,76 s), le jab de 38 s sur
+                le bully 5 de 1_03 ; les règles de la manette (l'ordre, 0,6 s, 0,14 s, une seconde avant le premier jab)
+                sont supposées ;
+             7 bis. PedReset (006162d0, lu dans l'index le 06.12, non refait) : à son lancement, sur le piéton, +0x1d58 (la
+                gravité) prend le réel 0x90d0c0 (0,016, lu dans le .rdata), le bit 0x2 de +0x1bc (`pese`) est levé, +0x1334
+                (`parAnimations`) à 1, +0x1474 et +0x1484 à 0, +0x1530 à 0, et une vingtaine d'autres champs (+0x1344,
+                +0x133c, +0x13c0, +0x1450, +0x131c, +0x1458…) ; la laisse, la prise +0x155c et l'arme +0x548 relâchées.
+                Ses pistes sont lues des centaines de fois par mission (compté le 06.12 par une trace temporaire : 20 dans
+                1_01, 370 dans 1_02, 418 dans 1_05), mais l'outil pose `pese` à chaque image et ne baisse jamais
+                `parAnimations` ni ne lève `locomotion` : rien ne se verrait avant que l'outil ait la gravité et le sol ;
              8. la troncature à l'image de 006be250 (u × 511, ou × 65 535) n'est pas refaite. Lu le 29.11 (006be250 de
                 0x6be337 à 0x6be427 ; 006bd470 et 006bd660 dans l'index) : l'entier tronqué ne sert qu'à chercher les clés
                 qui encadrent l'instant (006bd470 compare au mot de la clé >> 4 & 0xff80, 006bd660 au mot +2 de la clé) ;
@@ -459,6 +479,20 @@ chantier. Un point fini passe en bas, avec son commit.
      cookies du compte, rien à voir avec la rétro-ingénierie).
 
 ## Fait
+
+- La sortie de l'outil qui changeait avec sa construction, et les commandes sans instants calés (06.12 ; 3e8ce91, 69f45c1,
+  da1ac96, c2dee0a, 3417258, c38c7ff, b0e96cc). **La cause** (3e8ce91) : le journal des spawn du joueur (AppliquerLances) et
+  celui de LANCER_IA reconnaissaient un contrôleur à son adresse ; un contrôleur de piste spawn détruit (lances.clear(),
+  l.c.reset()) puis recréé à la même adresse en jouant le même nœud passait pour l'ancien. Mesuré : -O0, -O1, -fno-strict-aliasing,
+  -ffloat-store et MALLOC_PERTURB_ n'y font rien ; GLIBC_TUNABLES=glibc.malloc.tcache_count=0 change 1_06_01 et 1_03 aux briques.
+  Reconnus à leur rang de création (`CActionController::rangCree`, l'outil seul) : 24 parties sous trois dispositions de la
+  mémoire, 0 ligne changée. **`--frapper`** prend le coup léger de l'arbre du joueur (TrainingPlayer dans 1_02), cesse à la
+  santé minimale du piéton et n'appuie pas sans la manette : 1_02 (douze jabs, l'humiliation à 80 s, après HUMILIATEX à
+  79,76 s : 114,94 s au lieu de 133,78 s) et la fin de 1_03 (Davis : 146,12 s au lieu de 148,90 s). **`--mitrailler`** :
+  les tirs de 1_04 sur les jocks vus en séance, à tour de rôle, toutes les 0,14 s (61,25 s au lieu de 60,75 s ; exiger la
+  séance à l'instant du tir faisait échouer 1_04, écarté). **`--battre`** : les bullies l'un après l'autre, le suivant dès
+  que le premier tombe (1_05, 1_07, puis les vagues de 1_03). **`--entrer-dessus`** : la dalle de Davis dès que le joueur
+  passe dans son contour (19,07 s).
 
 - Le joueur hors des gestes de l'outil, PedVelocity, `--frapper`, le virage, IsOnSnow, l'eau (05.12 ; d734930, 79e1d96,
   0709ae3, 558de54, 2e46a29, 990132f, 17126ac, a5fc647, e81a8c4, faef9ea, 65fd96c, d09e6a0). **PedVelocity**

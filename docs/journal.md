@@ -2174,3 +2174,33 @@ piétons (lu, écrit dans la suite), et l'autre branche de 00613480 reste entiè
   148,90 (147,97), 60,75, 186,12, 61,81 et 151,80 s.
 - **Bilan** : 1 395 fonctions recréées (9,2 % du code), contre 1 393 (`FUN_00608220`, `FUN_00475650`) ; 2 325 comprises
   (13,7 %), contre 2 317.
+
+## 06.12.2026, séance 1 (de 12 h 17 à 12 h 55)
+
+Le chantier : le point 0 de « Suite, dans l'ordre » de `docs/suite.md`, la sortie de l'outil qui changeait avec sa construction
+(deux lignes de 1_06_01 à 50,06 s), puis les suivants dans l'ordre : les points 1 à 3 étaient faits, le point 4 (l'eau, PedReset)
+est lu sans rien à refaire tant que l'outil n'a ni gravité ni sol (écrit dans la suite), puis le point 7, les commandes des
+missions. Sept commits de moteur et celui-ci (le message de lancement en permettait dix) ; arrêtée là pour ménager le contexte.
+
+- **La sortie de l'outil** (3e8ce91) : ce n'était pas la compilation (-O0, -O1, -fno-strict-aliasing, -ffloat-store : 0 ligne
+  changée) ni une mémoire non posée (MALLOC_PERTURB_ : rien), mais la disposition du tas (GLIBC_TUNABLES tcache_count=0 change
+  1_06_01 et 1_03 aux briques) : le journal des spawn reconnaissait un contrôleur à son adresse. Reconnu à son rang de création,
+  la sortie est la même sous trois dispositions de la mémoire (24 parties). valgrind n'est pas sur la tour : pas utilisé.
+- **`--frapper`** suit l'arbre du joueur, la santé minimale et la manette (69f45c1, da1ac96) : 1_02 et la fin de 1_03.
+- **`--mitrailler`** (c2dee0a) : les tirs de 1_04 ; **`--battre`** (3417258, c38c7ff) : 1_05, 1_07, les vagues de 1_03 ;
+  **`--entrer-dessus`** (b0e96cc) : la dalle de Davis.
+- **Lu sans refaire** : la suite de FUN_00475650 dans l'eau (IsSwimming, Swimming/Base, 005f4960 → 005f4580 : les pistes
+  ajoutées d'un nœud, le prochain chantier) ; PedReset 006162d0 (la gravité 0,016, `pese`, +0x1334…) ; +0x1334 n'est pas écrit
+  par le constructeur 0047ffe0.
+- **Mes erreurs** : (1) un premier essai de `--mitrailler` qui exigeait la séance à l'instant du tir : 1_04 échouait (écarté) ;
+  (2) un premier essai de l'humiliation de 1_02 laissée à 98 s : RCV ne passait plus (écarté) ; (3) le message de 69f45c1 ne
+  dit pas que `--frapper` écrivait encore 19 lignes « la manette est coupée » dans 1_02, corrigé et dit au commit suivant ;
+  (4) une commande de construction refusée par le garde de permissions (un `rm -rf` dans un `sh -c`), refaite sans `rm`.
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque commit, 1 395 à chaque commit (aucune
+  fonction recréée : la séance a porté sur l'outil et les commandes).
+- **REA amont** : pas demandé. `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; `verif.sh` copié de la
+  séance d'hier (les commandes de 1_02, 1_03, 1_04, 1_05 et 1_07 y sont refaites).
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 61,25 s, `1_05` à
+  185,62 s, `1_06_01` à 61,81 s et `1_07` à 151,90 s, réussies à chaque commit, 0 mort du joueur. Au départ : 10,46, 133,78,
+  148,90 (148,10), 60,75, 186,88, 61,81 et 152,00 s.
+- **Bilan** : 1 395 fonctions recréées (9,2 % du code), 2 325 comprises (13,7 %), inchangés.

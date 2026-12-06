@@ -1064,3 +1064,11 @@ vagues de `1_03`, `1_05` et `1_07` sont frappées par `--frapper`. Les commandes
 3. Fait : `MissionCond`, `TimeCond`, `ConditionFalse` (« Les conditions ») ; `1_02` s'enchaîne.
    Restent `ConditionGroup`, `DayCond`, `CurrentMission` ; ce que `FUN_006a8650` demande à la manette avant de lancer (`FUN_007386f0`, `FUN_007387b0`),
    et les champs 52, 56 et 60 de `MissionButtonTrigger` (1, 95, 81 partout).
+
+Le 06.12, la sortie de l'outil ne dépend plus de sa construction (le journal des spawn reconnaît un contrôleur à son rang de
+création), et les commandes perdent leurs instants calés à la main : les jabs de `1_02` et de la fin de `1_03` par `--frapper`
+(le coup léger de l'arbre du joueur, jusqu'à la santé minimale du piéton, rien sans la manette), l'humiliation de `1_02` après
+`HUMILIATEX`, les tirs de `1_04` par `--mitrailler`, les bullies de `1_03`, `1_05` et `1_07` par `--battre`, la dalle de Davis par
+`--entrer-dessus`. Les commandes sont celles des sections ci-dessus. Les temps : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à
+146,12 s (aux briques 147,97 s), `1_04` à 61,25 s, `1_05` à 185,62 s, `1_06_01` à 61,81 s et `1_07` à 151,90 s, toutes réussies,
+le joueur ne mourant dans aucune.
