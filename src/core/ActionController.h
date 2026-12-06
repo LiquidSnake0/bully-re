@@ -542,6 +542,11 @@ public:
 	bool finParRetenues = false;                  // le nœud finit à la mort de ses pistes de l'IA qui le retiennent
 	bool retenu = false;                          // une piste du nœud (ou d'un nœud exécuté) a l'octet +8
 	bool parLaManette = false;                    // posé par l'appelant le temps d'un Entrer / Jouer de sa manette
+	// L'outil seul, pas le jeu : le rang de création du contrôleur (1, 2, …). Un journal qui reconnaît un contrôleur à son
+	// adresse prend pour le même un contrôleur détruit puis recréé à cette adresse dans la même image (les pistes spawn
+	// arrêtées par lances.clear() puis relancées) : sa sortie dépendait de la disposition de la mémoire (06.12.2026).
+	static inline uint32 compteurCrees = 0;
+	uint32 rangCree = ++compteurCrees;
 	// Ses pistes spawn (SpawnTrack 0x92de80 ; lancement FUN_005f8860, mise à jour FUN_005f72e0, arrêt FUN_005f7390) : la
 	// piste a son propre contrôleur (+0x84) et son contexte (+0x2c, dont la racine +0x40 est le nœud visé +0x6c, résolu
 	// d'avance) ; au lancement, le contrôleur descend dans le nœud visé et joue ce qu'il trouve ; à chaque image il avance

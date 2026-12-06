@@ -8348,15 +8348,18 @@ AppliquerLances(int ped, CActionController &c)
 	c.Recueillir(tous);
 	CScriptPed *p = pietons.Acceder(ped);
 	// Les passages déjà dits, par contrôleur de spawn du joueur : un contrôleur qui disparaît est oublié, pour qu'un autre
-	// recréé à la même adresse ne passe pas pour lui (le journal dépendait de la mémoire, vu le 26.11).
-	static std::map<const CActionController *, const CActionNode *> vus;
+	// recréé à la même adresse ne passe pas pour lui (le journal dépendait de la mémoire, vu le 26.11). Reconnu à son rang de
+	// création (rangCree), plus à son adresse : un contrôleur détruit et recréé à la même adresse entre deux appels passait encore
+	// pour l'ancien (deux lignes de 1_06_01 à 50,06 s, présentes ou non selon la construction de l'outil, 06.12).
+	static std::map<uint32, const CActionNode *> vus;
 	if(ped == SCRIPT_PED_JOUEUR)
 		for(auto it = vus.begin(); it != vus.end(); )
-			it = std::find(tous.begin() + 1, tous.end(), it->first) == tous.end() ? vus.erase(it) : std::next(it);
+			it = std::none_of(tous.begin() + 1, tous.end(), [&](const CActionController *x){ return x->rangCree == it->first; })
+			     ? vus.erase(it) : std::next(it);
 	for(size_t i = 1; i < tous.size(); i++){
 		CActionController *k = tous[i];
-		if(ped == SCRIPT_PED_JOUEUR && vus[k] != k->joue){
-			vus[k] = k->joue;
+		if(ped == SCRIPT_PED_JOUEUR && vus[k->rangCree] != k->joue){
+			vus[k->rangCree] = k->joue;
 			printf("%6.2f s  contrôleur du joueur, spawn : %s\n", maintenant / 1000.0, k->joue ? CheminVu(*k, k->joue).c_str() : "rien");
 		}
 		if(p){
@@ -8510,10 +8513,10 @@ AvancerIA(int ped, CActionController &c, uint32 images)
 	if(c.joue != avant && journalIA > 0){ journalIA--; printf("%6.2f s  IA de %d : %s\n", t, ped, CheminVu(c, c.joue).c_str()); }
 	std::vector<CActionController *> tous;
 	c.Recueillir(tous);
-	static std::map<const CActionController *, const CActionNode *> vus;   // LANCER_IA : les passages des contrôleurs des spawn
+	static std::map<uint32, const CActionNode *> vus;   // LANCER_IA : les passages des contrôleurs des spawn (par rang de création)
 	if(getenv("LANCER_IA"))
 		for(size_t i = 1; i < tous.size(); i++)
-			if(vus[tous[i]] != tous[i]->joue){ vus[tous[i]] = tous[i]->joue; printf("%6.2f s  IA de %d, spawn : %s\n", t, ped, CheminVu(*tous[i], tous[i]->joue).c_str()); }
+			if(vus[tous[i]->rangCree] != tous[i]->joue){ vus[tous[i]->rangCree] = tous[i]->joue; printf("%6.2f s  IA de %d, spawn : %s\n", t, ped, CheminVu(*tous[i], tous[i]->joue).c_str()); }
 	for(CActionController *k : tous){
 		if(k->reposLances > 0){ pietons.ViderEntrees(ped); intentionsPietons.erase(ped); boutonsPietons.erase(ped); }   // IDLE : FUN_0061d8e0
 		for(const auto &a : k->appuis){   // FUN_006260d0
