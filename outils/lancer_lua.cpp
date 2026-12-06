@@ -2757,6 +2757,26 @@ EntrerDansDeclencheur(const char *nom)
 	       recentre ? "dedans, au centre de son périmètre" : donnees.DansDeclencheur(h, j->pos) ? "dedans" : "la position du déclencheur est hors de sa propre zone");
 }
 
+// --entrer-dessus NOM@s : à partir de s secondes, le joueur entre dans le déclencheur NOM (comme --entrer) à la première image
+// où il est dans son contour, à quelque hauteur que ce soit : l'outil n'a pas le sol du monde, la hauteur du joueur n'est pas
+// celle du jeu (supposé : le jeu l'y porterait). Pour la dalle de Davis de 1_03 (_1_03_DAVISREGISTERHIT, un mètre d'épaisseur).
+struct EntreeDessus { uint32 debut; std::string nom; bool faite = false; };
+static std::vector<EntreeDessus> entreesDessus;
+static void
+EntrerDessus(void)
+{
+	const CScriptPed *j = pietons.Acceder(SCRIPT_PED_JOUEUR);
+	if(j == nil) return;
+	for(EntreeDessus &e : entreesDessus) if(!e.faite && maintenant >= e.debut){
+		int h = donnees.Declencheur(e.nom.c_str());
+		const CTriggerZone *z = donnees.ZoneParHandle(h);
+		if(z == nil || !donnees.DansDeclencheur(h, CVector(j->pos.x, j->pos.y, z->pos.z))) continue;
+		printf("%6.2f s  le joueur passe au-dessus de %s, à %.2f m de sa position en z\n", maintenant / 1000.0, e.nom.c_str(), j->pos.z - z->pos.z);
+		EntrerDansDeclencheur(e.nom.c_str());
+		e.faite = true;
+	}
+}
+
 // --- Les piétons : le pool des scripts, PedCreatePoint & co. ---
 
 // Le handle d'un piéton en argument : le piéton, ou nil (le moteur répond alors 0 / faux / rien).
@@ -9678,6 +9698,11 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 			q.annoncee = false;
 			poursuites.push_back(q);
 		}
+		else if(strcmp(argv[i], "--entrer-dessus") == 0 && i + 1 < argc){
+			std::string e = argv[++i]; size_t at = e.find('@');
+			EntreeDessus d; d.nom = e.substr(0, at); d.debut = (uint32)(at == std::string::npos ? 2000 : atof(e.c_str() + at + 1) * 1000);
+			entreesDessus.push_back(d);
+		}
 		else if(strcmp(argv[i], "--battre") == 0 && i + 1 < argc){
 			std::string e = argv[++i]; size_t at = e.find('@'); float a = 2.0f, b = 0.0f;
 			if(at != std::string::npos) sscanf(e.c_str() + at + 1, "%f-%f", &a, &b);
@@ -10085,6 +10110,7 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 			aLancer = nil;
 		}
 		for(auto &e : entrees) if(!e.second.empty() && maintenant >= e.first){ EntrerDansDeclencheur(e.second.c_str()); e.second.clear(); }
+		EntrerDessus();
 		for(auto &e : allers) if(!e.second.empty() && maintenant >= e.first){ AllerAuPoint(e.second.c_str()); e.second.clear(); }
 		for(auto &e : visees) if(e.second >= 0 && maintenant >= e.first && controleJoueur != 1){
 			printf("%6.2f s  la manette est coupée : le joueur ne vise pas le piéton %d\n", maintenant / 1000.0, e.second);

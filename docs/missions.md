@@ -581,6 +581,12 @@ et 100,5 s) deviennent trois `--battre` (voir `1_07`) ; le joueur frappe le 2 ju
     R="--battre 1,5@60-80 --aller _1_03_DOOR1CORONA@80 --jouer $P@81 --battre 4@82-96 --aller _1_03_DOOR2CORONA@96 --jouer $P@97"
     R="$R --battre 2,3@100.5-122 --suivre 6,0.8@122 --viser 6@122 --frapper 6@124-130"
 
+**La dalle de Davis par `--entrer-dessus` (06.12.2026).** `--entrer _1_03_DAVISREGISTERHIT@19` devient
+`--entrer-dessus _1_03_DAVISREGISTERHIT@3.4` : dès le début de la poursuite, le joueur entre dans la dalle à la première image où il
+est dans son contour, sa hauteur mise à part (l'outil n'a pas le sol du monde). Il y passe à 19,07 s, 0,38 m sous la position du
+déclencheur (19,01 s avant, fixé) ; les bullies 1 et 5 tombent à 68,97 et 76,16 s (67,78 et 74,98 s avant), les autres comme avant ;
+`1_03` se termine réussie à 146,12 s, aux briques à 147,97 s, comme avant.
+
 **Les briques (05.11.2026) : Davis touché de loin.** `GetPointListSize` réelle, `CreateRespawnableBricks` (dans `ChaseOneSetup`) crée
 les trois briques de `_1_03_PICKUPBRICKS` (le modèle 311, `PickupCreateXYZ(311, …, "BrickBute")`) à côté des quatre couvercles (315).
 La riposte peut finir comme dans le jeu : après la dernière vague, au lieu des trois jabs sur Davis, le joueur va à chaque brique, la
