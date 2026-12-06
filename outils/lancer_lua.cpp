@@ -2670,7 +2670,7 @@ static bool pietonVire[SCRIPT_PED_POOL_SIZE];   // AvancerLecteurs : une piste L
 #define joueurVire pietonVire[SCRIPT_PED_JOUEUR]
 struct Poursuite { uint32 debut; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; bool lachee = false; };
 static std::vector<Poursuite> poursuites;
-// --frapper N@s1-s2 : de s1 à s2 secondes, la manette appuie sur le coup léger (/Global/Player/Attacks/Strikes/LightAttacks, comme
+// --frapper N@s1-s2 : de s1 à s2 secondes, la manette appuie sur le coup léger (…/Attacks/Strikes/LightAttacks de Player ou de TrainingPlayer, comme
 // --jouer) à s1, s1 + 0,6, s1 + 1,2… tant que le piéton N est là, pas mort, et a plus de 0 point de vie : une liste --jouer qui
 // s'arrête quand il tombe et qui continue quand un coup s'est perdu (un coup coupé par celui du piéton, un coup paré). La visée
 // et la poursuite restent celles de la commande (--viser, --suivre). Supposé : le joueur cesse de frapper un piéton tombé à
@@ -10123,7 +10123,15 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 		for(Frappe &f : frappes) if(maintenant >= f.debut && maintenant < f.fin && maintenant >= f.prochain){
 			while(f.prochain <= maintenant) f.prochain += 600;
 			const CScriptPed *q = pietons.Acceder(f.ped);
-			if(q && !q->mort && q->sante > 0) gestes.push_back({maintenant, "/Global/Player/Attacks/Strikes/LightAttacks"});
+			// Le coup léger de l'arbre que porte le joueur : TrainingPlayer quand le script le lui a posé (1_02,
+			// PedSetActionTree), sinon Player. Supposé (la manette) : il cesse quand le piéton est à sa santé minimale
+			// (PedSetMinHealth, +0x1ca8), qu'un coup ne lui ôte plus rien.
+			static const CActionNode *entrainement = nil;
+			if(entrainement == nil) entrainement = arbres.Trouver("/Global/TrainingPlayer");
+			auto cj = controleurs.find(SCRIPT_PED_JOUEUR);
+			bool tp = entrainement != nil && cj != controleurs.end() && cj->second.arbre == entrainement;
+			if(q && !q->mort && q->sante > 0 && q->sante > q->santeMin)
+				gestes.push_back({maintenant, tp ? "/Global/TrainingPlayer/Attacks/Strikes/LightAttacks" : "/Global/Player/Attacks/Strikes/LightAttacks"});
 		}
 		for(auto &e : gestes) if(!e.second.empty() && maintenant >= e.first && controleJoueur != 1){
 			printf("%6.2f s  la manette est coupée : le joueur ne joue pas %s\n", maintenant / 1000.0, e.second.c_str());

@@ -429,6 +429,17 @@ jabs va jusqu'à 96 s et l'humiliation part à 98 s :
 Le bully tombe à 5 points à 93,16 s (`1_02_HumiliateHim`), `RCV/END` à 103,32 s, `KnockOuts/Rear/Rear` à 107,55 s : **`1_02` se termine
 réussie à 132,92 s**.
 
+**Les jabs par `--frapper` (06.12.2026).** `--frapper` prend le coup léger de l'arbre que porte le joueur (`/Global/TrainingPlayer`
+quand `PedSetActionTree` le lui a posé) et cesse quand le piéton est à sa santé minimale (`PedSetMinHealth`, 5 depuis 67,16 s). La
+série fixe d'un jab par seconde devient `--frapper 1@72-98` ; l'humiliation part à 80 s, la première seconde entière après
+`TutorialStart("HUMILIATEX")` (79,76 s, que le script lance quand le bully est à 5 points) :
+
+    build/outils/lancer_lua 160 --mission 1_02 … (comme plus haut, sans la série de jabs) --frapper 1@72-98 \
+      --jouer /Global/Player/Social_Actions/HarassMoves/Humiliations/Humiliate_Init:Act/Player.act@80
+
+Douze jabs, tous portés (de 72,14 à 78,74 s, 95 → 5 points ; `1_02_HumiliateHim` à 78,74 s), `5-8_NoogieSpit/RCV/END` à 85,34 s :
+**`1_02` se termine réussie à 114,94 s**.
+
 ## `1_03` (27.10.2026, nuit)
 
 `1_03` (« The Setup ») s'enchaîne après `1_02C` et `1_02B`, entre 8 h et 19 h (« Les conditions »). Lancée seule
