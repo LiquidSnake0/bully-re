@@ -2677,6 +2677,13 @@ static std::vector<Poursuite> poursuites;
 // 0 point (le frapper encore relance son KnockOuts, mesuré le 04.11).
 struct Frappe { uint32 debut, fin; int ped; uint32 prochain; };
 static std::vector<Frappe> frappes;
+// --mitrailler N1,N2,…@s1-s2 : de s1 à s2 secondes, l'arme en main, le joueur vise (--viser) puis tire (--tirer) 0,07 s
+// plus tard, un tir toutes les 0,14 s (le pas des tirs de 1_04 depuis le 26.11), sur ces piétons à tour de rôle : seulement
+// ceux qui sont là, pas morts, à plus de 0 point, et qu'il a vus jouer un nœud sous /Global/Ambient/Scripted/Workout (la
+// séance d'exercice que le script de 1_04 leur pose, PedSetActionNode ; touchés, ils la quittent). Supposé (la manette) :
+// l'ordre, le pas, l'attente de la séance.
+struct Rafale { uint32 debut, fin, prochain; std::vector<int> peds; size_t tour = 0; std::set<int> entraines; };
+static std::vector<Rafale> rafales;
 
 static void
 PoursuivrePieton(void)
@@ -9663,6 +9670,13 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 			q.annoncee = false;
 			poursuites.push_back(q);
 		}
+		else if(strcmp(argv[i], "--mitrailler") == 0 && i + 1 < argc){
+			std::string e = argv[++i]; size_t at = e.find('@'); float a = 2.0f, b = 0.0f;
+			if(at != std::string::npos) sscanf(e.c_str() + at + 1, "%f-%f", &a, &b);
+			Rafale r; r.debut = r.prochain = (uint32)(a * 1000); r.fin = (uint32)(b * 1000);
+			for(const char *q = e.c_str(); q && *q && *q != '@'; ){ r.peds.push_back(atoi(q)); q = strchr(q, ','); if(q) q++; }
+			rafales.push_back(r);
+		}
 		else if(strcmp(argv[i], "--frapper") == 0 && i + 1 < argc){
 			std::string e = argv[++i]; size_t at = e.find('@'); float a = 2.0f, b = 0.0f;
 			if(at != std::string::npos) sscanf(e.c_str() + at + 1, "%f-%f", &a, &b);
@@ -10120,6 +10134,21 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 		// Une porte DT_ poussée : FUN_00415160 pose l'objet de porte en cours (+0x394) ; le moteur le fait depuis
 		// l'animation de la porte (FUN_00610ed0, non jouée), l'outil le fait au nom du déclencheur.
 		// --frapper : un coup léger à chaque instant prévu, tant que le piéton est debout.
+		for(Rafale &r : rafales) if(maintenant >= r.debut && maintenant < r.fin && maintenant >= r.prochain && controleJoueur == 1){
+			for(size_t k = 0; k < r.peds.size(); k++){
+				int n = r.peds[(r.tour + k) % r.peds.size()];
+				const CScriptPed *q = pietons.Acceder(n);
+				auto ci = controleurs.find(n);
+				if(q == nil || q->mort || q->sante <= 0 || ci == controleurs.end() || ci->second.joue == nil) continue;
+				if(CheminVu(ci->second, ci->second.joue).find("/Global/Ambient/Scripted/Workout") == 0) r.entraines.insert(n);
+				if(!r.entraines.count(n)) continue;
+				visees.push_back({maintenant, n});
+				tirsManette.push_back(maintenant + 70);
+				r.tour = (r.tour + k + 1) % r.peds.size();
+				r.prochain = maintenant + 140;
+				break;
+			}
+		}
 		for(Frappe &f : frappes) if(maintenant >= f.debut && maintenant < f.fin && maintenant >= f.prochain){
 			while(f.prochain <= maintenant) f.prochain += 600;
 			const CScriptPed *q = pietons.Acceder(f.ped);

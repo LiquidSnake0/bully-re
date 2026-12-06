@@ -638,6 +638,14 @@ tir garde son écart au début de la séance de sa cible, et deux tirs se suiven
 après ; le dernier tir, sans `--viser` avant, vise le piéton 5). Les dix-huit billes portent, le sixième jock tombe à 0 à 56,36 s et
 **`1_04` se termine réussie à 60,75 s**.
 
+**La rafale (06.12.2026).** Les dix-huit tirs de `T` (tirs104.py) deviennent une règle : `--mitrailler 5,6,7,8,9,10@52-60`
+vise puis tire 0,07 s plus tard, un tir toutes les 0,14 s, sur les six jocks à tour de rôle, chacun dès qu'il a été vu dans sa
+séance (`/Global/Ambient/Scripted/Workout`) et tant qu'il a plus de 0 point. Vingt-six tirs, de 52,77 à 56,89 s ; le sixième jock
+tombe à 0 à 56,86 s, `M_PASS` à 59,20 s : **`1_04` se termine réussie à 61,25 s**.
+
+    T="--mitrailler 5,6,7,8,9,10@52-60"
+    build/outils/lancer_lua 90 --mission 1_04 --sans-cinematiques --entrer _1_04_PARKING@10 $V $A $T
+
 Depuis le 25.11, tous les tirs partent 1,40 s plus tôt qu'avant (73.28 → 71.88, etc.) : les piétons avancent du déplacement
 de leurs animations (commits 6d39825 et a73c445), les jocks finissent leur trajet de 1,82 à 1,91 s plus tôt, et un tir lâché
 pendant leur JOCK_JJ_IN (0,57 m en 9 images) visait trop loin devant eux (l'avance sur la cible qui bouge). Le récit qui suit
