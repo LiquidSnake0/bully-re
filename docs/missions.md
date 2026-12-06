@@ -564,6 +564,15 @@ arme Davis (`PedSetTetherToPoint`, `PedSetWeapon(6, 303, 6)`, `PedCoverSet`) à 
 140, 80 puis 18 points, `CutsceneDavisBegs` part à 128,17 s (`PlayerSetControl(0)` : la manette de l'outil est coupée),
 `Victory` finit à 138,01 s (le joueur a maintenant son arbre `/Global/Player`) et `MissionSucceed(true, false, false)` à 148,86 s.
 
+**Les jabs sur Davis par `--frapper` (06.12.2026).** Les trois coups fixes de 124, 126 et 128 s deviennent `--frapper 6@124-130` ;
+`--frapper` n'appuie plus quand le script a ôté la manette (`PlayerSetControl(0)`). Trois jabs portés, à 124,15, 124,74 et
+125,33 s (140, 80 puis 18 points), `cbBobbleDone` à 126,36 s, `Victory` à 133,78 s (136,55 s avant) : **`1_03` se termine réussie à
+146,12 s** (148,90 s avant).
+
+La commande est celle de plus haut, où la dernière ligne de `R` devient :
+
+    R="$R --suivre 6,0.8@122 --viser 6@122 --frapper 6@124-130"
+
 **Les briques (05.11.2026) : Davis touché de loin.** `GetPointListSize` réelle, `CreateRespawnableBricks` (dans `ChaseOneSetup`) crée
 les trois briques de `_1_03_PICKUPBRICKS` (le modèle 311, `PickupCreateXYZ(311, …, "BrickBute")`) à côté des quatre couvercles (315).
 La riposte peut finir comme dans le jeu : après la dernière vague, au lieu des trois jabs sur Davis, le joueur va à chaque brique, la

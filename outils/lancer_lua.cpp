@@ -10125,12 +10125,13 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 			const CScriptPed *q = pietons.Acceder(f.ped);
 			// Le coup léger de l'arbre que porte le joueur : TrainingPlayer quand le script le lui a posé (1_02,
 			// PedSetActionTree), sinon Player. Supposé (la manette) : il cesse quand le piéton est à sa santé minimale
-			// (PedSetMinHealth, +0x1ca8), qu'un coup ne lui ôte plus rien.
+			// (PedSetMinHealth, +0x1ca8), qu'un coup ne lui ôte plus rien, et n'appuie pas quand le script lui a ôté la manette
+			// (PlayerSetControl(0) : le coup ne partirait pas).
 			static const CActionNode *entrainement = nil;
 			if(entrainement == nil) entrainement = arbres.Trouver("/Global/TrainingPlayer");
 			auto cj = controleurs.find(SCRIPT_PED_JOUEUR);
 			bool tp = entrainement != nil && cj != controleurs.end() && cj->second.arbre == entrainement;
-			if(q && !q->mort && q->sante > 0 && q->sante > q->santeMin)
+			if(q && !q->mort && q->sante > 0 && q->sante > q->santeMin && controleJoueur == 1)
 				gestes.push_back({maintenant, tp ? "/Global/TrainingPlayer/Attacks/Strikes/LightAttacks" : "/Global/Player/Attacks/Strikes/LightAttacks"});
 		}
 		for(auto &e : gestes) if(!e.second.empty() && maintenant >= e.first && controleJoueur != 1){
