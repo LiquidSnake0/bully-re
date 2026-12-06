@@ -573,6 +573,14 @@ La commande est celle de plus haut, où la dernière ligne de `R` devient :
 
     R="$R --suivre 6,0.8@122 --viser 6@122 --frapper 6@124-130"
 
+**Les vagues par `--battre` (06.12.2026).** Les cinq passages d'un bully au suivant (68,5, 108,5 et 116,5 s, et les débuts de 60, 82
+et 100,5 s) deviennent trois `--battre` (voir `1_07`) ; le joueur frappe le 2 jusqu'à sa chute avant de passer au 3. Les bullies tombent à
+67,78 (1), 74,98 (5), 89,76 (4), 108,27 (2) et 116,06 s (3) ; 67,75, 75,73, 89,76, 107,75 et 115,76 s avant. `1_03` se termine réussie à
+146,12 s comme avant (la fin de Davis ne bouge pas), aux briques à 147,97 s (148,10 s avant).
+
+    R="--battre 1,5@60-80 --aller _1_03_DOOR1CORONA@80 --jouer $P@81 --battre 4@82-96 --aller _1_03_DOOR2CORONA@96 --jouer $P@97"
+    R="$R --battre 2,3@100.5-122 --suivre 6,0.8@122 --viser 6@122 --frapper 6@124-130"
+
 **Les briques (05.11.2026) : Davis touché de loin.** `GetPointListSize` réelle, `CreateRespawnableBricks` (dans `ChaseOneSetup`) crée
 les trois briques de `_1_03_PICKUPBRICKS` (le modèle 311, `PickupCreateXYZ(311, …, "BrickBute")`) à côté des quatre couvercles (315).
 La riposte peut finir comme dans le jeu : après la dernière vague, au lieu des trois jabs sur Davis, le joueur va à chaque brique, la
