@@ -873,6 +873,14 @@ Avec l'outil (sous zsh, `${=…}`) :
       --suivre 9,0.8@105 --viser 9@105 --frapper 9@106-117 --suivre 10,0.8@117 --viser 10@117 --frapper 10@118-155 \
       --courir -657.2,-293.5,5.9@155
 
+**Depuis le 06.12**, `--battre` (voir `1_07`) : `--battre 1,3,2@12.5-59` et `--battre 9,10@105-155` à la place des cinq `--suivre`,
+`--viser` et `--frapper` ; le bully 3 tombe à 30,43 s (35,94 s avant), le 2 à 38,21 s (45,74 s), le 10 à 120,55 s (124,74 s) : **`1_05`
+se termine réussie à 185,62 s** (186,88 s avant).
+
+    build/outils/lancer_lua 200 --mission 1_05 --sans-cinematiques --courir 187.3,-132.2,6.1@5 --battre 1,3,2@12.5-59 \
+      --courir 209.2,-73.3,6@59 --porte DT_tschool_SchoolFrontDoorL@66 --courir -675.8,-325.4,5.9@70 \
+      --battre 9,10@105-155 --courir -657.2,-293.5,5.9@155
+
 **Depuis le 05.12** (`--frapper N@s1-s2` : un jab à s1, s1 + 0,6… tant que le piéton N a plus de 0 point de vie, jusqu'à s2), les cinq
 listes de jabs comptées d'avant (`J1` = 13,5 à 24,3 s, dix-neuf jabs ; seize de 28, 39, 106 et 118 s) deviennent cinq `--frapper` : 62
 jabs au lieu de 83, les bullies tombent de 1,8 à 3,6 s plus tôt et **`1_05` se termine réussie à 183,58 s**. **Depuis le 26.11**, le joueur
@@ -999,6 +1007,15 @@ par le `PlayOnTarget` de Bucky), `SK8_Examine`, l'écran `M_PASS` et `MissionSuc
       --courir 124.1,12.3,6.1@87 --jouer $P@94 --courir 157.6,6.48,6.35@97 \
       --courir 135,27,6.1@103 --suivre 9,0.8@108 --viser 9@108 --frapper 9@109-120 \
       --suivre 10,0.8@120 --viser 10@120 --frapper 10@121-132 --courir 157.646,6.477,6.354@132
+
+**Depuis le 06.12** (`--battre N1,N2,…@s1-s2` : sur chaque piéton, `--suivre N,0.8` et `--viser N` à l'instant où le joueur le prend,
+les jabs une seconde plus tard toutes les 0,6 s, et le suivant dès que celui-ci est tombé), les instants de passage d'un bully au
+suivant (51, 62, 73 et 120 s) disparaissent. Les bullies 6, 7 et 8 tombent à 55,57, 63,36 et 71,15 s (58,74, 69,76 et 80,75 s avant), le 10
+à 123,55 s (127,74 s avant) : **`1_07` se termine réussie à 151,90 s**.
+
+    build/outils/lancer_lua 200 --mission 1_07 --sans-cinematiques --courir 157.9,6.66,6.4@5 --courir 150.15,6.6,6.4@25 \
+      --battre 5,6,7,8@40-87 --courir 124.1,12.3,6.1@87 --jouer $P@94 --courir 157.6,6.48,6.35@97 \
+      --courir 135,27,6.1@103 --battre 9,10@108-132 --courir 157.646,6.477,6.354@132
 
 **Depuis le 05.12**, les six listes de seize jabs (`J(41)`, `J(52)`, `J(63)`, `J(74)`, `J(109)`, `J(121)` : seize instants de 0,6 s en
 0,6 s) deviennent six `--frapper` du même piéton jusqu'au geste suivant : douze jabs sur chacun (72 au lieu de 96), les six bullies

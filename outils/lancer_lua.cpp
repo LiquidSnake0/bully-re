@@ -2684,6 +2684,14 @@ static std::vector<Frappe> frappes;
 // l'ordre, le pas, l'attente de la séance.
 struct Rafale { uint32 debut, fin, prochain; std::vector<int> peds; size_t tour = 0; std::set<int> entraines; };
 static std::vector<Rafale> rafales;
+// --battre N1,N2,…@s1-s2 : de s1 à s2 secondes, le joueur bat ces piétons l'un après l'autre : sur chacun, ce que faisait la
+// commande à la main (--suivre N,0.8 et --viser N à l'instant où il le prend, puis --frapper dès une seconde plus tard,
+// un jab toutes les 0,6 s), et il passe au suivant dès que celui-ci est tombé (mort, ou à 0 point, ou à sa santé
+// minimale). Un piéton absent ou déjà tombé est sauté. Supposé (la manette) : l'ordre, la distance, l'attente d'une seconde.
+struct Combat { uint32 debut, fin; std::vector<int> peds; size_t rang = 0; bool pris = false; uint32 jab = 0; };
+static std::vector<Combat> combats;
+static bool
+Tombe(const CScriptPed *q){ return q == nil || q->mort || q->sante <= 0 || q->sante <= q->santeMin; }
 
 static void
 PoursuivrePieton(void)
@@ -9670,6 +9678,13 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 			q.annoncee = false;
 			poursuites.push_back(q);
 		}
+		else if(strcmp(argv[i], "--battre") == 0 && i + 1 < argc){
+			std::string e = argv[++i]; size_t at = e.find('@'); float a = 2.0f, b = 0.0f;
+			if(at != std::string::npos) sscanf(e.c_str() + at + 1, "%f-%f", &a, &b);
+			Combat k; k.debut = (uint32)(a * 1000); k.fin = (uint32)(b * 1000);
+			for(const char *q = e.c_str(); q && *q && *q != '@'; ){ k.peds.push_back(atoi(q)); q = strchr(q, ','); if(q) q++; }
+			combats.push_back(k);
+		}
 		else if(strcmp(argv[i], "--mitrailler") == 0 && i + 1 < argc){
 			std::string e = argv[++i]; size_t at = e.find('@'); float a = 2.0f, b = 0.0f;
 			if(at != std::string::npos) sscanf(e.c_str() + at + 1, "%f-%f", &a, &b);
@@ -10134,6 +10149,30 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 		// Une porte DT_ poussée : FUN_00415160 pose l'objet de porte en cours (+0x394) ; le moteur le fait depuis
 		// l'animation de la porte (FUN_00610ed0, non jouée), l'outil le fait au nom du déclencheur.
 		// --frapper : un coup léger à chaque instant prévu, tant que le piéton est debout.
+		for(Combat &k : combats) if(maintenant >= k.debut && maintenant < k.fin && controleJoueur == 1){
+			if(k.pris && Tombe(pietons.Acceder(k.peds[k.rang]))){ k.pris = false; k.rang++; }
+			while(!k.pris && k.rang < k.peds.size() && Tombe(pietons.Acceder(k.peds[k.rang]))) k.rang++;
+			if(k.rang >= k.peds.size()) continue;
+			int n = k.peds[k.rang];
+			if(!k.pris){
+				// La poursuite prend place parmi celles de la commande, dans l'ordre de leurs débuts (PoursuivrePieton suit la
+				// dernière commencée).
+				Poursuite q; q.debut = maintenant; q.ped = n; q.distance = 0.8f; q.annoncee = false;
+				auto ou = std::find_if(poursuites.begin(), poursuites.end(), [&](const Poursuite &x){ return x.debut > maintenant; });
+				poursuites.insert(ou, q);
+				visees.push_back({maintenant, n});
+				k.pris = true; k.jab = maintenant + 1000;
+				printf("%6.2f s  le joueur se bat contre le piéton %d\n", maintenant / 1000.0, n);
+			}
+			if(maintenant >= k.jab){
+				while(k.jab <= maintenant) k.jab += 600;
+				auto cj = controleurs.find(SCRIPT_PED_JOUEUR);
+				static const CActionNode *entrainement = nil;
+				if(entrainement == nil) entrainement = arbres.Trouver("/Global/TrainingPlayer");
+				bool tp = entrainement != nil && cj != controleurs.end() && cj->second.arbre == entrainement;
+				gestes.push_back({maintenant, tp ? "/Global/TrainingPlayer/Attacks/Strikes/LightAttacks" : "/Global/Player/Attacks/Strikes/LightAttacks"});
+			}
+		}
 		for(Rafale &r : rafales) if(maintenant >= r.debut && maintenant < r.fin && maintenant >= r.prochain && controleJoueur == 1){
 			for(size_t k = 0; k < r.peds.size(); k++){
 				int n = r.peds[(r.tour + k) % r.peds.size()];
