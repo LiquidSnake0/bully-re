@@ -429,6 +429,17 @@ jabs va jusqu'à 96 s et l'humiliation part à 98 s :
 Le bully tombe à 5 points à 93,16 s (`1_02_HumiliateHim`), `RCV/END` à 103,32 s, `KnockOuts/Rear/Rear` à 107,55 s : **`1_02` se termine
 réussie à 132,92 s**.
 
+**Les jabs par `--frapper` (06.12.2026).** `--frapper` prend le coup léger de l'arbre que porte le joueur (`/Global/TrainingPlayer`
+quand `PedSetActionTree` le lui a posé) et cesse quand le piéton est à sa santé minimale (`PedSetMinHealth`, 5 depuis 67,16 s). La
+série fixe d'un jab par seconde devient `--frapper 1@72-98` ; l'humiliation part à 80 s, la première seconde entière après
+`TutorialStart("HUMILIATEX")` (79,76 s, que le script lance quand le bully est à 5 points) :
+
+    build/outils/lancer_lua 160 --mission 1_02 … (comme plus haut, sans la série de jabs) --frapper 1@72-98 \
+      --jouer /Global/Player/Social_Actions/HarassMoves/Humiliations/Humiliate_Init:Act/Player.act@80
+
+Douze jabs, tous portés (de 72,14 à 78,74 s, 95 → 5 points ; `1_02_HumiliateHim` à 78,74 s), `5-8_NoogieSpit/RCV/END` à 85,34 s :
+**`1_02` se termine réussie à 114,94 s**.
+
 ## `1_03` (27.10.2026, nuit)
 
 `1_03` (« The Setup ») s'enchaîne après `1_02C` et `1_02B`, entre 8 h et 19 h (« Les conditions »). Lancée seule
@@ -553,6 +564,29 @@ arme Davis (`PedSetTetherToPoint`, `PedSetWeapon(6, 303, 6)`, `PedCoverSet`) à 
 140, 80 puis 18 points, `CutsceneDavisBegs` part à 128,17 s (`PlayerSetControl(0)` : la manette de l'outil est coupée),
 `Victory` finit à 138,01 s (le joueur a maintenant son arbre `/Global/Player`) et `MissionSucceed(true, false, false)` à 148,86 s.
 
+**Les jabs sur Davis par `--frapper` (06.12.2026).** Les trois coups fixes de 124, 126 et 128 s deviennent `--frapper 6@124-130` ;
+`--frapper` n'appuie plus quand le script a ôté la manette (`PlayerSetControl(0)`). Trois jabs portés, à 124,15, 124,74 et
+125,33 s (140, 80 puis 18 points), `cbBobbleDone` à 126,36 s, `Victory` à 133,78 s (136,55 s avant) : **`1_03` se termine réussie à
+146,12 s** (148,90 s avant).
+
+La commande est celle de plus haut, où la dernière ligne de `R` devient :
+
+    R="$R --suivre 6,0.8@122 --viser 6@122 --frapper 6@124-130"
+
+**Les vagues par `--battre` (06.12.2026).** Les cinq passages d'un bully au suivant (68,5, 108,5 et 116,5 s, et les débuts de 60, 82
+et 100,5 s) deviennent trois `--battre` (voir `1_07`) ; le joueur frappe le 2 jusqu'à sa chute avant de passer au 3. Les bullies tombent à
+67,78 (1), 74,98 (5), 89,76 (4), 108,27 (2) et 116,06 s (3) ; 67,75, 75,73, 89,76, 107,75 et 115,76 s avant. `1_03` se termine réussie à
+146,12 s comme avant (la fin de Davis ne bouge pas), aux briques à 147,97 s (148,10 s avant).
+
+    R="--battre 1,5@60-80 --aller _1_03_DOOR1CORONA@80 --jouer $P@81 --battre 4@82-96 --aller _1_03_DOOR2CORONA@96 --jouer $P@97"
+    R="$R --battre 2,3@100.5-122 --suivre 6,0.8@122 --viser 6@122 --frapper 6@124-130"
+
+**La dalle de Davis par `--entrer-dessus` (06.12.2026).** `--entrer _1_03_DAVISREGISTERHIT@19` devient
+`--entrer-dessus _1_03_DAVISREGISTERHIT@3.4` : dès le début de la poursuite, le joueur entre dans la dalle à la première image où il
+est dans son contour, sa hauteur mise à part (l'outil n'a pas le sol du monde). Il y passe à 19,07 s, 0,38 m sous la position du
+déclencheur (19,01 s avant, fixé) ; les bullies 1 et 5 tombent à 68,97 et 76,16 s (67,78 et 74,98 s avant), les autres comme avant ;
+`1_03` se termine réussie à 146,12 s, aux briques à 147,97 s, comme avant.
+
 **Les briques (05.11.2026) : Davis touché de loin.** `GetPointListSize` réelle, `CreateRespawnableBricks` (dans `ChaseOneSetup`) crée
 les trois briques de `_1_03_PICKUPBRICKS` (le modèle 311, `PickupCreateXYZ(311, …, "BrickBute")`) à côté des quatre couvercles (315).
 La riposte peut finir comme dans le jeu : après la dernière vague, au lieu des trois jabs sur Davis, le joueur va à chaque brique, la
@@ -617,6 +651,14 @@ Avec l'outil :
 tir garde son écart au début de la séance de sa cible, et deux tirs se suivent d'au moins 0,14 s (`--viser`, puis `--tirer` 0,07 s
 après ; le dernier tir, sans `--viser` avant, vise le piéton 5). Les dix-huit billes portent, le sixième jock tombe à 0 à 56,36 s et
 **`1_04` se termine réussie à 60,75 s**.
+
+**La rafale (06.12.2026).** Les dix-huit tirs de `T` (tirs104.py) deviennent une règle : `--mitrailler 5,6,7,8,9,10@52-60`
+vise puis tire 0,07 s plus tard, un tir toutes les 0,14 s, sur les six jocks à tour de rôle, chacun dès qu'il a été vu dans sa
+séance (`/Global/Ambient/Scripted/Workout`) et tant qu'il a plus de 0 point. Vingt-six tirs, de 52,77 à 56,89 s ; le sixième jock
+tombe à 0 à 56,86 s, `M_PASS` à 59,20 s : **`1_04` se termine réussie à 61,25 s**.
+
+    T="--mitrailler 5,6,7,8,9,10@52-60"
+    build/outils/lancer_lua 90 --mission 1_04 --sans-cinematiques --entrer _1_04_PARKING@10 $V $A $T
 
 Depuis le 25.11, tous les tirs partent 1,40 s plus tôt qu'avant (73.28 → 71.88, etc.) : les piétons avancent du déplacement
 de leurs animations (commits 6d39825 et a73c445), les jocks finissent leur trajet de 1,82 à 1,91 s plus tôt, et un tir lâché
@@ -845,6 +887,14 @@ Avec l'outil (sous zsh, `${=…}`) :
       --suivre 9,0.8@105 --viser 9@105 --frapper 9@106-117 --suivre 10,0.8@117 --viser 10@117 --frapper 10@118-155 \
       --courir -657.2,-293.5,5.9@155
 
+**Depuis le 06.12**, `--battre` (voir `1_07`) : `--battre 1,3,2@12.5-59` et `--battre 9,10@105-155` à la place des cinq `--suivre`,
+`--viser` et `--frapper` ; le bully 3 tombe à 30,43 s (35,94 s avant), le 2 à 38,21 s (45,74 s), le 10 à 120,55 s (124,74 s) : **`1_05`
+se termine réussie à 185,62 s** (186,88 s avant).
+
+    build/outils/lancer_lua 200 --mission 1_05 --sans-cinematiques --courir 187.3,-132.2,6.1@5 --battre 1,3,2@12.5-59 \
+      --courir 209.2,-73.3,6@59 --porte DT_tschool_SchoolFrontDoorL@66 --courir -675.8,-325.4,5.9@70 \
+      --battre 9,10@105-155 --courir -657.2,-293.5,5.9@155
+
 **Depuis le 05.12** (`--frapper N@s1-s2` : un jab à s1, s1 + 0,6… tant que le piéton N a plus de 0 point de vie, jusqu'à s2), les cinq
 listes de jabs comptées d'avant (`J1` = 13,5 à 24,3 s, dix-neuf jabs ; seize de 28, 39, 106 et 118 s) deviennent cinq `--frapper` : 62
 jabs au lieu de 83, les bullies tombent de 1,8 à 3,6 s plus tôt et **`1_05` se termine réussie à 183,58 s**. **Depuis le 26.11**, le joueur
@@ -972,6 +1022,15 @@ par le `PlayOnTarget` de Bucky), `SK8_Examine`, l'écran `M_PASS` et `MissionSuc
       --courir 135,27,6.1@103 --suivre 9,0.8@108 --viser 9@108 --frapper 9@109-120 \
       --suivre 10,0.8@120 --viser 10@120 --frapper 10@121-132 --courir 157.646,6.477,6.354@132
 
+**Depuis le 06.12** (`--battre N1,N2,…@s1-s2` : sur chaque piéton, `--suivre N,0.8` et `--viser N` à l'instant où le joueur le prend,
+les jabs une seconde plus tard toutes les 0,6 s, et le suivant dès que celui-ci est tombé), les instants de passage d'un bully au
+suivant (51, 62, 73 et 120 s) disparaissent. Les bullies 6, 7 et 8 tombent à 55,57, 63,36 et 71,15 s (58,74, 69,76 et 80,75 s avant), le 10
+à 123,55 s (127,74 s avant) : **`1_07` se termine réussie à 151,90 s**.
+
+    build/outils/lancer_lua 200 --mission 1_07 --sans-cinematiques --courir 157.9,6.66,6.4@5 --courir 150.15,6.6,6.4@25 \
+      --battre 5,6,7,8@40-87 --courir 124.1,12.3,6.1@87 --jouer $P@94 --courir 157.6,6.48,6.35@97 \
+      --courir 135,27,6.1@103 --battre 9,10@108-132 --courir 157.646,6.477,6.354@132
+
 **Depuis le 05.12**, les six listes de seize jabs (`J(41)`, `J(52)`, `J(63)`, `J(74)`, `J(109)`, `J(121)` : seize instants de 0,6 s en
 0,6 s) deviennent six `--frapper` du même piéton jusqu'au geste suivant : douze jabs sur chacun (72 au lieu de 96), les six bullies
 meurent 2,34 à 2,38 s plus tôt (le 5 à 49,93 s, le 10 à 129,92 s), `M_PASS` à 149,75 s et **`1_07` se termine réussie à 152,49 s**.
@@ -1005,3 +1064,11 @@ vagues de `1_03`, `1_05` et `1_07` sont frappées par `--frapper`. Les commandes
 3. Fait : `MissionCond`, `TimeCond`, `ConditionFalse` (« Les conditions ») ; `1_02` s'enchaîne.
    Restent `ConditionGroup`, `DayCond`, `CurrentMission` ; ce que `FUN_006a8650` demande à la manette avant de lancer (`FUN_007386f0`, `FUN_007387b0`),
    et les champs 52, 56 et 60 de `MissionButtonTrigger` (1, 95, 81 partout).
+
+Le 06.12, la sortie de l'outil ne dépend plus de sa construction (le journal des spawn reconnaît un contrôleur à son rang de
+création), et les commandes perdent leurs instants calés à la main : les jabs de `1_02` et de la fin de `1_03` par `--frapper`
+(le coup léger de l'arbre du joueur, jusqu'à la santé minimale du piéton, rien sans la manette), l'humiliation de `1_02` après
+`HUMILIATEX`, les tirs de `1_04` par `--mitrailler`, les bullies de `1_03`, `1_05` et `1_07` par `--battre`, la dalle de Davis par
+`--entrer-dessus`. Les commandes sont celles des sections ci-dessus. Les temps : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à
+146,12 s (aux briques 147,97 s), `1_04` à 61,25 s, `1_05` à 185,62 s, `1_06_01` à 61,81 s et `1_07` à 151,90 s, toutes réussies,
+le joueur ne mourant dans aucune.

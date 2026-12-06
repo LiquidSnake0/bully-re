@@ -2670,13 +2670,28 @@ static bool pietonVire[SCRIPT_PED_POOL_SIZE];   // AvancerLecteurs : une piste L
 #define joueurVire pietonVire[SCRIPT_PED_JOUEUR]
 struct Poursuite { uint32 debut; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; bool lachee = false; };
 static std::vector<Poursuite> poursuites;
-// --frapper N@s1-s2 : de s1 à s2 secondes, la manette appuie sur le coup léger (/Global/Player/Attacks/Strikes/LightAttacks, comme
+// --frapper N@s1-s2 : de s1 à s2 secondes, la manette appuie sur le coup léger (…/Attacks/Strikes/LightAttacks de Player ou de TrainingPlayer, comme
 // --jouer) à s1, s1 + 0,6, s1 + 1,2… tant que le piéton N est là, pas mort, et a plus de 0 point de vie : une liste --jouer qui
 // s'arrête quand il tombe et qui continue quand un coup s'est perdu (un coup coupé par celui du piéton, un coup paré). La visée
 // et la poursuite restent celles de la commande (--viser, --suivre). Supposé : le joueur cesse de frapper un piéton tombé à
 // 0 point (le frapper encore relance son KnockOuts, mesuré le 04.11).
 struct Frappe { uint32 debut, fin; int ped; uint32 prochain; };
 static std::vector<Frappe> frappes;
+// --mitrailler N1,N2,…@s1-s2 : de s1 à s2 secondes, l'arme en main, le joueur vise (--viser) puis tire (--tirer) 0,07 s
+// plus tard, un tir toutes les 0,14 s (le pas des tirs de 1_04 depuis le 26.11), sur ces piétons à tour de rôle : seulement
+// ceux qui sont là, pas morts, à plus de 0 point, et qu'il a vus jouer un nœud sous /Global/Ambient/Scripted/Workout (la
+// séance d'exercice que le script de 1_04 leur pose, PedSetActionNode ; touchés, ils la quittent). Supposé (la manette) :
+// l'ordre, le pas, l'attente de la séance.
+struct Rafale { uint32 debut, fin, prochain; std::vector<int> peds; size_t tour = 0; std::set<int> entraines; };
+static std::vector<Rafale> rafales;
+// --battre N1,N2,…@s1-s2 : de s1 à s2 secondes, le joueur bat ces piétons l'un après l'autre : sur chacun, ce que faisait la
+// commande à la main (--suivre N,0.8 et --viser N à l'instant où il le prend, puis --frapper dès une seconde plus tard,
+// un jab toutes les 0,6 s), et il passe au suivant dès que celui-ci est tombé (mort, ou à 0 point, ou à sa santé
+// minimale). Un piéton absent ou déjà tombé est sauté. Supposé (la manette) : l'ordre, la distance, l'attente d'une seconde.
+struct Combat { uint32 debut, fin; std::vector<int> peds; size_t rang = 0; bool pris = false; uint32 jab = 0; };
+static std::vector<Combat> combats;
+static bool
+Tombe(const CScriptPed *q){ return q == nil || q->mort || q->sante <= 0 || q->sante <= q->santeMin; }
 
 static void
 PoursuivrePieton(void)
@@ -2740,6 +2755,26 @@ EntrerDansDeclencheur(const char *nom)
 	if(recentre) j->pos = centre;
 	printf("%6.2f s  le joueur entre dans %s (%d) en (%.1f, %.1f, %.1f) : %s\n", maintenant / 1000.0, nom, h, j->pos.x, j->pos.y, j->pos.z,
 	       recentre ? "dedans, au centre de son périmètre" : donnees.DansDeclencheur(h, j->pos) ? "dedans" : "la position du déclencheur est hors de sa propre zone");
+}
+
+// --entrer-dessus NOM@s : à partir de s secondes, le joueur entre dans le déclencheur NOM (comme --entrer) à la première image
+// où il est dans son contour, à quelque hauteur que ce soit : l'outil n'a pas le sol du monde, la hauteur du joueur n'est pas
+// celle du jeu (supposé : le jeu l'y porterait). Pour la dalle de Davis de 1_03 (_1_03_DAVISREGISTERHIT, un mètre d'épaisseur).
+struct EntreeDessus { uint32 debut; std::string nom; bool faite = false; };
+static std::vector<EntreeDessus> entreesDessus;
+static void
+EntrerDessus(void)
+{
+	const CScriptPed *j = pietons.Acceder(SCRIPT_PED_JOUEUR);
+	if(j == nil) return;
+	for(EntreeDessus &e : entreesDessus) if(!e.faite && maintenant >= e.debut){
+		int h = donnees.Declencheur(e.nom.c_str());
+		const CTriggerZone *z = donnees.ZoneParHandle(h);
+		if(z == nil || !donnees.DansDeclencheur(h, CVector(j->pos.x, j->pos.y, z->pos.z))) continue;
+		printf("%6.2f s  le joueur passe au-dessus de %s, à %.2f m de sa position en z\n", maintenant / 1000.0, e.nom.c_str(), j->pos.z - z->pos.z);
+		EntrerDansDeclencheur(e.nom.c_str());
+		e.faite = true;
+	}
 }
 
 // --- Les piétons : le pool des scripts, PedCreatePoint & co. ---
@@ -8348,15 +8383,18 @@ AppliquerLances(int ped, CActionController &c)
 	c.Recueillir(tous);
 	CScriptPed *p = pietons.Acceder(ped);
 	// Les passages déjà dits, par contrôleur de spawn du joueur : un contrôleur qui disparaît est oublié, pour qu'un autre
-	// recréé à la même adresse ne passe pas pour lui (le journal dépendait de la mémoire, vu le 26.11).
-	static std::map<const CActionController *, const CActionNode *> vus;
+	// recréé à la même adresse ne passe pas pour lui (le journal dépendait de la mémoire, vu le 26.11). Reconnu à son rang de
+	// création (rangCree), plus à son adresse : un contrôleur détruit et recréé à la même adresse entre deux appels passait encore
+	// pour l'ancien (deux lignes de 1_06_01 à 50,06 s, présentes ou non selon la construction de l'outil, 06.12).
+	static std::map<uint32, const CActionNode *> vus;
 	if(ped == SCRIPT_PED_JOUEUR)
 		for(auto it = vus.begin(); it != vus.end(); )
-			it = std::find(tous.begin() + 1, tous.end(), it->first) == tous.end() ? vus.erase(it) : std::next(it);
+			it = std::none_of(tous.begin() + 1, tous.end(), [&](const CActionController *x){ return x->rangCree == it->first; })
+			     ? vus.erase(it) : std::next(it);
 	for(size_t i = 1; i < tous.size(); i++){
 		CActionController *k = tous[i];
-		if(ped == SCRIPT_PED_JOUEUR && vus[k] != k->joue){
-			vus[k] = k->joue;
+		if(ped == SCRIPT_PED_JOUEUR && vus[k->rangCree] != k->joue){
+			vus[k->rangCree] = k->joue;
 			printf("%6.2f s  contrôleur du joueur, spawn : %s\n", maintenant / 1000.0, k->joue ? CheminVu(*k, k->joue).c_str() : "rien");
 		}
 		if(p){
@@ -8510,10 +8548,10 @@ AvancerIA(int ped, CActionController &c, uint32 images)
 	if(c.joue != avant && journalIA > 0){ journalIA--; printf("%6.2f s  IA de %d : %s\n", t, ped, CheminVu(c, c.joue).c_str()); }
 	std::vector<CActionController *> tous;
 	c.Recueillir(tous);
-	static std::map<const CActionController *, const CActionNode *> vus;   // LANCER_IA : les passages des contrôleurs des spawn
+	static std::map<uint32, const CActionNode *> vus;   // LANCER_IA : les passages des contrôleurs des spawn (par rang de création)
 	if(getenv("LANCER_IA"))
 		for(size_t i = 1; i < tous.size(); i++)
-			if(vus[tous[i]] != tous[i]->joue){ vus[tous[i]] = tous[i]->joue; printf("%6.2f s  IA de %d, spawn : %s\n", t, ped, CheminVu(*tous[i], tous[i]->joue).c_str()); }
+			if(vus[tous[i]->rangCree] != tous[i]->joue){ vus[tous[i]->rangCree] = tous[i]->joue; printf("%6.2f s  IA de %d, spawn : %s\n", t, ped, CheminVu(*tous[i], tous[i]->joue).c_str()); }
 	for(CActionController *k : tous){
 		if(k->reposLances > 0){ pietons.ViderEntrees(ped); intentionsPietons.erase(ped); boutonsPietons.erase(ped); }   // IDLE : FUN_0061d8e0
 		for(const auto &a : k->appuis){   // FUN_006260d0
@@ -9660,6 +9698,25 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 			q.annoncee = false;
 			poursuites.push_back(q);
 		}
+		else if(strcmp(argv[i], "--entrer-dessus") == 0 && i + 1 < argc){
+			std::string e = argv[++i]; size_t at = e.find('@');
+			EntreeDessus d; d.nom = e.substr(0, at); d.debut = (uint32)(at == std::string::npos ? 2000 : atof(e.c_str() + at + 1) * 1000);
+			entreesDessus.push_back(d);
+		}
+		else if(strcmp(argv[i], "--battre") == 0 && i + 1 < argc){
+			std::string e = argv[++i]; size_t at = e.find('@'); float a = 2.0f, b = 0.0f;
+			if(at != std::string::npos) sscanf(e.c_str() + at + 1, "%f-%f", &a, &b);
+			Combat k; k.debut = (uint32)(a * 1000); k.fin = (uint32)(b * 1000);
+			for(const char *q = e.c_str(); q && *q && *q != '@'; ){ k.peds.push_back(atoi(q)); q = strchr(q, ','); if(q) q++; }
+			combats.push_back(k);
+		}
+		else if(strcmp(argv[i], "--mitrailler") == 0 && i + 1 < argc){
+			std::string e = argv[++i]; size_t at = e.find('@'); float a = 2.0f, b = 0.0f;
+			if(at != std::string::npos) sscanf(e.c_str() + at + 1, "%f-%f", &a, &b);
+			Rafale r; r.debut = r.prochain = (uint32)(a * 1000); r.fin = (uint32)(b * 1000);
+			for(const char *q = e.c_str(); q && *q && *q != '@'; ){ r.peds.push_back(atoi(q)); q = strchr(q, ','); if(q) q++; }
+			rafales.push_back(r);
+		}
 		else if(strcmp(argv[i], "--frapper") == 0 && i + 1 < argc){
 			std::string e = argv[++i]; size_t at = e.find('@'); float a = 2.0f, b = 0.0f;
 			if(at != std::string::npos) sscanf(e.c_str() + at + 1, "%f-%f", &a, &b);
@@ -10053,6 +10110,7 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 			aLancer = nil;
 		}
 		for(auto &e : entrees) if(!e.second.empty() && maintenant >= e.first){ EntrerDansDeclencheur(e.second.c_str()); e.second.clear(); }
+		EntrerDessus();
 		for(auto &e : allers) if(!e.second.empty() && maintenant >= e.first){ AllerAuPoint(e.second.c_str()); e.second.clear(); }
 		for(auto &e : visees) if(e.second >= 0 && maintenant >= e.first && controleJoueur != 1){
 			printf("%6.2f s  la manette est coupée : le joueur ne vise pas le piéton %d\n", maintenant / 1000.0, e.second);
@@ -10117,10 +10175,58 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 		// Une porte DT_ poussée : FUN_00415160 pose l'objet de porte en cours (+0x394) ; le moteur le fait depuis
 		// l'animation de la porte (FUN_00610ed0, non jouée), l'outil le fait au nom du déclencheur.
 		// --frapper : un coup léger à chaque instant prévu, tant que le piéton est debout.
+		for(Combat &k : combats) if(maintenant >= k.debut && maintenant < k.fin && controleJoueur == 1){
+			if(k.pris && Tombe(pietons.Acceder(k.peds[k.rang]))){ k.pris = false; k.rang++; }
+			while(!k.pris && k.rang < k.peds.size() && Tombe(pietons.Acceder(k.peds[k.rang]))) k.rang++;
+			if(k.rang >= k.peds.size()) continue;
+			int n = k.peds[k.rang];
+			if(!k.pris){
+				// La poursuite prend place parmi celles de la commande, dans l'ordre de leurs débuts (PoursuivrePieton suit la
+				// dernière commencée).
+				Poursuite q; q.debut = maintenant; q.ped = n; q.distance = 0.8f; q.annoncee = false;
+				auto ou = std::find_if(poursuites.begin(), poursuites.end(), [&](const Poursuite &x){ return x.debut > maintenant; });
+				poursuites.insert(ou, q);
+				visees.push_back({maintenant, n});
+				k.pris = true; k.jab = maintenant + 1000;
+				printf("%6.2f s  le joueur se bat contre le piéton %d\n", maintenant / 1000.0, n);
+			}
+			if(maintenant >= k.jab){
+				while(k.jab <= maintenant) k.jab += 600;
+				auto cj = controleurs.find(SCRIPT_PED_JOUEUR);
+				static const CActionNode *entrainement = nil;
+				if(entrainement == nil) entrainement = arbres.Trouver("/Global/TrainingPlayer");
+				bool tp = entrainement != nil && cj != controleurs.end() && cj->second.arbre == entrainement;
+				gestes.push_back({maintenant, tp ? "/Global/TrainingPlayer/Attacks/Strikes/LightAttacks" : "/Global/Player/Attacks/Strikes/LightAttacks"});
+			}
+		}
+		for(Rafale &r : rafales) if(maintenant >= r.debut && maintenant < r.fin && maintenant >= r.prochain && controleJoueur == 1){
+			for(size_t k = 0; k < r.peds.size(); k++){
+				int n = r.peds[(r.tour + k) % r.peds.size()];
+				const CScriptPed *q = pietons.Acceder(n);
+				auto ci = controleurs.find(n);
+				if(q == nil || q->mort || q->sante <= 0 || ci == controleurs.end() || ci->second.joue == nil) continue;
+				if(CheminVu(ci->second, ci->second.joue).find("/Global/Ambient/Scripted/Workout") == 0) r.entraines.insert(n);
+				if(!r.entraines.count(n)) continue;
+				visees.push_back({maintenant, n});
+				tirsManette.push_back(maintenant + 70);
+				r.tour = (r.tour + k + 1) % r.peds.size();
+				r.prochain = maintenant + 140;
+				break;
+			}
+		}
 		for(Frappe &f : frappes) if(maintenant >= f.debut && maintenant < f.fin && maintenant >= f.prochain){
 			while(f.prochain <= maintenant) f.prochain += 600;
 			const CScriptPed *q = pietons.Acceder(f.ped);
-			if(q && !q->mort && q->sante > 0) gestes.push_back({maintenant, "/Global/Player/Attacks/Strikes/LightAttacks"});
+			// Le coup léger de l'arbre que porte le joueur : TrainingPlayer quand le script le lui a posé (1_02,
+			// PedSetActionTree), sinon Player. Supposé (la manette) : il cesse quand le piéton est à sa santé minimale
+			// (PedSetMinHealth, +0x1ca8), qu'un coup ne lui ôte plus rien, et n'appuie pas quand le script lui a ôté la manette
+			// (PlayerSetControl(0) : le coup ne partirait pas).
+			static const CActionNode *entrainement = nil;
+			if(entrainement == nil) entrainement = arbres.Trouver("/Global/TrainingPlayer");
+			auto cj = controleurs.find(SCRIPT_PED_JOUEUR);
+			bool tp = entrainement != nil && cj != controleurs.end() && cj->second.arbre == entrainement;
+			if(q && !q->mort && q->sante > 0 && q->sante > q->santeMin && controleJoueur == 1)
+				gestes.push_back({maintenant, tp ? "/Global/TrainingPlayer/Attacks/Strikes/LightAttacks" : "/Global/Player/Attacks/Strikes/LightAttacks"});
 		}
 		for(auto &e : gestes) if(!e.second.empty() && maintenant >= e.first && controleJoueur != 1){
 			printf("%6.2f s  la manette est coupée : le joueur ne joue pas %s\n", maintenant / 1000.0, e.second.c_str());
