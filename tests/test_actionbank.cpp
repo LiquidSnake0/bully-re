@@ -619,6 +619,31 @@ main(void)
 				printf("  la nage (FUN_00475650) : %zu pistes de Swimming/Base ajoutées, IsSwimming demandé à l'IA, le plouf dans un saut\n", n1 - n0);
 			}
 		}
+		// La chute (FUN_00473a70) : un piéton qui descend (vz < 0), plus bas que +0x18b0 de plus que le seuil +0x104, au-dessus
+		// d'un sol trouvé de plus que le seuil +0x100, reçoit les pistes de FallingOppsBase (l'Opportunity vers
+		// ../../Falling/Fall) ; qui monte, est mort, n'a pas de sol ou en est trop près, rien.
+		{
+			CNoeudsGlobaux gl;
+			gl.Resoudre(g);
+			struct : CJugeAction { int Juger(const CActionTreeFile &, int32, uint32, const uint32 *) const override { return 1; } } oui;
+			const CActionNode *sol = g.Trouver("/Global/HitTree/Standing/PostHit/BellyUp/On_Ground");
+			if(gl.chute && sol){
+				CActionController c;
+				c.Jouer(g, sol, 0.0f);
+				size_t n0 = c.occasions.size();
+				VERIF(!ChuteDuPieton(g, gl, c, oui, 1.0f, 2.0f, false, 0, 5.0f, 10.0f, 1.0f, true, 0.0f, 2.0f));   // il monte
+				VERIF(!ChuteDuPieton(g, gl, c, oui, 1.0f, -2.0f, true, 0, 5.0f, 10.0f, 1.0f, true, 0.0f, 2.0f));  // mort
+				VERIF(!ChuteDuPieton(g, gl, c, oui, 1.0f, -2.0f, false, 0, 9.5f, 10.0f, 1.0f, true, 0.0f, 2.0f)); // 0,5 m sous +0x18b0
+				VERIF(!ChuteDuPieton(g, gl, c, oui, 1.0f, -2.0f, false, 0, 5.0f, 10.0f, 1.0f, false, 0.0f, 2.0f)); // pas de sol
+				VERIF(!ChuteDuPieton(g, gl, c, oui, 1.0f, -2.0f, false, 0, 1.5f, 10.0f, 1.0f, true, 0.0f, 2.0f));  // 1,5 m du sol
+				VERIF(c.occasions.size() == n0);
+				VERIF(ChuteDuPieton(g, gl, c, oui, 1.0f, -2.0f, false, 0, 5.0f, 10.0f, 1.0f, true, 0.0f, 2.0f));
+				bool chute = false;
+				for(const COpportunite &o : c.occasions) chute |= o.porteur == gl.chute && o.chemin == "../../Falling/Fall";
+				VERIF(chute && c.occasions.size() == n0 + 1);
+				printf("  la chute (FUN_00473a70) : à 5 m du sol, 5 m sous son départ, FallingOppsBase apporte ../../Falling/Fall\n");
+			}
+		}
 		// Une Opportunity hors de l'arbre posé mais dans l'arbre global de son porteur fait passer : un piéton tombé dans
 		// HitTree/Standing/PostHit/BellyUp/On_Ground se relève (../BellyUpGetUp) même si son arbre est Fight_Tutorial.
 		{

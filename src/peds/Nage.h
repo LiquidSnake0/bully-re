@@ -1,5 +1,5 @@
 // Ce que le piéton fait dans l'eau : la suite de FUN_00475650 (CPed, appelée par 004812d0 à chaque image), après le test de
-// l'eau (CDeplacementPieton::TesterEau), et les nœuds globaux qu'elle lit.
+// l'eau (CDeplacementPieton::TesterEau), les nœuds globaux qu'elle lit, et la chute (FUN_00473a70).
 #pragma once
 #include "../core/ActionController.h"
 
@@ -62,4 +62,27 @@ NageDuPieton(const CActionBank &b, const CNoeudsGlobaux &g, bool dansLEau, bool 
 	else if(!saut) plouf = false;
 	glissement = 0.0f;
 	return r;
+}
+
+// FUN_00473a70 (278 octets, lue à l'assembleur de 0x473a70 à 0x473b85 ; ecx = le piéton, appelée par 004812d0) : la chute.
+// Rien si la vitesse en z (+0x12c) n'est pas strictement négative (fldz, fcomp, test ah,0x41), si l'octet +0x1c98 (mort) est
+// levé ou si +0x1328 n'est pas nul. Avec z la hauteur du piéton (la matrice +0x30, sinon +4), d = +0x18b0 − z doit dépasser
+// le réel +0x104 de la globale [0x20c88b8] (fcompp, test ah,5, jp) ; puis 00463560(x, y, z, &trouvé, 0xb) rend la hauteur
+// du sol sous le piéton (non lue : supposé) ; trouvé, et z − sol dépassant le réel +0x100 de la même globale, la descente
+// de 0x1b649c4 (FallingOppsBase) sur le contexte +0x300 et, si elle rend un nœud, ses pistes ajoutées au contrôleur
+// d'actions (+0x258, FUN_005f4960). Rend vrai quand elles le sont.
+inline bool
+ChuteDuPieton(const CActionBank &b, const CNoeudsGlobaux &g, CActionController &actions, const CJugeAction &juge, float t,
+              float vz, bool mort, int32 mot1328, float z, float z18b0, float seuil104, bool solTrouve, float zSol, float seuil100)
+{
+	if(!(vz < 0.0f) || mort || mot1328 != 0) return false;
+	float d = z18b0 - z;
+	if(!(seuil104 < d)) return false;
+	if(!solTrouve) return false;
+	float h = z - zSol;
+	if(!(seuil100 < h)) return false;
+	const CActionNode *n = g.chute ? b.Choisir(g.chute, juge) : nil;
+	if(n == nil) return false;
+	actions.AjouterPistes(b, n, t, &juge);
+	return true;
 }
