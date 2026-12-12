@@ -4,6 +4,7 @@
 #include "collision/Balayes.h"
 #include "collision/ModelePieton.h"
 #include "collision/Sol.h"
+#include "peds/Pose.h"
 #include <cmath>
 #include <functional>
 #include <cstdio>
@@ -62,6 +63,24 @@ main(void)
 		Verifier(HauteurDuSolDepuis100(0, 6, 0, ligne) == 1.0f && HauteurDuSolDepuis100(3, 0, 0, ligne) == 0.3f, "FUN_00463350 : le rocher et la marche");
 		Verifier(HauteurDuSolDepuis100(50, 50, 0, ligne) == 20.0f, "FUN_00463350 : rien hors du monde, 20");
 		printf("  FUN_00463450 sur la rampe : %.6f ; FUN_00463350 hors du monde : %.1f\n", HauteurDuPoint(-7, 0, 5, &t, 1, ligne), HauteurDuSolDepuis100(50, 50, 0, ligne));
+		// FUN_005c74a0, FUN_00473d10, FUN_00465fc0 et FUN_0051ae00 (src/peds/Pose.h).
+		int zones = 0; CVector pose(9, 9, 9);
+		auto zone = [&](const CVector &q){ zones++; pose = q; };
+		auto poser = [&](const CVector &q){ pose = q; };
+		PoserPieton(false, CVector(3, 0, 5), DistanceDuCentreALaBase(0.0f), ligne, zone, poser);
+		Verifier(zones == 0 && pose.x == 3 && pose.z == 5, "FUN_005c74a0 : au-dessus de −20, posé tel quel (plus −0)");
+		PoserPieton(false, CVector(3, 0, -20), DistanceDuCentreALaBase(-1.0f), ligne, zone, poser);
+		Verifier(zones == 0 && pose.z == 1.3f, "FUN_005c74a0 : à −20, le sol de FUN_00463350 (0,3) plus la distance à la base (1)");
+		PoserPieton(true, CVector(50, 50, -25), 0.0f, ligne, zone, poser);
+		Verifier(zones == 1 && pose.z == 20.0f, "FUN_005c74a0 : le joueur, une demande de zone ; hors du monde, z = 20");
+		Verifier(PlacerAuSol(CVector(-7, 0, 1.5f), 0.0f, ligne, poser) && fabsf(pose.z - h) < 1e-6f, "FUN_00473d10 : la rampe, le sol de FUN_00463560");
+		pose = CVector(9, 9, 9);
+		Verifier(!PlacerAuSol(CVector(50, 50, 1), 0.0f, ligne, poser) && pose.z == 9, "FUN_00473d10 : sans sol, rien");
+		int a = 1, b = 2;
+		Verifier(ModeleDeCollision<int>(6, true, &a, &b) == &a && ModeleDeCollision<int>(3, true, &a, &b) == &b && ModeleDeCollision<int>(0x0e, false, &a, &b) == &b
+		         && ModeleDeCollision<int>(0x16, true, nullptr, &b) == &b, "FUN_0051ae00 : le modèle +0x80 pour le genre 6 seulement");
+		PoserPieton(false, CVector(3, 0, -20), DistanceDuCentreALaBase(-1.0f), ligne, zone, poser);
+		printf("  FUN_005c74a0 : un piéton posé à z = -20 sur la marche (base à 1 m) finit à %.2f\n", pose.z);
 	}
 
 	// Chute puis appui au sol.
