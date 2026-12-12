@@ -6,6 +6,7 @@
 #include "../src/core/ActionBank.h"
 #include "../src/core/ActionController.h"
 #include "../src/core/Opportunite.h"
+#include "../src/peds/Nage.h"
 #include "../src/core/ConditionListe.h"
 #include <cstdio>
 #include <cstring>
@@ -530,6 +531,42 @@ main(void)
 				VERIF(Comptees() == 1);
 				printf("  pistes ajoutées (FUN_005f4960) : FallingOppsBase apporte %s (priorité %d) au nœud joué, une seule fois\n",
 				       vers.c_str(), prio);
+			}
+		}
+		// La nage (la suite de FUN_00475650, src/peds/Nage.h) : les nœuds de FUN_005f3670 se résolvent ; hors de l'eau, rien ;
+		// dans l'eau, un piéton de l'IA lâche sa laisse et son IA demande IsSwimming (priorité 0), Swimming/Base rejoint ses
+		// pistes, sa santé nulle passe à 1 ; dans un saut (un nœud sous Jump), le plouf une seule fois, puis il retombe.
+		{
+			CNoeudsGlobaux gl;
+			gl.Resoudre(g);
+			VERIF(gl.coups && gl.nage && gl.visage && gl.nageIA && gl.chute);
+			struct : CJugeAction { int Juger(const CActionTreeFile &, int32, uint32, const uint32 *) const override { return 1; } } oui;
+			const CActionNode *sol = g.Trouver("/Global/HitTree/Standing/PostHit/BellyUp/On_Ground");
+			if(gl.nage && gl.nageIA && gl.chute && sol){
+				CActionController c, ia;
+				c.Jouer(g, sol, 0.0f);
+				ia.Jouer(g, sol, 0.0f);
+				int32 laisse = 1; float sante = 0.0f, glisse = 0.5f; bool plouf = false;
+				size_t n0 = c.listees.size();
+				CNage r = NageDuPieton(g, gl, false, false, c, &ia, oui, oui, 1.0f, laisse, sante, glisse, plouf);
+				VERIF(!r.pistesAjoutees && laisse == 1 && sante == 0.0f && glisse == 0.5f && c.listees.size() == n0);
+				r = NageDuPieton(g, gl, true, false, c, &ia, oui, oui, 1.0f, laisse, sante, glisse, plouf);
+				VERIF(r.laisseLachee && r.demandeIA && r.pistesAjoutees && !r.ploufJoue);
+				VERIF(laisse == 0 && sante == 1.0f && glisse == 0.0f && c.listees.size() > n0);
+				VERIF(ia.demandeHors == gl.nageIA && ia.prioriteHors == 0);
+				size_t n1 = c.listees.size();
+				int32 laisse2 = 1; float sante2 = 50.0f;
+				r = NageDuPieton(g, gl, true, true, c, &ia, oui, oui, 1.0f, laisse2, sante2, glisse, plouf);   // le joueur
+				VERIF(!r.laisseLachee && laisse2 == 1 && sante2 == 50.0f && c.listees.size() == n1);
+				c.Jouer(g, gl.chute, 2.0f);
+				r = NageDuPieton(g, gl, true, true, c, nil, oui, oui, 2.0f, laisse2, sante2, glisse, plouf);
+				VERIF(r.ploufJoue && plouf);
+				r = NageDuPieton(g, gl, true, true, c, nil, oui, oui, 2.1f, laisse2, sante2, glisse, plouf);
+				VERIF(!r.ploufJoue && plouf);
+				c.Jouer(g, sol, 3.0f);
+				r = NageDuPieton(g, gl, true, true, c, nil, oui, oui, 3.0f, laisse2, sante2, glisse, plouf);
+				VERIF(!r.ploufJoue && !plouf);
+				printf("  la nage (FUN_00475650) : %zu pistes de Swimming/Base ajoutées, IsSwimming demandé à l'IA, le plouf dans un saut\n", n1 - n0);
 			}
 		}
 		// Une Opportunity hors de l'arbre posé mais dans l'arbre global de son porteur fait passer : un piéton tombé dans

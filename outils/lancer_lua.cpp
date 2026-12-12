@@ -65,6 +65,7 @@
 #include "../src/cutscene/CutsceneFiles.h"
 #include "../src/peds/ScriptPedPool.h"
 #include "../src/peds/Clothing.h"
+#include "../src/peds/Nage.h"
 #include "../src/hud/HudComponents.h"
 #include "../src/hud/EcranDeFin.h"
 #include "../src/hud/ObjectifsMission.h"
@@ -7314,7 +7315,7 @@ struct CLecteurOutil {
 	int32 virageDits = 0;
 	// CPed::ApplyMoveSpeed (FUN_0047d510) : la position laissée à l'image d'avant (`posApres`), le déplacement cumulé par
 	// les animations du nœud commencé à `avDebut` (`avance`, en `avTemps` s, `avImages` images), les lignes dites.
-	bool posOk = false; CVector posApres; CVector avance; float avDebut = -1.0f, avTemps = 0.0f; int32 avImages = 0, avDits = 0;
+	bool posOk = false; CVector posApres; CVector avance; float avDebut = -1.0f, avTemps = 0.0f; int32 avImages = 0, avDits = 0; bool nageDite = false;
 	const CActionNode *avNoeud = nil;
 	float tourne = 0.0f; int32 tourDits = 0;   // le cap pris par la rotation de l'image sur le nœud (degrés)
 };
@@ -7581,6 +7582,29 @@ AvancerLecteurs(float dt)
 			// L'eau (FUN_00475650, appelée par 004812d0 à chaque image) : le joueur, ou le tirage de FUN_00465910(16) (la graine
 			// +0x10c du piéton : son indice dans l'outil, supposé).
 			o.dep.TesterEau(zones.zoneVisible, kv.first == SCRIPT_PED_JOUEUR || TirageOpportunite(16, (uint16)kv.first, imageCourante), ZoneDehors(zones.zoneVisible));
+			// Ce qu'il fait dans l'eau (la suite de FUN_00475650, src/peds/Nage.h) : IsSwimming demandé à l'IA, Swimming/Base ajouté
+			// à ses pistes, la santé tenue à 1 au moins, le plouf d'un saut (l'octet 0xc2b1b4) et le temps du glissement remis à 0.
+			{
+				static CNoeudsGlobaux globaux;   // FUN_005f3670
+				static bool resolus = false, plouf = false;
+				if(!resolus){ globaux.Resoudre(arbres); resolus = true; }
+				auto ia = controleursIA.find(kv.first);
+				float tn = maintenant / 1000.0f;
+				CNage r = NageDuPieton(arbres, globaux, o.dep.sol, kv.first == SCRIPT_PED_JOUEUR, kv.second,
+				                       ia == controleursIA.end() ? nil : &ia->second, CJugeOutil(kv.first, tn), CJugeOutil(kv.first, tn),
+				                       tn, q->laisse, q->sante, o.dep.glissement, plouf);
+				if(o.dep.sol && !o.nageDite){
+					o.nageDite = true;
+					printf("%6.2f s  le piéton %d est dans l'eau à (%.2f ; %.2f ; %.2f), zone %d (niveau %.2f, genre %d) : %s%s%s\n", maintenant / 1000.0, kv.first,
+					       q->pos.x, q->pos.y, q->pos.z, (int)zones.zoneVisible, o.dep.hauteurSol, (int)o.dep.genreEau, r.pistesAjoutees ? "les pistes de Swimming/Base rejoignent son nœud" : "Swimming/Base ne descend pas",
+					       r.demandeIA ? ", l'IA demande IsSwimming" : "", r.laisseLachee ? ", sa laisse est lâchée" : "");
+				}
+				if(!o.dep.sol && o.nageDite){
+					o.nageDite = false;
+					printf("%6.2f s  le piéton %d sort de l'eau à (%.2f ; %.2f ; %.2f)\n", maintenant / 1000.0, kv.first, q->pos.x, q->pos.y, q->pos.z);
+				}
+				if(r.ploufJoue) printf("%6.2f s  le piéton %d plonge dans un saut : le son Jump_Splash (0x90ce90)\n", maintenant / 1000.0, kv.first);
+			}
 			// Le joueur avance de ses animations comme les autres piétons, hors des gestes de l'outil aussi (ses arrêts compris).
 			// Ce que sa couche de locomotion le portera encore une fois la manette lâchée (glissementJoueur, lu par
 			// PoursuivrePieton) : sa vitesse (PedVelocity, en m/s) sur le fondu de sortie de la couche, dont le poids descend

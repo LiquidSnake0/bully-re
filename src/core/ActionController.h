@@ -575,6 +575,13 @@ public:
 	uint16 graine = 0;                // le mot +0x10c du piéton, pour le tirage (FUN_00465910) ; posé par l'appelant
 	uint32 image = 0;                 // le compteur d'images du jeu (DAT_00c1a99c, CTimer), tenu par l'appelant
 	uint32 hasard = 1;                // la graine du rand() du CRT (OpportunityRandomLatch)
+	// FUN_005f3bc0 (lue à l'assembleur de 0x5f3bc0 à 0x5f3be2 ; le nœud, la priorité, un octet) : l'octet non nul lève +1 ; la
+	// priorité, si elle dépasse strictement le mot +4 (-1 après la remise, 005f3f10), devient +4 et le nœud +0x14. Demander :
+	// une demande déposée hors des pistes du contrôleur (la nage, FUN_00475650), avant ses Opportunity de l'image suivante
+	// (supposé : le piéton est mis à jour avant son contrôleur) ; Occasions la reprend comme la première déposée.
+	void Demander(const CActionNode *n, int32 priorite) { if(priorite > prioriteHors){ prioriteHors = priorite; demandeHors = n; } }
+	const CActionNode *demandeHors = nil;
+	int32 prioriteHors = -1;
 	const CActionNode *demandeNoeud = nil;   // la demande retenue à cette image (FUN_005f3bc0 : +0x14)
 	int32 demandePriorite = -1;              // sa priorité (+4)
 	bool finDemandee = false;                // FUN_005f3bc0 avec son dernier octet (+1) : une Opportunity prise s'est arrêtée,

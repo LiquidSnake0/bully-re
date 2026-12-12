@@ -556,8 +556,10 @@ CActionController::Poser(const CActionBank &b, const CActionNode *a, const CJuge
 const CActionNode *
 CActionController::Occasions(const CActionBank &b, const CJugeAction &juge, float t)
 {
-	demandeNoeud = nil;
-	demandePriorite = -1;
+	demandeNoeud = demandeHors;    // FUN_005f3bc0 déposée hors des pistes (Demander)
+	demandePriorite = prioriteHors;
+	demandeHors = nil;
+	prioriteHors = -1;
 	finDemandee = false;
 	float temps = Temps(t);
 	for(COpportunite &o : occasions){
