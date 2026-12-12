@@ -1087,3 +1087,13 @@ FUN_00473d10, src/peds/Pose.h) : dans `1_06_01` à 3,50 s, les alliés 5 et 4 en
 6,18) au lieu de z = 6,5 ; dans `1_05` à 67,29 s, l'allié 7 en (−630,32 ; −323,93 ; −0,00). La collision du monde est lue à ce
 moment-là. PedSetPosXYZ et PedSetPosPoint passent par FUN_005c74a0 (aucune pose sous −20 dans les sept missions). Les temps :
 inchangés, toutes réussies, le joueur ne mourant dans aucune.
+
+Le 12.12 (séance 3), aucune commande ne change ; `--battre` change de lui-même. Un bully qui pare (son nœud sous
+Actions/Defence ou BlockHits) reçoit le coup lourd : la manette tient le bouton 2 une demi-seconde, LightAttacks/#3f638a76 passe
+à Release/HeavyAttacks (#50275800, la feuille « Not MissionUnlocked … »), et le bully joue Defence/…/BlockHits/Breaker
+(1_05 : le piéton 2 à 31,52 s ; 18 parades cassées dans 1_03, 8 dans 1_05, 3 dans 1_07). La poursuite d'un combat finit avec sa
+fenêtre : dans 1_03 aux briques, le joueur ne court plus vers le piéton 3 après 122 s. Le coup reçu passe par HitTreeBase (ses
+pistes rejoignent le nœud joué). Essayée sans être gardée : la prise de 1_02 au bouton 3 (`--suivre 1,0.8@53 --viser 1@53.9
+--tenir 3,0.1@54`), qui porte par sa Collision à 54,12 s ; avec elle 1_02 échoue (docs/suite.md, point 0 b). Les temps : `1_01`
+à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,32 s (aux briques 148,17 s), `1_04` à 61,25 s, `1_05` à 180,44 s, `1_06_01` à
+61,81 s et `1_07` à 152,13 s, toutes réussies, le joueur ne mourant dans aucune.

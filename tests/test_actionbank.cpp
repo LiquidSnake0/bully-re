@@ -426,6 +426,12 @@ main(void)
 		VERIF(bloc != nil && g.JoueNom(bloc, "0_BLOCK_0") && g.JoueNom(bloc, "combat") && g.JoueNom(bloc, "GlobalLoco"));
 		VERIF(!g.JoueNom(bloc, "BlockHits") && !g.JoueNom(nil, "0_BLOCK_0"));
 		VERIF(g.JoueHachage(bloc, ActionHash("Combat")) && !g.JoueHachage(bloc, ActionHash("RollAway")));
+		// FUN_00476c20 (src/peds/Nage.h) : Jump, JumpActions ou WallClimb joué, et le mot +0x548 nul.
+		{
+			const CActionNode *saut = g.Trouver("/Global/Player/JumpActions/Jump/FallingOpps/FallingOppsBase");
+			VERIF(saut != nil && SauteOuGrimpe(g, saut, 0) && !SauteOuGrimpe(g, saut, 1) && !SauteOuGrimpe(g, bloc, 0) && !SauteOuGrimpe(g, nil, 0));
+			printf("  FUN_00476c20 : FallingOppsBase (sous Jump) %s, 0_BLOCK_0 %s\n", SauteOuGrimpe(g, saut, 0) ? "en saut" : "non", SauteOuGrimpe(g, bloc, 0) ? "en saut" : "non");
+		}
 		// Les inclusions : GlobalActions inclut Grapples.act sous « actions », comme les scripts le désignent.
 		VERIF(g.Trouver("/Global/Actions/Grapples/Front/Grapples/GrappleAttempt/GrappleSuccess/GIVE") != nil);
 		VERIF(g.Trouver("/Global/Actions/Grapples/Front/Grapples/GrappleMoves/GrappleStrikes/HitC/Charge") != nil);

@@ -68,6 +68,7 @@
 #include "../src/peds/ScriptPedPool.h"
 #include "../src/peds/Clothing.h"
 #include "../src/peds/Nage.h"
+#include "../src/peds/CoupRecu.h"
 #include "../src/hud/HudComponents.h"
 #include "../src/hud/EcranDeFin.h"
 #include "../src/hud/ObjectifsMission.h"
@@ -427,6 +428,7 @@ static int SurMission(uint32 hachage);
 // créateur 0x63a140 → FUN_006a7d50) ; la mission +4 a au moins une réussite (CMissionBank::Evaluer).
 // MissionUnlocked (CMissionUnlockedCond 0x941778, FUN_006a72a0) : la mission +4 a réussi ou a été forcée (MissionForceCompleted).
 static int ConditionMission(uint32 type, const uint32 mots[6]);
+static int MissionPeutLancer(void);
 // PedIsInOutfit (ConditionPedIsInOutfit 0x936c50, FUN_005fbf70 : ecx = 0x20c5f70, puis FUN_006ca890(+4)) : la tenue que le
 // joueur porte a le nom haché +4, quel que soit le piéton jugé.
 static int ConditionTenue(uint32 nom);
@@ -847,6 +849,8 @@ struct CJugeOutil : CJugeAction {
 		if(type == kTenue) return ConditionTenue(mots[0]);
 		static const uint32 kCondMission = ActionHash("MissionCond"), kDebloquee = ActionHash("MissionUnlocked");
 		if(type == kCondMission || type == kDebloquee) return ConditionMission(type, mots);
+		static const uint32 kPeutLancer = ActionHash("MissionCanLaunch");
+		if(type == kPeutLancer) return MissionPeutLancer();
 		if(type == kArmeInit) return moi && moi->armeInit == -1.0f;
 		if(type == kConversation) return 0;
 		// WeaponDesiredIsEquiped (FUN_0065b5b0) : sans arme voulue, vrai ; sinon l'objet arme (+0x1d0) doit en avoir le
@@ -1752,6 +1756,9 @@ static struct {
 	CEtatMissions etat;                  // le mot +2 de chaque entrée (réussites) et l'heure, que les conditions lisent
 	bool deplacerJoueur = true;          // SystemShouldMovePlayer : vrai une fois à la nouvelle partie
 } gestionnaire;
+
+static int
+MissionPeutLancer(void){ return gestionnaire.etat.JugerPeutLancer(); }   // MissionCanLaunch, FUN_005fcd90
 
 static int
 ConditionMission(uint32 type, const uint32 mots[6])
@@ -2701,7 +2708,7 @@ AllerAuPoint(const char *cible)
 static float glissementJoueur = 0.0f;   // AvancerLecteurs : ce que la couche de locomotion du joueur le portera encore
 static bool pietonVire[SCRIPT_PED_POOL_SIZE];   // AvancerLecteurs : une piste Locomotion à l'octet 40 vit, elle tourne le piéton (00608220)
 #define joueurVire pietonVire[SCRIPT_PED_JOUEUR]
-struct Poursuite { uint32 debut; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; bool lachee = false; };
+struct Poursuite { uint32 debut; uint32 fin = 0xffffffffu; int ped; float distance; bool annoncee; std::vector<CVector> trace; CVector dernier; bool fixe = false; CVector point; bool lachee = false; };
 static std::vector<Poursuite> poursuites;
 // --frapper N@s1-s2 : de s1 à s2 secondes, la manette appuie sur le coup léger (…/Attacks/Strikes/LightAttacks de Player ou de TrainingPlayer, comme
 // --jouer) à s1, s1 + 0,6, s1 + 1,2… tant que le piéton N est là, pas mort, et a plus de 0 point de vie : une liste --jouer qui
@@ -2721,6 +2728,13 @@ static std::vector<Rafale> rafales;
 // commande à la main (--suivre N,0.8 et --viser N à l'instant où il le prend, puis --frapper dès une seconde plus tard,
 // un jab toutes les 0,6 s), et il passe au suivant dès que celui-ci est tombé (mort, ou à 0 point, ou à sa santé
 // minimale). Un piéton absent ou déjà tombé est sauté. Supposé (la manette) : l'ordre, la distance, l'attente d'une seconde.
+// Un piéton qui pare (son nœud joué sous Defence ou BlockHits, hors de Breaker) : le joueur casse la parade comme l'arbre le
+// veut, par le coup lourd. HitTree/Standing/BlockHits/Breaker (« si AttackerConditionGroup(MePlaying[0x4b6c1004]) ») et
+// Defence/…/BLOCK/BlockHits/Breaker de Block.cat (« si TargetPlaying[0x4b6c1004] ») attendent un attaquant qui joue
+// HeavyAttacks (0x4b6c1004) ; dans Player.cat, LightAttacks/#3f638a76 (la charge, PUNCH_CHARGE) passe à Release quand le bouton
+// 2 est lâché (ActionRequest[2,3]) ou à 0,4667 s (ActionNodePlayTime[0x3eeeeefa,5]), et Release joue JAB avant 0,2 s
+// (ActionNodePlayTime[0x3e4ccccd,2]), sinon HeavyAttacks. La manette tient donc le bouton 2 une demi-seconde, puis reprend le pas
+// des jabs (0,6 s) après le lâcher. La poursuite d'un combat finit avec sa fenêtre (s2). Supposé (la manette) : la demi-seconde.
 struct Combat { uint32 debut, fin; std::vector<int> peds; size_t rang = 0; bool pris = false; uint32 jab = 0; };
 static std::vector<Combat> combats;
 static bool
@@ -2733,6 +2747,11 @@ PoursuivrePieton(void)
 	for(Poursuite &q : poursuites) if(maintenant >= q.debut) active = &q;
 	if(active == nil) return;
 	CScriptPed *j = pietons.Acceder(SCRIPT_PED_JOUEUR);
+	// La poursuite d'un --battre finit avec sa fenêtre : la manette est lâchée.
+	if(maintenant >= active->fin){
+		if(active->annoncee && !active->lachee && controleJoueur == 1){ active->lachee = true; j->intentionVitesse = 0; }
+		return;
+	}
 	const CScriptPed *c = active->fixe ? nil : pietons.Acceder(active->ped);
 	// Le piéton poursuivi mort ou parti : la manette est lâchée (sans cela l'intention de la dernière image restait, et le
 	// joueur courait au sprint sans fin).
@@ -9644,6 +9663,7 @@ static void
 AvancerGestionnaire(lua_State *L)
 {
 	static std::set<std::string> coronasAbsents;
+	gestionnaire.etat.DebutImage();   // 006adc70 : l'octet +0x74c remis à 0 à chaque image, avant FUN_006ad130
 	if(!gestionnaire.actif) return;
 	if(gestionnaire.activees.size() != banque.missions.size()) gestionnaire.activees.assign(banque.missions.size(), false);
 	if(gestionnaire.etat.reussites.size() != banque.missions.size()) gestionnaire.etat.reussites.assign(banque.missions.size(), 0);
@@ -9678,6 +9698,7 @@ AvancerGestionnaire(lua_State *L)
 		float r = m.coronaDemiCote;
 		if(!PaveContient(j, pt->pos, r, r, r, true)) continue;
 		printf("%6.2f s  gestionnaire : le joueur est dans le pavé de %.0f m du corona %s (%d), %s démarre\n", maintenant / 1000.0, r, m.corona.c_str(), h, NomMission(m));
+		gestionnaire.etat.LanceParMarqueur();   // 006a8650, 0x6a88d9 : MissionCanLaunch vraie jusqu'à l'image suivante
 		LancerMission(L, (int)i, NomMission(m));
 	}
 }
@@ -10283,7 +10304,7 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 			if(!k.pris){
 				// La poursuite prend place parmi celles de la commande, dans l'ordre de leurs débuts (PoursuivrePieton suit la
 				// dernière commencée).
-				Poursuite q; q.debut = maintenant; q.ped = n; q.distance = 0.8f; q.annoncee = false;
+				Poursuite q; q.debut = maintenant; q.fin = k.fin; q.ped = n; q.distance = 0.8f; q.annoncee = false;
 				auto ou = std::find_if(poursuites.begin(), poursuites.end(), [&](const Poursuite &x){ return x.debut > maintenant; });
 				poursuites.insert(ou, q);
 				visees.push_back({maintenant, n});
@@ -10292,6 +10313,17 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 			}
 			if(maintenant >= k.jab){
 				while(k.jab <= maintenant) k.jab += 600;
+				{
+					const CActionNode *jn = NoeudJoue(n);
+					std::string vu = jn ? CheminVu(controleurs[n], jn) : std::string();
+					bool pare = (arbres.JoueHachage(jn, ActionHash("Defence")) || arbres.JoueHachage(jn, ActionHash("BlockHits")))
+					            && !arbres.JoueHachage(jn, ActionHash("Breaker"));
+					if(pare){   // le coup lourd : le bouton 2 tenu au-delà des 0,4667 s de RELEASE
+						boutonsTenus.push_back({2, maintenant, maintenant + 500});
+						k.jab = maintenant + 1100;
+						printf("%6.2f s  le piéton %d pare (%s) : le joueur charge le coup lourd\n", maintenant / 1000.0, n, vu.c_str());
+					}
+				}
 				auto cj = controleurs.find(SCRIPT_PED_JOUEUR);
 				static const CActionNode *entrainement = nil;
 				if(entrainement == nil) entrainement = arbres.Trouver("/Global/TrainingPlayer");
@@ -10439,15 +10471,16 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				r.arme = p->armeTenue; r.genre = 0;
 				if(k.agresseur) pietons.Agresse(cible, c.first);   // FUN_0047b810 → FUN_004973d0 (le 15e argument, +0x214)
 				CActionController &v = controleurs[cible];
-				// Un piéton à terre (son nœud joué s'appelle On_Ground, ou un parent) : dans le moteur, la réaction passe par
-				// HitTree/BASE/HitTreeBase/…/On_Ground (« si MePlaying… », joué par un Execute des nœuds de coup), dont
-				// l'Opportunity mène à GroundAndWallHits/On_Ground. L'outil ne joue pas les Execute en contrôleur
-				// secondaire : il y entre directement (supposé). Sinon, la racine de HitTree.
-				bool aTerre = arbres.JoueHachage(NoeudJoue(cible), ActionHash("On_Ground"));
-				const CActionNode *arbreCoups = arbres.Trouver(aTerre ? "/Global/HitTree/GroundAndWallHits/On_Ground" : "/Global/HitTree");
-				bool pris = arbreCoups && v.Entrer(arbres, arbreCoups, CJugeOutil(cible, maintenant / 1000.0f), maintenant / 1000.0f);
-				printf("%6.2f s  le coup de %d porte sur %d (%s)%s%s\n", maintenant / 1000.0, c.first, cible, CheminVu(c.second, k.porteur).c_str(),
-				       pris ? " : il joue " : "", pris ? CheminVu(v, v.joue).c_str() : "");
+				// Le contrôleur de la cible (la fin de 0047b810, src/peds/CoupRecu.h) : sans nœud joué, la descente de son arbre ; puis
+				// les pistes de la descente de HitTreeBase (0x1b649b4) rejoignent son nœud joué. Il entre dans HitTree par
+				// l'Opportunity de ces pistes, à moins qu'une parade ne l'emporte (Defence/…/BlockHits, priorité 20 contre 10).
+				// Le relais au partenaire de prise (de 0x47c41d à 0x47c510) n'est pas refait.
+				static CNoeudsGlobaux globauxCoups; static bool globauxCoupsLus = false;
+				if(!globauxCoupsLus){ globauxCoups.Resoudre(arbres); globauxCoupsLus = true; }
+				const CActionNode *base = DescendreCoupRecu(arbres, v, globauxCoups, CJugeOutil(cible, maintenant / 1000.0f), maintenant / 1000.0f);
+				bool pris = base != nil;
+				printf("%6.2f s  le coup de %d porte sur %d (%s)%s%s%s%s\n", maintenant / 1000.0, c.first, cible, CheminVu(c.second, k.porteur).c_str(),
+				       pris ? " : les pistes de " : "", pris ? arbres.CheminDe(base).c_str() : "", v.joue ? ", il joue " : "", v.joue ? CheminVu(v, v.joue).c_str() : "");
 				if(pietons.CoupRecevable(cible, c.first)) PrevenirCoupRecu(cible, c.first);   // FUN_0047b810 → FUN_005b2190
 				// Une prise qui porte (FUN_005f9e70, lue de 0x5fa28e à 0x5fa340 et de 0x5fa4e3 à 0x5fa56d) : l'octet 533 et une cible
 				// piéton (le genre 3 de +0x108) ; le nœud visé (+0x60) est descendu avec les deux partenaires posés (FUN_00474360 des

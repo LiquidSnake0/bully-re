@@ -95,6 +95,36 @@ main(void)
 			Verifier(n == 1 && pose.x == 1 && pose.y == 0 && pose.z == 0.0f, "FUN_0048af70 : à la droite du joueur (1,5 fois le vecteur), le tirage autour");
 			printf("  FUN_0048af70 : un allié tiré à (+3, −3) de l'arrivée finit sur la marche en (%.0f, %.0f, %.1f) au premier tirage\n", 3.0, -3.0, 0.3);
 		}
+		// 004812d0, de 0x4813ab à 0x4815c4 : TesterSolDuPieton, avec FUN_0041a460, FUN_004301d0 et FUN_00477660 (src/peds/Pose.h).
+		{
+			Verifier(TirageEntre(0.1f, 0.35f, 32767) == 0.35f && TirageEntre(0.1f, 0.35f, 0) == 0.1f, "FUN_0041a460 : rand() / 32767 entre a et b");
+			Verifier(OctetDeZone(0) && OctetDeZone(43) && !OctetDeZone(2) && !OctetDeZone(64), "FUN_004301d0 : la table 0x901dd0");
+			Verifier(DistanceAuJoueur(CVector(3, 4, 0), CVector(0, 0, 0)) == 5.0f, "FUN_00477660 : la distance du joueur au piéton");
+			auto tirage = []() { return 32767; };
+			auto horsBoite = [](const CVector &, int32 *) { return false; };
+			auto dansBoite = [](const CVector &, int32 *z) { *z = 5; return true; };
+			int vehicule = -1, reposes = 0; CVector repose;
+			auto v = [&](int o) { vehicule = o; };
+			auto r = [&](const CVector &q) { reposes++; repose = q; };
+			CPietonSansSol e; e.bit2 = true;
+			Verifier(TesterSolDuPieton(13, 2, false, CVector(0, 0, 0.5f), 0.0f, false, CVector(), 0, horsBoite, tirage, ligne, v, r, e) == SANS_SOL_HORS_TEST
+			         && TesterSolDuPieton(4, 1, false, CVector(0, 0, 0.5f), 0.0f, false, CVector(), 0, horsBoite, tirage, ligne, v, r, e) == SANS_SOL_HORS_TEST,
+			         "004812d0 : le type 13 et l'octet +0x1570 autre que 2 ne sont pas testés");
+			Verifier(TesterSolDuPieton(4, 2, false, CVector(50, 50, 1), 0.0f, false, CVector(), 0, dansBoite, tirage, ligne, v, r, e) == SANS_SOL_SOL && e.bit2,
+			         "004812d0 : dans le pavé d'une autre zone (005701e0 trouvée), pas de recherche, le bit 2 levé");
+			Verifier(TesterSolDuPieton(4, 2, false, CVector(0, 0, 0.5f), 0.0f, false, CVector(200, 0, 0), 0, horsBoite, tirage, ligne, v, r, e) == SANS_SOL_SOL,
+			         "004812d0 : à plus de 80 m dans la zone visible 0, le sol en (x + 0,35, y + 0,35)");
+			Verifier(TesterSolDuPieton(4, 2, false, CVector(50, 50, 1), 1.0f, false, CVector(200, 0, 0), 0, horsBoite, tirage, ligne, v, r, e) == SANS_SOL_FIGE
+			         && reposes == 1 && repose.z == 2.0f && !e.bit2 && e.f40 == 0 && e.f1358 == 1 && e.f15e8[2] == 1000.0f,
+			         "004812d0 : hors du monde, figé, reposé à z + FUN_00465fc0, +0x15e8 à 1000 et +0x1358 à 1");
+			e = CPietonSansSol(); e.bit2 = true;
+			Verifier(TesterSolDuPieton(4, 2, false, CVector(0, 0, 0.5f), 0.0f, true, CVector(10, 0, 0), 0, horsBoite, tirage, ligne, v, r, e) == SANS_SOL_FIGE
+			         && vehicule == 1 && reposes == 1, "004812d0 : à 80 m ou moins et hors de tout pavé, figé sans recherche ; le véhicule reçoit +0x1c(1)");
+			e = CPietonSansSol();
+			Verifier(TesterSolDuPieton(4, 2, false, CVector(0, 0, 0.5f), 0.0f, false, CVector(200, 0, 0), 2, horsBoite, tirage, ligne, v, r, e) == SANS_SOL_FIGE
+			         && reposes == 1 && e.f1358 == 0, "004812d0 : la zone 2 (l'octet 0 de 0x901dd0), figé ; le bit 2 baissé, ni repose ni +0x1358");
+			printf("  004812d0 : un piéton à 200 m du joueur, hors du monde, est figé (+0x1358 = 1) et reposé à z = %.1f\n", 2.0);
+		}
 		PoserPieton(false, CVector(3, 0, -20), DistanceDuCentreALaBase(-1.0f), ligne, zone, poser);
 		printf("  FUN_005c74a0 : un piéton posé à z = -20 sur la marche (base à 1 m) finit à %.2f\n", pose.z);
 	}

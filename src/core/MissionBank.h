@@ -31,6 +31,17 @@ struct CEtatMissions {
 	// rend) : 0 au démarrage (mémoire mise à zéro), puis posé entre 0 et 4 par FUN_0061d320.
 	int jour = 0;
 	int joursParCycle = 5;           // TimeCycleButes, position 24 (+0x18), dans Globals.cat ; lancer_lua la relit au démarrage
+	// L'octet +0x74c du gestionnaire (0x020c3ca0, soit DAT_020c43ec) : une mission se lance à cette image depuis son marqueur.
+	// Seule écriture à 1 : 006a8650 (la mise à jour de MissionButtonTrigger), en 0x6a88d9, juste avant 006acfa0 (le
+	// lancement) ; remis à 0 par 006ac5d0 (l'initialisation, 0x6ac60d) et par 006adc70 (l'emplacement 3 de CMissionMgr, sa
+	// mise à jour par image, dès sa première instruction, 0x6adc79). Lu à l'assembleur.
+	bool peutLancer = false;
+	void DebutImage(void) { peutLancer = false; }            // 006adc70, 0x6adc79
+	void LanceParMarqueur(void) { peutLancer = true; }       // 006a8650, 0x6a88d9
+	// MissionCanLaunch (ConditionMissionCanLaunch, la table 0x937510 posée par le créateur 63a9c0, inscrit sous la chaîne
+	// 0x938f40 en 0x64dc54) : son juge, l'emplacement 1, FUN_005fcd90 (mov al, [0x20c43ec] ; ret 4), lu à l'assembleur :
+	// l'octet, quel que soit le contexte.
+	int JugerPeutLancer(void) const { return peutLancer ? 1 : 0; }   // FUN_005fcd90
 };
 
 // Une entrée du tableau +0x4b8 du gestionnaire : la piste MissionData copiée, avec le nœud.
