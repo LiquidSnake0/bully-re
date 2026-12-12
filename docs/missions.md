@@ -1081,3 +1081,9 @@ partenaire de prise, y prend encore la cible verrouillée (règle de l'outil, do
 bully (57,06 s) change la suite du journal, pas la fin. Les temps : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,12 s (aux
 briques 147,97 s), `1_04` à 61,25 s, `1_05` à 185,62 s, `1_06_01` à 61,81 s et `1_07` à 151,90 s, toutes réussies, le joueur ne
 mourant dans aucune.
+
+Le 12.12 (séance 2), aucune commande ne change. Les alliés qui passent avec le joueur sont posés au sol (FUN_0048af70 puis
+FUN_00473d10, src/peds/Pose.h) : dans `1_06_01` à 3,50 s, les alliés 5 et 4 en (272,90 ; −113,18 ; 6,18) et (272,60 ; −113,66 ;
+6,18) au lieu de z = 6,5 ; dans `1_05` à 67,29 s, l'allié 7 en (−630,32 ; −323,93 ; −0,00). La collision du monde est lue à ce
+moment-là. PedSetPosXYZ et PedSetPosPoint passent par FUN_005c74a0 (aucune pose sous −20 dans les sept missions). Les temps :
+inchangés, toutes réussies, le joueur ne mourant dans aucune.

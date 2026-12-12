@@ -2234,3 +2234,34 @@ message de lancement en permettait neuf : arrêtée là pour ménager le context
 - **Chronos** : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 61,25 s, `1_05` à
   185,62 s, `1_06_01` à 61,81 s et `1_07` à 151,90 s, réussies à chaque commit, 0 mort du joueur, inchangés depuis le départ.
 - **Bilan** : 1 403 fonctions recréées (9,2 % du code), 2 333 comprises (13,7 %).
+
+## 12.12.2026, séance 2 (de 16 h 14 à 16 h 45)
+
+Le chantier : le point 0 de « Suite, dans l'ordre » de `docs/suite.md`. Le point a (le coup reçu par HitTreeBase) réessayé
+d'abord, défait, sa cause écrite ; puis le sol (point d), les conditions d'IsSwimming (point c) et ce qui s'y raccroche. Huit
+commits de moteur et celui-ci (le message de lancement en demandait neuf).
+
+- **Le coup reçu, réessayé** (sans commit) : le même essai que la séance 1, 5 missions sur 8. La descente de HitTreeBase
+  rend bien DEFAULT/DEFAULT ; ce qui bloque est la parade : un bully qui joue Actions/Defence/…/BlockHits reprend sa parade à
+  chaque jab (priorité 20 contre 10), le coup ne porte plus (1_05 : le piéton 2 dès 30,49 s). `docs/suite.md`, point 0 a.
+- **Les hauteurs du sol** (8e652bf, 6b4e032) : FUN_00463560 et FUN_00473680, puis FUN_00463450 et FUN_00463350
+  (src/collision/Sol.h), la ligne verticale 00462870 en argument ; `CMondeCollision::Sol` rend aussi la normale.
+- **L'allié qui passe avec le joueur** (e1f7847, 9853444) : FUN_0048af70 lue puis recréée (`PlacerAllie`) ; 1_06_01 à 3,50 s,
+  les alliés 4 et 5 au sol à z = 6,18 (au lieu de 6,5) ; 1_05 à 67,29 s, l'allié 7.
+- **Poser un piéton** (3f16d4f) : FUN_005c74a0 (PedSetPosXYZ, PedSetPosPoint), FUN_00473d10, FUN_00465fc0, FUN_0051ae00
+  (src/peds/Pose.h) ; PedSetPosXYZ sur le joueur devient une demande de zone.
+- **IsSwimming** (7985ff9, 05b53e0, 2553cb4) : LiquidLevel jugée (au moins 1 m sous la surface : fausse pour les piétons de
+  l'outil), FindSurface (FUN_00603560, FUN_004579c0, FUN_00432ca0) et la mise à jour de SeekToSurface (FUN_00629400).
+- **Mes erreurs** : (1) le message de e1f7847 place le premier test de la branche +0x153c à la base ; il est aux x et y du
+  candidat avec le z de la base (corrigé dans 9853444) ; (2) un test de PlacerAllie écrit avec la distance −1 au lieu de 1
+  (échoué, corrigé avant le commit) ; (3) `Sol` étendu avec une variable `n` qui masquait celle de la boucle (erreur de
+  compilation, corrigée) ; (4) dans e1f7847, trois adresses de `outils/` passées de FUN_ à nues (0049e170, 0046ee60,
+  005eb670) : les « comprises » baissent de 2 (2 334 → 2 332), remontées à 2 335 par la suite.
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque commit : 1 405, 1 405, 1 407, 1 410, 1 410,
+  1 413, 1 414, 1 415.
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; des fonctions mal découpées dans
+  `build/bully.asm` (00465fc0 y tombe au milieu de données) relues par `objdump --start-address` sur bully.exe ; l'index lu
+  par Python ; `verif.sh` copié de la séance 1. REA amont : pas demandé.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 61,25 s, `1_05` à
+  185,62 s, `1_06_01` à 61,81 s et `1_07` à 151,90 s, réussies à chaque commit, 0 mort du joueur, inchangés depuis le départ.
+- **Bilan** : 1 415 fonctions recréées (9,3 % du code), 2 335 comprises (13,8 %).
