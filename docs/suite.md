@@ -147,24 +147,31 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             0. **le prochain chantier : ce que le piéton fait dans l'eau, et les pistes ajoutées d'un nœud** (lu le 06.12,
-                rien de refait). La suite de FUN_00475650 (de 0x4756d6 à 0x47581c), l'octet +0x16cc levé : la méthode +0x4c
-                du nœud 0x1b649c0 (`/Global/AI/InLiquid/IsSwimming`, résolu par 005f3670 avec 0x1b649b4 HitTreeBase,
-                0x1b649b8 `/Global/Actions/Swimming/Base`, 0x1b649bc NPCFacial, 0x1b649c4 `…/JumpActions/Jump/FallingOpps/
-                FallingOppsBase`) sur le contexte de l'IA (+0x358 du composant +0x2e0) ; hors du joueur et s'il rend un
-                nœud : la laisse lâchée si +0x360 (004998f0), puis 005f3bc0(nœud, 0, 0) sur le contrôleur de l'IA (+0x290) ;
-                pour tous : la méthode +0x4c de 0x1b649b8 sur le contexte +0x300, et s'il rend un nœud, **005f4960** sur le
-                contrôleur d'actions (+0x258) ; la santé +0x1cb8 remise à 1 si elle n'est pas positive ; deux
-                PedMePlaying (005f46a0) sur les noms 0x1b652b8 et 0x1b652bc (aussi lus par 00476c20 avec 0x1b652c0 ;
-                posés en 00617c1f, non identifiés) ; vrai, et l'octet 0xc2b1b4 baissé : un son (00595a30 sur 0xcf3da0, la
-                chaîne 0x90ce90, puis 0059b750) et l'octet levé ; faux, il retombe ; enfin +0x18d8 = 0 (le temps du
-                glissement). **005f4960** (55 octets, lu dans l'index) : pour chaque piste du nœud (sa méthode +0x40, le
-                compte), 005f4580 (163 octets) l'ajoute à la liste +0x20/+0x24/+0x28 du contrôleur si sa clé (+0x48) n'est
-                pas déjà dans la liste +0x2c, créée par +0x44 et lancée si son test passe (+0x1c, +0x14). Ses autres
-                appelants : 00473a70 (la chute : FallingOppsBase quand la hauteur dépasse [0x20c88b8+0x100]), 0047b810 (le
-                coup reçu : le nœud +0x4b8 du composant), 005f7be0 (une piste, l'octet +0x28). À confronter d'abord avec ce
-                que l'outil fait des pistes ajoutées (`FUN_005f3e20`, « une seule liste », ActionController.cpp) ;
-                **la sortie de l'outil qui changeait avec sa construction : faite le 06.12** (3e8ce91, voir « Fait ») ;
+             0. **le prochain chantier : le coup reçu par les pistes de HitTreeBase, puis la prise de 1_02 par sa Collision**.
+                **L'eau, les pistes ajoutées d'un nœud, PlayOnTarget, Play, la prise qui porte, la chute : faits le 12.12** (voir
+                « Fait »). Dans l'ordre :
+                a. **le coup reçu** (0047b810, lu le 12.12 de 0x47c40a à 0x47c56e, non refait) : sans nœud de coup donné et avec
+                   +0x4b8 du composant (posé par le constructeur en 0x484ebd : 0x1b649b4, HitTreeBase), d'abord le relais au partenaire
+                   de prise (de 0x47c41d à 0x47c510 : s'il est le nôtre, sans +0x1348, selon l'arme +0x466 / 0xbf43e8 / 0xbf4344 et
+                   +0x43c, la méthode du coup est rappelée sur lui) ; puis, sans nœud joué (+0x268), la descente de l'arbre +0x4b0
+                   jouée (FUN_005f4490) ; puis **la descente de HitTreeBase (+0x4b8) sur le contexte +0x300 et ses pistes ajoutées**
+                   (FUN_005f4960) : des Opportunity (KnockOuts si « NOT MePlaying », priorité 10 ; Swimming, 31 ; les véhicules ; une
+                   DamageHandle et un SPAWN vers ./Uninterrupable_Hits) que le contrôleur prend à l'image suivante. L'outil fait
+                   entrer la cible dans /Global/HitTree (ou GroundAndWallHits/On_Ground) tout de suite. **Essayé le 12.12** (défait) :
+                   à la place, l'arbre joué sans nœud joué puis AjouterPistes(descente de HitTreeBase) : 5 missions sur 8 (1_02 à
+                   114,94 s, 1_03 à 145,86 s, mais 1_03 aux briques échoue, le joueur mort à 152,59 s ; 1_05 et 1_07 ne finissent pas).
+                   À suivre pas à pas : quelles Opportunity de HitTreeBase sont prises, et celles des nœuds joués vers HitTree ;
+                b. **la prise de 1_02 par sa Collision** : FUN_005f9e70 pose les partenaires au contact d'une prise (fait le 12.12,
+                   c55d1a1), mais la commande de 1_02 joue …/GrappleAttempt/GrappleSuccess/GIVE@54 par la manette. Essayé :
+                   --jouer …/GrappleAttempt@54 mène le joueur dans /Global/TrainingPlayer/Default/#1fa5b359 (54,48 s), sans Collision.
+                   Quand la prise portera, retirer la règle de l'outil de PlayOnTarget (la cible verrouillée sans partenaire, 2b8ddb7 :
+                   sans elle 1_02 échoue à 74,75 s) ;
+                c. **les conditions d'IsSwimming** (LiquidLevel #180a6de0, FindSurface #224b8620) : jugées -1, l'IA ne demande
+                   jamais IsSwimming ; et le sol des piétons : l'outil tient le joueur à (0 ; 0 ; 0) avant que le script le place, et
+                   des piétons à z = 0 (1_02 : 2, 3, 4), dans la mer de la zone 0 (« le piéton … est dans l'eau ») ;
+                d. **la chute** (ChuteDuPieton, FUN_00473a70, non branchée) : il faut le sol sous le piéton (00463560, non lue),
+                   +0x18b0 (non suivi) et les seuils +0x100 / +0x104 de [0x20c88b8] (non cherchés) ;
+                e. **la sortie de l'outil qui changeait avec sa construction : faite le 06.12** (3e8ce91, voir « Fait ») ;
              1. **la rotation de l'image : faite le 29.11** (voir « Fait »). 006b6900 est recréée (`AgrRotationImage`,
                 `AgrDeplacementRotation`, src/anim/Agr.h) et branchée (`DeplacementDuLecteur`) ; la rotation atteint
                 `CDeplacementPieton::rotAnim` et le cap. **Elle ne se voit dans aucune des sept missions** : les
@@ -200,7 +207,7 @@ chantier. Un point fini passe en bas, avec son commit.
                 dt ; positif, une LocomotionSlideTrack temporaire est jouée (006085e0, 0061a940, 00615410)) : **l'outil
                 n'a ni la normale ni l'entité du sol des piétons**, la fonction n'y ferait rien ; **l'octet +0x16cc est
                 l'eau, pas le sol** (d09e6a0 : FUN_00475650 lue jusqu'à 0x4756c9, `TesterEau`) : ce que le piéton fait dans
-                l'eau (de 0x4756d6 à 0x47581c) est lu le 06.12 (point 0) ; supposé : le piéton pèse ; la valeur de
+                l'eau (de 0x4756d6 à 0x47581c) est refait le 12.12 (8712e2a, src/peds/Nage.h) ; supposé : le piéton pèse ; la valeur de
                 +0x1334 à la création (l'outil suppose 1 ; le constructeur 0047ffe0 ne l'écrit pas, cherché le 06.12 dans
                 build/bully.asm : ses écritures en mot sont en 0x60c7f1, 0x60c89d, 0x60d641, 0x60e0eb et 0x61649e) ;
                 LocomotionJump (0060d630, 0060e0e0) ; PedReset (006162d0) : point 7 bis ;
@@ -479,6 +486,25 @@ chantier. Un point fini passe en bas, avec son commit.
      cookies du compte, rien à voir avec la rétro-ingénierie).
 
 ## Fait
+
+- Les pistes ajoutées d'un nœud et leurs appelants (12.12 ; e5792e4, 8712e2a, 2b8ddb7, df86e48, c55d1a1, b4bc503, f06b3c4).
+  **FUN_005f4960 / FUN_005f4580** (`CActionController::AjouterPistes`, `Lancee`) : les pistes d'un nœud rejoignent la liste
+  en attente (+0x20) du contrôleur, sauf celles dont la description (+0x14, posée par 005fa7e0) est déjà dans la liste des
+  lancées (+0x2c, où FUN_005f3fb0 range une piste à son entrée ; FUN_005f4110 l'en retire quand 0 <= +0x10 <= le temps).
+  **La nage** (la suite de FUN_00475650, `NageDuPieton`, et FUN_005f3670, `CNoeudsGlobaux`, src/peds/Nage.h) : IsSwimming
+  demandé à l'IA (FUN_005f3bc0 par `Demander`, la laisse lâchée), Swimming/Base ajouté, la santé tenue à 1, le plouf d'un
+  saut (« Jump »/« JumpActions », l'octet 0xc2b1b4), +0x18d8 remis à 0. **PlayOnTarget est TargetPlayTrack** (le registre :
+  « PlayOnTarget » 0x93b3b0 → 0064aa20, table 0x93816c ; « ExecuteOnTarget » 0x93a768 → 0064aec0, table 0x938314) : son
+  lancement FUN_005f7c70 vise le partenaire de prise (+0x155c), le tient (FUN_004742f0, +0x1559), lui empile notre clé
+  (FUN_005f3700) et lui fait jouer le nœud (FUN_005f48f0) ou, à l'octet 40, lui en ajoute les pistes (FUN_005f4a50) ; sans
+  lui, rien et pas de nouvel essai ; **règle de l'outil gardée** : sans partenaire, la cible verrouillée (sans elle, 1_02
+  échoue à 74,75 s). Dans 1_02, la clé du joueur empilée sur le bully à 57,06 s change 1 525 lignes après 68,47 s, la fin
+  non. **Play** (PlayTrack, la mise à jour FUN_005f7be0, l'emplacement 3) : le nœud visé descendu est joué (ou ses pistes
+  ajoutées à l'octet 40) ; aucune Play n'est mise à jour dans les sept missions. **La Collision d'une prise** (FUN_005f9e70,
+  l'octet 533) pose les partenaires et +0x1500 (l'octet 534) ; aucune ne porte dans les missions. **La chute**
+  (FUN_00473a70, `ChuteDuPieton`) : recréée, pas branchée. **OnVehicleOfClass** (FUN_00600630) : fausse sans véhicule
+  (1_03 : le piéton 5 prend et rend les droits d'attaque de 43,66 à 47,09 s). Lus sans refaire : le coup reçu
+  (0047b810 de 0x47c40a à 0x47c56e, le prochain chantier) ; 004ce540 (+0x1554, l'octet +0x1558).
 
 - La sortie de l'outil qui changeait avec sa construction, et les commandes sans instants calés (06.12 ; 3e8ce91, 69f45c1,
   da1ac96, c2dee0a, 3417258, c38c7ff, b0e96cc). **La cause** (3e8ce91) : le journal des spawn du joueur (AppliquerLances) et

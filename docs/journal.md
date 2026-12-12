@@ -2204,3 +2204,33 @@ missions. Sept commits de moteur et celui-ci (le message de lancement en permett
   185,62 s, `1_06_01` à 61,81 s et `1_07` à 151,90 s, réussies à chaque commit, 0 mort du joueur. Au départ : 10,46, 133,78,
   148,90 (148,10), 60,75, 186,88, 61,81 et 152,00 s.
 - **Bilan** : 1 395 fonctions recréées (9,2 % du code), 2 325 comprises (13,7 %), inchangés.
+
+## 12.12.2026, séance 1 (de 15 h 34 à 16 h 12)
+
+Le chantier : le point 0 de « Suite, dans l'ordre » de `docs/suite.md`, ce que le piéton fait dans l'eau et les pistes ajoutées
+d'un nœud (FUN_005f4960), puis ses autres appelants dans l'ordre où ils sont venus. Sept commits de moteur et celui-ci (le
+message de lancement en permettait neuf : arrêtée là pour ménager le contexte, la suite est écrite dans `docs/suite.md`).
+
+- **Les pistes ajoutées** (e5792e4) : FUN_005f4960 et FUN_005f4580 lues et recréées (`AjouterPistes`), avec ce que sont les
+  listes +0x20 (en attente) et +0x2c (lancées) du contrôleur (FUN_005f3fb0, FUN_005f4110).
+- **La nage** (8712e2a) : la suite de FUN_00475650 et FUN_005f3670 (src/peds/Nage.h), branchées après le test de l'eau.
+- **PlayOnTarget est TargetPlayTrack** (2b8ddb7) : le registre des pistes donne ce nom au créateur 0064aa20 ; l'outil
+  jouait les 535 PlayOnTarget comme des ExecuteOnTarget. Le lancement FUN_005f7c70, FUN_004742f0 et FUN_005f4a50 recréés ;
+  la cible verrouillée gardée en secours (règle de l'outil).
+- **Play** (df86e48) : la mise à jour FUN_005f7be0 recréée ; **la prise qui porte** (c55d1a1) : FUN_005f9e70 de 0x5fa28e à
+  0x5fa56d ; **la chute** (b4bc503) : FUN_00473a70 ; **OnVehicleOfClass** (f06b3c4) : FUN_00600630.
+- **Lu sans refaire** : le coup reçu (0047b810 de 0x47c40a à 0x47c56e : HitTreeBase, +0x4b8, ses pistes ajoutées), essayé
+  puis défait (5 missions sur 8) : le prochain chantier.
+- **Mes erreurs** : (1) le message de 8712e2a nomme LiquidLevel la condition #1fe32864, qui est OnVehicleOfClass (corrigé dans
+  2b8ddb7) ; (2) celui de 2b8ddb7 appelle 005f7be0 l'arrêt de PlayTrack, c'est sa mise à jour (l'emplacement 3, corrigé dans
+  df86e48) et y écrit « FUN_00651xxx », qui n'est pas une adresse (le registre est lu de 0x6517a3 à 0x6517d6) ; (3) celui de
+  c55d1a1 dit mal quand les partenaires sont posés avant la descente (corrigé dans b4bc503) ; (4) un premier PlayOnTarget
+  sans la cible verrouillée en secours : 1_02 échouait à 74,75 s (écarté) ; (5) un essai de la commande de 1_02 lancé sous
+  `flock` avec la commande en une seule chaîne (zsh ne la découpe pas), refait par `bash -c`.
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque commit : 1 398, 1 399, 1 401, 1 402, 1 402,
+  1 403, 1 403.
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; `sqlite3` n'est pas sur la tour (l'index lu
+  par Python) ; valgrind non plus (pas utilisé) ; `verif.sh` copié de la séance du 06.12. REA amont : pas demandé.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 61,25 s, `1_05` à
+  185,62 s, `1_06_01` à 61,81 s et `1_07` à 151,90 s, réussies à chaque commit, 0 mort du joueur, inchangés depuis le départ.
+- **Bilan** : 1 403 fonctions recréées (9,2 % du code), 2 333 comprises (13,7 %).
