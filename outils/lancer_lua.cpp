@@ -50,6 +50,7 @@
 #include "../src/collision/Balayes.h"
 #include "../src/collision/ModelePieton.h"
 #include "../src/collision/Arbre.h"
+#include "../src/collision/Sol.h"
 #include "../src/gamebryo/NifTransform.h"
 #include "../src/gamebryo/NifFile.h"
 #include "../src/gamebryo/NifSkin.h"
@@ -9545,11 +9546,19 @@ AvancerZones(lua_State *L)
 // du dernier au premier : hors d'une mission de classe (MissionInClass), un allié du joueur (FUN_004853e0 : lui-même n'est pas
 // le joueur, et un de ses meneurs l'est) passe avec lui si la zone d'arrivée (DAT_00bd1008) est 0, 2, 9 ou 13, s'il a un rappel
 // (+0x141c), ou si FUN_0044e2b0 et l'octet +0x50 du sexe sont faux : FUN_0048af70 le pose, son partenaire de prise lâché
-// (FUN_00477320), FUN_00473d10, sa file d'objectifs vidée (FUN_00470200) et son état d'allié à 1 (+0x318). FUN_0048af70 (lu de
-// 0x48af70 à 0x48b2b8) : avec +0x153c et le joueur pour premier meneur, 1,5 m à la droite du joueur (0x8ffa08), sinon jusqu'à
-// deux cents tirages autour du point d'arrivée (+0x8c4 de 0x9e4f4c), x et y décalés de rand() / 32767 × 6 − 3 (0x900978,
-// 0x900988), gardés s'ils sont au sol (FUN_00463560), à vue (FUN_0049e170), hors des zones interdites (FUN_0046ee60) et sur le
-// maillage (FUN_005eb670) ; l'outil n'a ni sol ni maillage : le premier tirage est gardé, à la hauteur du joueur (supposé).
+// (FUN_00477320), FUN_00473d10, sa file d'objectifs vidée (FUN_00470200) et son état d'allié à 1 (+0x318).
+// FUN_0048af70 (ret 4, le piéton en argument ; relue à l'assembleur de 0x48af70 à 0x48b2d6) : le point de base est le point
+// d'arrivée (+0x8c4 de [0x9e4f4c]), copié dans le candidat ; avec +0x153c et le joueur pour premier meneur (00485410 sur +0x2f0),
+// la base devient le joueur décalé de 1,5 fois (0x8ffa08) le vecteur de 004735a0, et le candidat prend, s'il y a un sol,
+// FUN_00463560(base, z + 1 (0x8ff1d8), &trouvé, 1) pour z ; puis, pour i de 1 à 200 (0xc8) : x = base.x + rand() / 32767
+// (0x900ce8) × 6 (0x900978) − 3 (0x900988), puis y de même (deux rand(), 0085c6ca, dans cet ordre), et FUN_00463560(x, y,
+// z du candidat + 1, &trouvé, 1) ; sans sol, tirage suivant ; avec un sol, z du candidat = ce sol, puis à vue (0049e170),
+// hors des zones interdites (0046ee60) et sur le maillage (005eb670) : le candidat est posé (la méthode +0x38 du piéton).
+// Après 200 tirages : 0049d710 (non lue) donne un point, sinon la base ; puis FUN_00463560(z + 1, 1) : z = ce sol s'il y en a un,
+// sinon z + 00465fc0 du piéton (non lue). L'octet levé par le premier test n'est relu qu'après les 200 tirages, où il ne
+// change rien (0x48b1fc : esi vaut 201). L'outil : ni +0x153c, ni vue, ni zones interdites, ni maillage (supposés vrais :
+// le premier tirage qui a un sol est gardé) ; la ligne verticale (00462870) est le sol de l'outil dans la collision de la zone
+// (CMondeCollision::Sol) ; sans sol en 200 tirages, la base et sa hauteur (00465fc0 non lue).
 // Les autres piétons (les poursuivants, ceux qu'on efface) ne sont pas suivis.
 static void
 AmenerLesAllies(int zone, const CVector &arrivee)
@@ -9559,12 +9568,36 @@ AmenerLesAllies(int zone, const CVector &arrivee)
 		CScriptPed *p = pietons.Acceder(h);
 		if(p == nil || p->type == SCRIPT_PED_TYPE_JOUEUR || pietons.PremierMeneur(h) != SCRIPT_PED_JOUEUR) continue;
 		if(!zoneSure) continue;
-		float dx = (float)RandCrt(graineIA) / 32767.0f * 6.0f - 3.0f, dy = (float)RandCrt(graineIA) / 32767.0f * 6.0f - 3.0f;
-		p->pos = CVector(arrivee.x + dx, arrivee.y + dy, arrivee.z);
+		const CMondeCollision *col = CollisionDuMonde(zone);
+		auto ligne = [&](const CVector &d, float fin, uint32, CContactSol &c) {
+			float zs; CVector n;
+			if(col == nil || !col->Sol(d.x, d.y, d.z, d.z - fin, &zs, &n)) return false;
+			c.point = CVector(d.x, d.y, zs); c.normale = n;
+			return true;
+		};
+		CVector cand = arrivee;
+		int tirages = 0;
+		bool sol = false;
+		while(tirages < 200 && !sol){
+			tirages++;
+			float dx = (float)((double)RandCrt(graineIA) / 32767.0 * 6.0 - 3.0);
+			cand.x = arrivee.x + dx;
+			float dy = (float)((double)RandCrt(graineIA) / 32767.0 * 6.0 - 3.0);
+			cand.y = arrivee.y + dy;
+			float h = HauteurDuSol(cand.x, cand.y, (float)((double)cand.z + 1.0), &sol, 1, ligne);
+			if(sol) cand.z = h;
+		}
+		if(!sol){
+			cand = arrivee;
+			float h = HauteurDuSol(cand.x, cand.y, (float)((double)cand.z + 1.0), &sol, 1, ligne);
+			if(sol) cand.z = h;
+		}
+		p->pos = cand;
 		p->cibleDePrise = -1;
 		p->nombreObjectifs = 0;
 		p->etatAllie = 1;
-		printf("%6.2f s  zones : l'allié %d passe avec le joueur, posé en (%.1f, %.1f, %.1f)\n", maintenant / 1000.0, h, p->pos.x, p->pos.y, p->pos.z);
+		printf("%6.2f s  zones : l'allié %d passe avec le joueur, posé en (%.2f, %.2f, %.2f) après %d tirage(s)%s (FUN_0048af70)\n", maintenant / 1000.0, h,
+		       p->pos.x, p->pos.y, p->pos.z, tirages, sol ? ", au sol" : ", sans sol trouvé");
 	}
 }
 
