@@ -131,6 +131,7 @@ static CMissionBank banque;
 static CDatPools donnees;
 static CPatrouilles patrouilles;        // DAT_00c2b034 : les rondes des trajets dont PATROLTYPE n'est pas -1
 static void AmenerLesAllies(int zone, const CVector &arrivee);   // FUN_0048b970, plus bas
+static bool EauDuPieton(int ped, float *niveau);   // l'octet +0x16cc et le niveau +0x16d0, plus bas
 static bool LigneVerticaleOutil(int zone, const CVector &d, float fin, uint32 drapeaux, CContactSol &c);   // 00462870 dans l'outil, plus bas
 static bool BooleenArg(lua_State *L, int i);   // FUN_005d8f20, plus bas
 static void Oublier(lua_State *L, int &ref);
@@ -1445,7 +1446,17 @@ struct CJugeOutil : CJugeAction {
 			}
 			return type == kProjectile ? pietons.DetecterProjectile(ped, vus) : pietons.GrenadeAPortee(ped, vus);
 		}
-		if(type == kEau || type == kTandem ||
+		// LiquidLevel (ConditionLiquidLevel, table 0x92e5e0, créateur 006465c0 sous le nom 0x939778 ; l'évaluation FUN_005ff7f0,
+		// lue à l'assembleur de 0x5ff7f0 à 0x5ff846) : le piéton du contexte (+8) ; l'octet +0x16cc (dans l'eau) baissé : faux ;
+		// sinon sa hauteur (la matrice +0x30, sinon +4 ; le z) moins le niveau de l'eau +0x16d0 (fsub, fstp en float), comparée
+		// au réel +4 par l'opérateur +8 (FUN_005fb750). L'outil : l'eau de son déplacement (TesterEau, `sol` et `hauteurSol`).
+		if(type == kEau){
+			if(moi == nil) return -1;
+			float niveau = 0.0f;
+			if(!EauDuPieton(ped, &niveau)) return 0;
+			return ComparerCondition((float)((double)moi->pos.z - (double)niveau), seuil, mots[1]);
+		}
+		if(type == kTandem ||
 		   type == kStimulus || type == kPrioriteStimulus || type == kDeclencheurPerso || type == kVeutSocialiser)
 			return 0;
 		// WeaponEquipedType (FUN_0065be50) : l'arme en passage avec l'octet +8 (sinon l'arme en main) ; sans elle, faux ; le genre +4 :
@@ -7344,6 +7355,14 @@ struct CLecteurOutil {
 	float tourne = 0.0f; int32 tourDits = 0;   // le cap pris par la rotation de l'image sur le nœud (degrés)
 };
 static std::map<int, CLecteurOutil> lecteurs;
+static bool
+EauDuPieton(int ped, float *niveau)
+{
+	auto it = lecteurs.find(ped);
+	if(it == lecteurs.end() || !it->second.dep.sol) return false;
+	*niveau = it->second.dep.hauteurSol;
+	return true;
+}
 static std::map<const CHxdAnim *, CAnimOutil> animsDesPlaces;   // l'animation décodée de chaque enregistrement lancé
 
 // **Le déplacement que le jeu tire des animations d'un lecteur à une image** (006be730 : CLecteurAnim::
