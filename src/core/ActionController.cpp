@@ -417,7 +417,8 @@ CActionController::Jouer(const CActionBank &b, const CActionNode *n, float t, co
 	listees.clear();
 	if(n) Pistes(b, *n, 0.0f, 0, juge);
 	if(n){
-		static const uint32 kSequence = ActionHash("Sequence"), kSurCible = ActionHash("PlayOnTarget");
+		static const uint32 kSequence = ActionHash("Sequence"), kSurCible = ActionHash("PlayOnTarget"),
+		                    kExecuterSurCible = ActionHash("ExecuteOnTarget");
 		if(const CActionTreeFile *f = b.Fichier(*n))
 			for(int32 dp : n->pistes){
 				CActionTrack p;
@@ -425,7 +426,14 @@ CActionController::Jouer(const CActionBank &b, const CActionNode *n, float t, co
 				const CActionAttribut *a = p.Champ(32);
 				if(a == nil) continue;
 				if(p.type == kSequence) suites.push_back(f->ChaineCitee(a->decalage));
-				else if(p.type == kSurCible) surCible.push_back({Reel(p, 12, 0.0f), f->ChaineCitee(a->decalage), false});
+				else if(p.type == kSurCible || p.type == kExecuterSurCible){
+					SurCible c{Reel(p, 12, 0.0f), f->ChaineCitee(a->decalage), false};
+					auto Octet = [&p](uint16 q){ const CActionAttribut *at = p.Champ(q); return at != nil && at->valeur[0] != 0; };
+					c.executer = p.type == kExecuterSurCible;
+					c.ajouter = !c.executer && Octet(40);
+					c.cri = !c.executer && Octet(41);
+					surCible.push_back(c);
+				}
 			}
 	}
 	for(COpportunite &o : occasions)   // FUN_005f7510 : la bascule d'un loquet tirée au lancement
@@ -774,11 +782,11 @@ CActionController::Avancer(const CActionBank &b, const CActionNode *depuisRacine
 	PhasesCollision(t);
 	for(Contact &c : contacts)    // FUN_005f9e70 : la fenêtre du coup
 		if(!c.fait && Temps(t) >= c.debut && (c.fin < 0.0f || Temps(t) <= c.fin)){ c.fait = true; touches.push_back(c); }
-	for(SurCible &c : surCible)   // FUN_006615f0
+	for(SurCible &c : surCible)   // FUN_005f7c70 (PlayOnTarget) et FUN_006615f0 (ExecuteOnTarget), à l'entrée
 		if(!c.fait && Temps(t) >= c.entree){
 			c.fait = true;
 			c.noeud = b.Relatif(joue, c.chemin.c_str());
-			if(c.noeud) pourCible.push_back(c.noeud);
+			if(c.noeud) pourCible.push_back(c);
 		}
 	if(fige) return false;   // un objet animé de l'outil : le nœud reste
 	if(joue){

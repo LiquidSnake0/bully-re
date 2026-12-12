@@ -10498,21 +10498,51 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				       a ? "il joue" : "rien pour lui", a ? CheminVu(c.second, c.second.joue).c_str() : "",
 				       b ? "la cible joue" : "rien pour la cible", b ? CheminVu(controleurs[cible], controleurs[cible].joue).c_str() : (e.cible ? arbres.CheminDe(e.cible).c_str() : ""));
 			}
-			// PlayOnTarget : la cible du piéton (FUN_004d5980 ; dans l'outil, celle de PedLockTarget) joue le nœud. Sans elle, la piste
-			// attend (FUN_006615f0 rend vrai) ; l'outil n'a pas le composant de visée des piétons de l'IA (le +0xa0 que posent leurs
-			// pistes SetTarget, TargetLock, GiveTargetToFocus et leurs conditions par FUN_004d7890) : à défaut de verrou, il prend le
-			// partenaire de prise (+0x155c), supposé.
-			std::vector<const CActionNode *> pourCible;
+			// PlayOnTarget (TargetPlayTrack, lancement FUN_005f7c70) : **le partenaire de prise** (+0x155c) ; sans lui, rien, une
+			// seule fois (l'outil prend la cible verrouillée à sa place, plus bas). Il est tenu (FUN_004742f0), prend notre clé de contexte (FUN_005f3700) et joue le nœud
+			// (FUN_005f48f0 : Entrer ; la règle de l'outil quand la descente n'aboutit pas, le nœud joué tel quel, est gardée)
+			// ou, à l'octet 40, en reçoit les pistes (FUN_005f4a50 : un nœud jouable tel quel, sinon sa descente ; FUN_005f4960).
+			// ExecuteOnTarget (FUN_006615f0) : la cible du piéton (FUN_004d5980 ; dans l'outil, celle de PedLockTarget) joue le
+			// nœud ; sans elle, la piste attend ; l'outil n'a pas le composant de visée des piétons de l'IA (le +0xa0 que posent
+			// leurs pistes SetTarget, TargetLock, GiveTargetToFocus et leurs conditions par FUN_004d7890) : à défaut de verrou,
+			// il prend le partenaire de prise (+0x155c), supposé.
+			std::vector<CActionController::SurCible> pourCible;
 			pourCible.swap(c.second.pourCible);
-			for(const CActionNode *n : pourCible){
-				const CScriptPed *p = pietons.Acceder(c.first);
-				int qui = p == nil ? -1 : p->verrou >= 0 ? p->verrou : p->cibleDePrise;
-				if(pietons.Acceder(qui) == nil){ c.second.SansCible(n); continue; }
+			for(const CActionController::SurCible &e : pourCible){
+				const CActionNode *n = e.noeud;
+				CScriptPed *p = pietons.Acceder(c.first);
+				// Règle de l'outil pour PlayOnTarget : sans partenaire de prise, la cible verrouillée. L'outil ne pose pas encore le
+				// partenaire au contact d'une prise (FUN_005f9e70 de 0x5fa4e3 à 0x5fa56d, lu : l'octet 533 de la piste Collision),
+				// et la prise de 1_02 est jouée par la manette (GrappleSuccess/GIVE, sans la Collision de GrappleAttempt).
+				int qui = p == nil ? -1 : e.executer ? (p->verrou >= 0 ? p->verrou : p->cibleDePrise)
+				                                     : (p->cibleDePrise >= 0 ? p->cibleDePrise : p->verrou);
+				CScriptPed *cp = pietons.Acceder(qui);
+				if(cp == nil){
+					if(e.executer) c.second.SansCible(n);
+					else printf("%6.2f s  PlayOnTarget de %d (%s) : ni partenaire de prise ni cible, rien\n", maintenant / 1000.0, c.first, arbres.CheminDe(n).c_str());
+					continue;
+				}
 				CActionController &cible = controleurs[qui];
-				if(!cible.Entrer(arbres, n, CJugeOutil(qui, maintenant / 1000.0f), maintenant / 1000.0f)) cible.Jouer(arbres, n, maintenant / 1000.0f);
+				CJugeOutil juge(qui, maintenant / 1000.0f);
+				if(e.executer){
+					if(!cible.Entrer(arbres, n, juge, maintenant / 1000.0f)) cible.Jouer(arbres, n, maintenant / 1000.0f);
+				}else{
+					cp->tenu = true;                                                   // FUN_004742f0(1, cri)
+					if(CScriptPed *u = cp->cibleDePrise >= 0 ? pietons.Acceder(cp->cibleDePrise) : nil) u->tenu = false;
+					if(cible.Cle() != c.second.Cle()) cible.Empiler(c.second.Cle());  // FUN_005f3700
+					if(e.ajouter){                                                     // FUN_005f4a50
+						const CActionNode *m = n->genre == 'b' || n->monte ? arbres.Choisir(n, juge) : n;
+						cible.AjouterPistes(arbres, m, maintenant / 1000.0f, &juge);
+						printf("%6.2f s  PlayOnTarget de %d : son partenaire de prise %d reçoit les pistes de %s\n", maintenant / 1000.0, c.first, qui,
+						       m ? arbres.CheminDe(m).c_str() : "(rien)");
+						partenaires[qui] = {c.first, maintenant + 2000};
+						continue;
+					}
+					if(!cible.Entrer(arbres, n, juge, maintenant / 1000.0f)) cible.Jouer(arbres, n, maintenant / 1000.0f);
+				}
 				partenaires[qui] = {c.first, maintenant + 2000};
-				printf("%6.2f s  la cible de %d (%d%s) joue %s\n", maintenant / 1000.0, c.first, qui, p->verrou >= 0 ? "" : ", son partenaire de prise",
-				       CheminVu(cible, cible.joue).c_str());
+				printf("%6.2f s  la cible de %d (%d%s) joue %s\n", maintenant / 1000.0, c.first, qui,
+				       qui == p->cibleDePrise ? ", son partenaire de prise" : "", CheminVu(cible, cible.joue).c_str());
 			}
 		}
 		AvancerHistoriqueBoutons(L);

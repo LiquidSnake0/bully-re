@@ -328,7 +328,8 @@ main(void)
 				}
 			VERIF(abandon);
 		}
-		// PlayOnTarget (FUN_006615f0) : dans les prises, un nœud fait jouer à la cible le nœud visé, une fois, à son entrée.
+		// PlayOnTarget (TargetPlayTrack, FUN_005f7c70) : dans les prises, un nœud fait jouer à la cible le nœud visé, une fois, à
+		// son entrée ; douze PlayOnTarget de Grapples.cat ont l'octet 40 (les pistes ajoutées à la cible, FUN_005f4a50).
 		{
 			struct : CJugeAction { int Juger(const CActionTreeFile &, int32, uint32, const uint32 *) const override { return 0; } } rien;
 			struct Trouve { const CActionBank &b; const CActionNode *n = nil, *visee = nil; float entree = 0.0f;
@@ -346,11 +347,24 @@ main(void)
 				CActionController c;
 				c.Jouer(g, t.n, 0.0f);
 				c.Avancer(g, nil, rien, t.entree);
-				VERIF(c.pourCible.size() == 1 && c.pourCible[0] == t.visee);
+				VERIF(c.pourCible.size() == 1 && c.pourCible[0].noeud == t.visee);
 				c.Avancer(g, nil, rien, t.entree + 0.1f);
 				VERIF(c.pourCible.empty());
 				printf("  PlayOnTarget : %s → la cible joue %s\n", g.CheminDe(t.n).c_str(), g.CheminDe(t.visee).c_str());
 			}
+			struct Ajout { const CActionBank &b; int n = 0, ajouts = 0; std::string premier;
+				void Dans(const CActionNode &x){
+					CActionController c;
+					c.Jouer(b, &x, 0.0f);
+					for(const CActionController::SurCible &sc : c.surCible){
+						n += !sc.executer;
+						if(sc.ajouter){ ajouts++; if(premier.empty()) premier = b.CheminDe(&x) + " → " + sc.chemin; }
+					}
+					for(const CActionNode &e : x.enfants) Dans(e);
+				} } a{g};
+			if(prises) a.Dans(*prises);
+			VERIF(a.ajouts > 0 && a.ajouts < a.n);
+			printf("  PlayOnTarget sous /Global/Actions/Grapples : %d, dont %d à l'octet 40 (%s)\n", a.n, a.ajouts, a.premier.c_str());
 		}
 		// OpportunityRandomLatch (FUN_005f7510) : le repos de GlobalLoco tire sa bascule entre 2 et 5 s.
 		{

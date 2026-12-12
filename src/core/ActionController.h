@@ -28,16 +28,28 @@ public:
 	std::vector<COpportunite> occasions;   // les pistes Opportunity du nœud joué, vivantes
 	std::vector<std::string> suites;       // les chemins de ses pistes Sequence, dans l'ordre
 	std::vector<const CActionNode *> suitesExecutees;   // les nœuds visés par les Sequence des nœuds exécutés, après
-	// Ses pistes PlayOnTarget (ExecuteOnTargetTrack, mise à jour FUN_006615f0) : à leur instant d'entrée, le nœud
-	// visé (chemin relatif) est joué par la cible du piéton (FUN_004d5980, un piéton : FUN_005f4500), une seule fois.
-	// FUN_006615f0 (lue à l'assembleur de 0x6615f0 à 0x66164f) est la mise à jour : sans cible (le +0xa0 du composant de visée
-	// +0x1c8 du piéton du contexte, FUN_004d5980) ou si ce n'est pas un piéton, elle rend vrai et la piste réessaie à l'image
-	// suivante ; sinon la cible joue le nœud (FUN_005f4500, son contrôleur +0x2e0 + 0x258) et la piste meurt. `noeud` : le nœud
-	// résolu au lancement ; SansCible le remet en attente.
-	struct SurCible { float entree; std::string chemin; bool fait; const CActionNode *noeud = nil; };
-	void SansCible(const CActionNode *n) { for(SurCible &c : surCible) if(c.fait && c.noeud == n) c.fait = false; }
+	// Ses pistes PlayOnTarget et ExecuteOnTarget. **Le registre des pistes (0x6517a3 … 0x6517d6 et 0x653d68) donne le nom
+	// « PlayOnTarget » (0x93b3b0) au créateur 0064aa20 : TargetPlayTrack (table 0x93816c), et « ExecuteOnTarget » (0x93a768) à
+	// 0064aec0 : ExecuteOnTargetTrack (table 0x938314)** ; l'outil prenait PlayOnTarget pour la seconde jusqu'au 12.12.
+	// - PlayOnTarget : le lancement FUN_005f7c70 (lu à l'assembleur de 0x5f7c70 à 0x5f7d1d) range le contexte (+0x2c), résout
+	//   le nœud visé (+0x18, FUN_005f4e30 avec la clé du contexte) : faux sans lui ; la cible est **le partenaire de prise**
+	//   (+0x155c du piéton du contexte), et sans lui la piste rend vrai sans rien faire (aucun nouvel essai : le lancement
+	//   n'a lieu qu'une fois). Avec lui : FUN_004742f0(1, l'octet +0x29) sur le partenaire, sa clé de contexte empilée
+	//   (FUN_005f3700 sur +0x300) si elle n'est pas déjà la nôtre, puis, l'octet +0x28 (40) levé, ses pistes ajoutées
+	//   (FUN_005f4a50 → FUN_005f4960), sinon le nœud joué (FUN_005f48f0, puis FUN_005f3fb0(0, 0) : ses pistes lancées tout de
+	//   suite) ; vrai.
+	// - ExecuteOnTarget (mise à jour FUN_006615f0, lue de 0x6615f0 à 0x66164f) : à son entrée, sans cible (le +0xa0 du composant
+	//   de visée +0x1c8 du piéton du contexte, FUN_004d5980) ou si ce n'est pas un piéton, elle rend vrai et réessaie à
+	//   l'image suivante ; sinon la cible joue le nœud (FUN_005f4500, son contrôleur +0x2e0 + 0x258) et la piste meurt.
+	// `noeud` : le nœud résolu au lancement ; SansCible remet une ExecuteOnTarget en attente.
+	struct SurCible { float entree; std::string chemin; bool fait; const CActionNode *noeud = nil;
+	                  bool executer = false;   // ExecuteOnTarget
+	                  bool ajouter = false;    // PlayOnTarget, l'octet 40 (+0x28) : les pistes ajoutées à la cible
+	                  bool cri = false;        // PlayOnTarget, l'octet 41 (+0x29), passé à FUN_004742f0
+	};
+	void SansCible(const CActionNode *n) { for(SurCible &c : surCible) if(c.fait && c.executer && c.noeud == n) c.fait = false; }
 	std::vector<SurCible> surCible;
-	std::vector<const CActionNode *> pourCible;   // les nœuds à faire jouer à la cible, rendus par Avancer (vidés à chaque image)
+	std::vector<SurCible> pourCible;   // les nœuds à faire jouer à la cible, rendus par Avancer (vidés à chaque image)
 	// Ses pistes Collision (CollisionTrack, table 0x92decc ; mise à jour FUN_005f9e70), y compris celles du nœud qu'une
 	// piste Execute fait jouer à côté (« ./Collision » sous HeavyAttacks) : le coup porte entre +0x18 (24) et +0x1c
 	// (28) du temps du nœud. Le moteur cherche alors le contact entre les sphères des os de l'attaquant et les

@@ -256,6 +256,12 @@ struct CScriptPed {
 	int partenaireSocial = -1;
 	uint8 drapeauxSociaux = 0;
 	int cibleDePrise = -1;       // +0x155c, PedSetGrappleTarget (0x474360) : le partenaire de prise, -1 sinon
+	// +0x1559 : tenu dans la prise. FUN_004742f0 (lue à l'assembleur de 0x4742f0 à 0x47434e ; ecx = le piéton, un octet, un
+	// second octet) le pose à la valeur du premier ; s'il est levé et que le piéton a un partenaire (+0x155c), le second
+	// octet levé appelle 005a5880(0xcf4378, piéton, 1, 0x19) si +0x1348 est nul et 00592390(0xcf4274, piéton, 1) si +0x143c ne
+	// l'est pas (non suivis), puis le partenaire perd le sien. Lu par 004812d0 (0x481380) : levé avec +0x40 nul, +0x40 passe à 1
+	// et la mise à jour du piéton s'arrête là (non suivi dans l'outil).
+	bool tenu = false;
 	CObjectifPieton objectifs[SCRIPT_PED_OBJECTIFS];   // +0x5f8, la file des objectifs
 	int nombreObjectifs = 0;     // +0x648
 	// Le composant de combat (+0x668, son piéton en +0) : la zone de combat où le piéton s'est placé autour de sa cible
