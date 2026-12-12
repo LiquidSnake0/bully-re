@@ -147,54 +147,58 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             0. **le prochain chantier : la parade des piétons contre le coup reçu par HitTreeBase (a), puis la prise de 1_02 par sa
-                Collision (b)**. **L'eau, les pistes ajoutées d'un nœud, PlayOnTarget, Play, la prise qui porte, la chute : faits le
-                12.12 (séance 1) ; les hauteurs du sol, la pose des piétons, l'allié qui passe avec le joueur, LiquidLevel,
-                FindSurface et SeekToSurface : faits le 12.12 (séance 2)** (voir « Fait »). Dans l'ordre :
-                a. **le coup reçu** (0047b810, lu de 0x47c40a à 0x47c56e, non refait) : sans nœud de coup donné et avec +0x4b8 du
-                   composant (0x1b649b4, HitTreeBase), le relais au partenaire de prise (de 0x47c41d à 0x47c510), puis, sans nœud joué
-                   (+0x268), la descente de l'arbre +0x4b0 (FUN_005f4490), puis la descente de HitTreeBase sur le contexte +0x300 et
-                   ses pistes ajoutées (FUN_005f4960). L'outil fait entrer la cible dans /Global/HitTree (ou GroundAndWallHits/On_Ground)
-                   tout de suite. **Réessayé le 12.12 (séance 2), défait, la cause trouvée** : le même essai (Poser sans nœud joué, puis
-                   AjouterPistes de la descente de HitTreeBase) redonne 5 missions sur 8 (1_03 aux briques : le joueur mort à 152,62 s ;
-                   1_05 et 1_07 ne finissent pas). La descente rend bien DEFAULT/DEFAULT (#1fa5b359/#1fa5b359 : son Opportunity
-                   ../../../../ vers HitTree, priorité 10) et les dégâts passent une image plus tard (13,66 → 13,70 s). **Ce qui bloque :
-                   un bully qui pare ne sort plus de sa parade.** Dans 1_05, dès 30,49 s, le piéton 2 joue
-                   /Global/Actions/Defence/#10ccdd41/#10ccdd41, puis …/BlockHits/#2f4befd2/#00130037 à chaque jab : l'Opportunity de
-                   ce nœud (« ../../ », priorité 20) l'emporte sur celle de HitTreeBase (10), le coup ne porte plus (aucun « 2 subit »
-                   jusqu'à la fin) ; de même le piéton 10 de 1_07 (dès 117,58 s, 24 fois) et le piéton 1 de 1_03 aux briques (dès
-                   61,18 s, 58 fois). C'est sans doute le jeu (une parade arrête les jabs) : **la commande `--battre` doit casser la
-                   parade comme un joueur** (HitTree/standing/BlockHits/Breaker : « si AttackerConditionGroup(MePlaying …) », la
-                   condition non lue ; le coup lourd ou la prise), en le justifiant par l'arbre de Defence (pas dans les dumps de la
-                   séance : à lire). Autre écart vu : le joueur relevé (HitTree/Standing/PostHit/BellyUp/BellyUpGetUp) descend dans
-                   DEFAULT/#708a1524/#6f77a84c (« si PedFlags NOT … ») : DamageHandle 24=1, KnockOuts si NOT MePlaying, et le SPAWN
-                   Uninterrupable_Hits/#00130037/#62d1bf1c (HIT_KO_COLLPASE_R) à 28,38 s dans 1_05 ; quel PedFlags, non lu. Le
-                   code de l'essai : dans la boucle des coups de `outils/lancer_lua.cpp`, à la place de `v.Entrer(arbres, arbreCoups,
-                   …)`, `CNoeudsGlobaux::Resoudre`, `v.Poser(arbres, v.arbre, …)` si `v.joue == nil`, puis
-                   `v.AjouterPistes(arbres, arbres.Choisir(gc.coups, juge), t, &juge)` ;
-                b. **la prise de 1_02 par sa Collision** : FUN_005f9e70 pose les partenaires au contact d'une prise (c55d1a1), mais la
-                   commande de 1_02 joue …/GrappleAttempt/GrappleSuccess/GIVE@54 par la manette. Essayé : --jouer …/GrappleAttempt@54
-                   mène le joueur dans /Global/TrainingPlayer/Default/#1fa5b359 (54,48 s), sans Collision. Quand la prise portera,
-                   retirer la règle de l'outil de PlayOnTarget (la cible verrouillée sans partenaire, 2b8ddb7 : sans elle 1_02 échoue à
-                   74,75 s) ;
-                c. **IsSwimming : ses deux conditions et sa piste sont faites le 12.12** (7985ff9, 05b53e0, 2553cb4). LiquidLevel
-                   (#180a6de0) a le seuil −1 et l'opérateur 4 : au moins 1 m sous la surface ; les piétons « dans l'eau » de l'outil
-                   sont à z = 0 avec le niveau 0, elle reste fausse et FindSurface n'est pas atteinte. Reste : **les piétons dans une
-                   autre zone que la zone visible** (la vraie cause des piétons « dans la mer » : dans 1_02, 2, 3 et 4 sont créés à
-                   (−634 ; −313 ; 0), l'intérieur de l'école, quand la zone visible est 0). 004812d0 compare la zone du piéton à 0xbd1008
-                   en 0x481437 et, de 0x4813ab à 0x4815c4 (piéton non joueur, l'octet +0x1570 à 2, pas d'entité de sol +0x1758), cherche
-                   un sol par FUN_00463450 (drapeaux 9) au-dessus et au-dessous (0x4814c9, 0x481519 ; les réels 0xcf311c et 0x900170 par
-                   0041a460) et, sans sol, fige le piéton (+0x40 à 0, le bit 2 de +0x1e24 baissé, +0x1358 à 1, +0x15e8…) : lu en partie,
-                   non refait ; d'où vient la zone du piéton (son champ), non cherché. Restent aussi : 004a4eb0 (aller au point de
-                   SeekToSurface, 332 octets), 004996f0 / 00499530 (la laisse), 005eb050 (le maillage), 0041a800 (la distance) ;
-                d. **la chute** (ChuteDuPieton, FUN_00473a70, non branchée) : **le sol est fait le 12.12** (FUN_00463560, src/collision/
-                   Sol.h ; dans l'outil, `LigneVerticaleOutil`). Restent : +0x1324 (le piéton en l'air) est posé par 00481f20 (5 656
-                   octets) : 1 en 0x483103 quand la sonde du sol 0047fdb0 (0x48294e) échoue et qu'un mot local (+0x18) n'est pas nul
-                   ou que 00476c20 (90 octets, PedMePlaying) est vraie, ou que la seconde sonde (0x482a15) échoue aussi ; 0 en 0x4830e2
-                   et 0x4830f0 ; +0x18b0 est la hauteur du piéton tant que +0x1324 est
-                   nul (004812d0, lu de 0x48182b à 0x481854 : sinon ChuteDuPieton), 0 en 0x4750d6 ; les seuils sont les réels +0x100 et
-                   +0x104 de PlayerButes (DAT_020c88b8, la piste lue par `CActionBank::Butes("PlayerButes", …)` dans l'outil : les
-                   attributs 256 et 260, valeurs non lues). 0047fdb0 (453 octets) appelle le balayage 0046c4b0 (Balayes.h) ;
+             0. **le prochain chantier : la prise de 1_02 par sa Collision (b), puis le relais au partenaire de prise du coup reçu
+                (a)**. **Le coup reçu par HitTreeBase et la parade cassée, MissionCanLaunch, le piéton sans sol de 004812d0, le saut
+                (00476c20) : faits le 12.12 (séance 3)** (voir « Fait »). Dans l'ordre :
+                b. **la prise de 1_02 par sa Collision, à finir**. Ce qui marche depuis la séance 3 (essai, e82f686) : dans la
+                   commande de 1_02, `--suivre 1,0.8@53 --viser 1@53.9 --tenir 3,0.1@54` à la place de `--jouer
+                   $G/GrappleAttempt/GrappleSuccess/GIVE@54` (et `--tenir 3,0.1@60` à la place de GIVE@60) : le joueur entre dans
+                   TrainingPlayer/Attacks/Grapples/Grapples/GrappleAttempt (MissionCanLaunch jugée), l'Execute ajoute les pistes de
+                   Actions/Grapples/Front/Grapples/GrappleAttempt/PLAYER, la Collision porte à 54,12 s et pose les partenaires.
+                   Écartés : `--demander 3@54` (la demande de 0,25 s fait redescendre l'arbre du joueur à chaque image,
+                   CActionController::Avancer : DEFAULT et GrappleAttempt alternent) ; sans `--suivre`, le coup « manque 1, dans
+                   son dos ». **Ce qui bloque** : avec ces deux prises et la règle de PlayOnTarget retirée (la cible verrouillée
+                   sans partenaire, outils/lancer_lua.cpp, « Règle de l'outil pour PlayOnTarget »), 1_02 échoue à 89,63 s. La
+                   poussée (PushFwd/RCV à 64,02 s) fait tomber le bully (OnGroundBounce 64,78 s, PostHit/BellyUp/On_Ground 65,17 s)
+                   mais il se relève à l'image suivante (BellyUpGetUp 65,21 s : l'Opportunity « ../BellyUpGetUp [si
+                   ActionNodePlayTimePast] » de On_Ground, vraie, le seuil +0x50 restant -1) ; le stade 7 de F_MonitorTraining1
+                   (1_02.lur, de 398 à 434 : PedIsPlaying(bully, …/BellyUp/On_Ground, true) puis PedSetActionNode(bully,
+                   /Global/1_02/On_Ground)), commencé une seconde après PushFwd/RCV (Wait(1000), de 339 à 361), ne le voit pas à
+                   terre ; le coup de pied au sol de 67 s porte sur un bully debout, la leçon ne passe pas, le combat ne commence
+                   pas. Avant (la prise jouée par GIVE, sans partenaire), le bully restait à terre : il restait « tenu » (PlayOnTarget
+                   pose `tenu`, la TargetGrappleRelease de On_Ground n'a pas de partenaire à lâcher), un artefact. Mesuré aussi :
+                   MePlaying[HitTree] (0x58cc3eb9) du bully à terre rend 1 avec la prise portée, 0 avant. À lire, dans l'ordre :
+                   l'ordre des scripts et des piétons dans une image (0042fd60 : 005db9e0, 00488200…) — si les scripts passent
+                   avant les piétons, le stade 7 voit On_Ground à 65,21 s ; puis l'OpportunityStruggle de On_Ground (80 = 31, 84
+                   = 2 : le bouton 31) et le Spawn …/Reversals/AnyStruggle/WaitForInput, non joués par l'outil. Quand 1_02 passera,
+                   retirer la règle de PlayOnTarget et changer la commande (verif.sh de la séance 2026-12-12c, docs/missions.md) ;
+                a. **le relais au partenaire de prise** (0047b810, de 0x47c41d à 0x47c510, lu, non refait ; DescendreCoupRecu,
+                   src/peds/CoupRecu.h, le saute) : le partenaire P = +0x155c de la cible, si son +0x155c est la cible et +0x1348
+                   nul ; avec l'octet +0x43c du composant de la cible et le 4e argument ([esp+0x58]) égal à [0xbf43e8], ou ce
+                   4e argument égal à [0xbf4344] : relais si le mot +0x466 du composant de P (l'arme du dernier coup) en diffère,
+                   ou s'il est égal et que le réel +0x434 de P est strictement positif ; sinon (autre 4e argument) relais si P
+                   n'est pas l'attaquant ([esp+0x54], le 3e argument). Le relais rappelle l'emplacement 15 (+0x3c) sur P, le premier
+                   argument (les dégâts) à 0 (fldz en 0x47c509) ; les autres arguments, à relire de 0x47c49c à 0x47c50e. Autres
+                   faits sur le coup reçu : le joueur frappé pendant qu'il se relève (BellyUpGetUp lève le drapeau 13 :
+                   SetPedFlags 24=01, 28=13, baissé à l'arrêt, 12 = -1) descend dans HitTreeBase/DEFAULT/#708a1524 (« si
+                   PedFlags[13] … ») : DamageHandle 1, l'Opportunity vers KnockOuts (« si Not MePlaying[0x5d66779] ») et le SPAWN
+                   Uninterrupable_Hits : c'est le jeu (56 fois dans 1_03) ;
+                c. **les piétons hors de la zone visible** : le passage de 004812d0 de 0x4813ab à 0x4815c4 est recréé
+                   (TesterSolDuPieton, src/peds/Pose.h, a897b11) mais **non branché** : il lui faut 005701e0 (lue en pseudo-code :
+                   les entrées 1 à 499 du pool 0xcf306c, l'octet +0x28 levé, un seul bit de zone dans +0, +4, le pavé x de +8 à
+                   +0x10, y de +0x14 à +0xc), un pool que l'outil n'a pas (créé en 0x57048c ; chercher ce qu'il tient : les pavés
+                   de collision par zone, supposé). Les piétons « dans la mer » de 1_02 (2, 3, 4 à (−634 ; −313 ; 0), la zone de
+                   l'école, la zone visible 0) seraient trouvés par 005701e0 et ne seraient pas figés : leur cause est ailleurs
+                   (d'où vient la zone d'un piéton, non cherché). Restent aussi : 004a4eb0 (aller au point de SeekToSurface, 332
+                   octets), 004996f0 / 00499530 (la laisse), 005eb050 (le maillage), 0041a800 (la distance) ;
+                d. **la chute** (ChuteDuPieton, FUN_00473a70, non branchée) : les seuils sont lus (PlayerButes de Globals.cat :
+                   +0x100 = 2, +0x104 = 0,4) ; FUN_00476c20 est recréée (SauteOuGrimpe : Jump, JumpActions, WallClimb, le mot
+                   +0x548). Restent : +0x1324, posé à 1 en 0x483103 (après « test +0x1e24, 1 » en 0x4830fc, où 00481f20 saute quand
+                   la sonde 0047fdb0 de 0x48294e échoue et que [esp+0x18] n'est pas nul ou que FUN_00476c20 est vraie, ou quand la
+                   seconde sonde de 0x482a15 échoue : elle part du z plus la méthode +0x70 du piéton fois le double 0x90cee0), à 0
+                   en 0x4830e2 et 0x4830f0 ; la sonde 0047fdb0 (453 octets, lue le 12.12 séance 3 : sans +0x15f8, 0047ab70 puis,
+                   sans l'octet du 5e argument, 0047af60 ; après chacune qui touche, 0046a920 sur le 4e argument quand son réel
+                   +0x24 dépasse [0x9009b8] ; avec +0x15f8, la liste +0x178 balayée par 0046c4b0) : 0047ab70 et 0047af60 non lues ; +0x18b0 ;
                 e. **la sortie de l'outil qui changeait avec sa construction : faite le 06.12** (3e8ce91, voir « Fait ») ;
              1. **la rotation de l'image : faite le 29.11** (voir « Fait »). 006b6900 est recréée (`AgrRotationImage`,
                 `AgrDeplacementRotation`, src/anim/Agr.h) et branchée (`DeplacementDuLecteur`) ; la rotation atteint
@@ -511,6 +515,17 @@ chantier. Un point fini passe en bas, avec son commit.
 
 ## Fait
 
+- Le coup reçu par HitTreeBase et la parade cassée, MissionCanLaunch, le piéton sans sol, le saut (12.12, séance 3 ; 5fdb8c6,
+  e82f686, a897b11, 1af32fa). **La fin de 0047b810** (`DescendreCoupRecu`, src/peds/CoupRecu.h ; lue de 0x47c40a à 0x47c56e) :
+  sans nœud joué la descente de l'arbre, puis les pistes de la descente de HitTreeBase ajoutées ; l'outil y passe au lieu
+  d'entrer dans /Global/HitTree. **--battre casse la parade** comme l'arbre le veut : Breaker (« si
+  AttackerConditionGroup(MePlaying[HeavyAttacks]) », et « si TargetPlaying[HeavyAttacks] » dans Block.cat), le coup lourd par le
+  bouton 2 tenu une demi-seconde (RELEASE à 0,4667 s, JAB avant 0,2 s) ; la poursuite d'un combat finit avec sa fenêtre. 18
+  parades cassées dans 1_03, 8 dans 1_05, 3 dans 1_07 ; 1_05 à 180,44 s. **MissionCanLaunch** (FUN_005fcd90, l'octet +0x74c du
+  gestionnaire, levé seulement par 006a8650 au lancement depuis le marqueur) : la prise de TrainingPlayer s'ouvre au bouton 3
+  (essai de 1_02, la Collision de GrappleAttempt porte à 54,12 s). **Le piéton sans sol de 004812d0** (de 0x4813ab à 0x4815c4,
+  `TesterSolDuPieton`, src/peds/Pose.h, avec FUN_0041a460, FUN_004301d0, FUN_00477660 ; test_marche ; non branché).
+  **FUN_00476c20** (`SauteOuGrimpe`, src/peds/Nage.h ; test_actionbank) ; les seuils de la chute lus (2 et 0,4).
 - Les hauteurs du sol et ce qui s'en sert (12.12, séance 2 ; 8e652bf, e1f7847, 6b4e032, 3f16d4f, 7985ff9, 05b53e0, 2553cb4,
   9853444). **FUN_00463560** (`HauteurDuSol`, src/collision/Sol.h) : la ligne verticale 00462870 (non recréée, un argument) de z
   à z − 100, le z du point plus **FUN_00473680** ((1 − n.z) × 0,43, `DecalageDePente`) ; **FUN_00463450** (le z du point, sans

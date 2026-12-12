@@ -2265,3 +2265,36 @@ commits de moteur et celui-ci (le message de lancement en demandait neuf).
 - **Chronos** : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 61,25 s, `1_05` à
   185,62 s, `1_06_01` à 61,81 s et `1_07` à 151,90 s, réussies à chaque commit, 0 mort du joueur, inchangés depuis le départ.
 - **Bilan** : 1 415 fonctions recréées (9,3 % du code), 2 335 comprises (13,8 %).
+
+## 12.12.2026, séance 3 (de 18 h 28 à 19 h 05)
+
+Le chantier : le point 0 de « Suite, dans l'ordre » de `docs/suite.md`. Le point a (la parade contre le coup reçu par
+HitTreeBase) est fait ; le point b (la prise de 1_02 par sa Collision) avance mais bloque sur la leçon des coups au sol ; c et d
+reçoivent chacun une recréation. Quatre commits de moteur et celui-ci (le message de lancement en permettait neuf) : le contexte
+devenait lourd après les essais de la prise.
+
+- **Le coup reçu et la parade** (5fdb8c6) : la fin de 0047b810 recréée (`DescendreCoupRecu`, src/peds/CoupRecu.h), l'outil y
+  passe ; `--battre` casse la parade par le coup lourd, lu dans les arbres (Breaker attend HeavyAttacks ; RELEASE de la charge à
+  0,4667 s, JAB avant 0,2 s) ; la poursuite d'un combat finit avec sa fenêtre (sans cela 1_03 aux briques ne finissait pas).
+  1_05 : le piéton 2 pare à 30,95 s, Breaker à 31,52 s, il tombe à 39,80 s.
+- **MissionCanLaunch** (e82f686) : FUN_005fcd90, l'octet +0x74c du gestionnaire des missions. Essai : la prise de 1_02 au bouton
+  3 porte par sa Collision (54,12 s) ; la commande n'est pas changée (1_02 échoue à 89,63 s, voir `docs/suite.md`, point 0 b).
+- **Le piéton sans sol** (a897b11) : 004812d0 de 0x4813ab à 0x4815c4, avec FUN_0041a460, FUN_004301d0, FUN_00477660
+  (test_marche) ; les deux sondes sont en diagonale (x ± r, y ± r), pas au-dessus et au-dessous comme le disait la suite.
+- **Le saut** (1af32fa) : FUN_00476c20 (test_actionbank) ; les seuils de la chute lus dans PlayerButes (2 et 0,4).
+- **Mes erreurs** : (1) une première version de `MissionBank.h` citait le créateur 0x63a9c0 et FUN_006acfa0, comptés comme
+  recréés (1 418 au lieu de 1 416), corrigée avant le commit ; de même 0x85c6ca et 0x85c4d0 (rand et la racine) écrits nus
+  avant le commit de Pose.h ; (2) des traces de débogage (DBG_EXEC) ajoutées dans ActionController.cpp pendant l'essai de la
+  prise, retirées avant tout commit (le fichier est revenu à l'identique) ; (3) la règle de PlayOnTarget retirée pour l'essai,
+  remise avant le commit ; (4) la première version de la charge du coup lourd attendait 1,5 s après chaque charge (sans
+  justification) : remplacée par le pas des jabs après le lâcher.
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque commit : 1 415, 1 416, 1 418, 1 419.
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; l'index lu par Python ; `verif.sh` copié de
+  la séance 2 (son dossier et `-j24`) ; l'outil du premier commit reconstruit à part dans le dossier temporaire pour comparer les
+  deux prises ; `tools/cat.py` sur HitTree, Block, Player, TrainingPlayer, Grapples et Globals ; `tools/lur.py` sur 1_02.lur. REA
+  amont : pas demandé.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,32 s (aux briques 148,17 s), `1_04` à 61,25 s, `1_05` à
+  180,44 s, `1_06_01` à 61,81 s et `1_07` à 152,13 s, réussies à chaque commit, 0 mort du joueur. Changés au premier commit
+  (1_03 146,12 → 146,32 s, aux briques 147,97 → 148,17 s, 1_05 185,62 → 180,44 s, 1_07 151,90 → 152,13 s : les combats contre
+  des bullies qui parent), inchangés ensuite.
+- **Bilan** : 1 419 fonctions recréées (9,3 % du code), 2 340 comprises (13,8 %).
