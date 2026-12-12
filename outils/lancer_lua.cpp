@@ -1508,9 +1508,14 @@ struct CJugeOutil : CJugeAction {
 		if(type == kJeton) return pietons.TientJeton(ped);
 		static const uint32 kDroitsPris = ActionHash("IsTargetAttackRightsTaken");
 		if(type == kDroitsPris) return pietons.DroitsPrisSurCible(ped);
+		// OnVehicleOfClass (ConditionOnVehicleOfClass, table 0x936ed0, créateur 00646c10 sous le nom 0x9395ac ; l'évaluation
+		// FUN_00600630, lue à l'assembleur de 0x600630 à 0x600669) : faux sans véhicule (+0x1554 du piéton du contexte) ou si
+		// son genre (+0x108 & 7) n'est pas 2 ; sinon la classe que rend 004cade0 sur le véhicule, comparée au mot +4 de la
+		// condition. Sans véhicules dans l'outil : fausse.
 		static const uint32 kVelo = ActionHash("OnBike"), kVoiture = ActionHash("InCar"),
-		                    kVoitureVisee = ActionHash("TargetVehicleCar"), kVeloVise = ActionHash("TargetVehicleBike");
-		if(type == kVelo || type == kVoiture || type == kVoitureVisee || type == kVeloVise) return 0;
+		                    kVoitureVisee = ActionHash("TargetVehicleCar"), kVeloVise = ActionHash("TargetVehicleBike"),
+		                    kVehiculeClasse = ActionHash("OnVehicleOfClass");
+		if(type == kVelo || type == kVoiture || type == kVoitureVisee || type == kVeloVise || type == kVehiculeClasse) return 0;
 		// Le POI d'un piéton (+0x1d24 : le point d'intérêt qu'il occupe, posé par FUN_004730b0, vidé par la remise FUN_00474f50,
 		// FUN_00479440 et PedClearPOIForAllPeds ; son genre en +0x70). IsHangingOut (ConditionIsHangingOut 0x936d4c,
 		// FUN_005ffb90) : un POI du genre 2 ; HavePOI (0x936b44, FUN_005ffcd0, lue à l'assembleur de 0x5ffcd0 à 0x5ffcf0) : un POI
