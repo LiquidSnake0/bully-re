@@ -3,6 +3,7 @@
 #include "collision/Marche.h"
 #include "collision/Balayes.h"
 #include "collision/ModelePieton.h"
+#include "collision/Sol.h"
 #include <cmath>
 #include <functional>
 #include <cstdio>
@@ -35,6 +36,26 @@ main(void)
 	Verifier(!m.Sol(50, 50, 1, 10, &z), "rien hors du monde");
 	Verifier(m.Sol(-7, 0, 5, 10, &z) && fabsf(z - 1.0f) < 1e-3f, "rampe à mi-hauteur : z = 1");
 	Verifier(m.Sol(0, 6, 5, 10, &z) && fabsf(z - 1.0f) < 1e-4f, "sommet du rocher : z = 1");
+	// FUN_00463560 et FUN_00473680 (src/collision/Sol.h), la ligne verticale (00462870) tenue par le sol de l'outil.
+	{
+		auto ligne = [&](const CVector &d, float fin, uint32, CContactSol &c) {
+			float zs; CVector n;
+			if(!m.Sol(d.x, d.y, d.z, d.z - fin, &zs, &n)) return false;
+			c.point = CVector(d.x, d.y, zs); c.normale = n; c.fraction = (d.z - zs) / (d.z - fin);
+			return true;
+		};
+		bool t = false;
+		Verifier(DecalageDePente(1.0f) == 0.0f && DecalageDePente(0.0f) == 0.43f, "FUN_00473680 : 0 sur un sol plat, 0,43 sur un mur");
+		Verifier(HauteurDuSol(0, 0, 1, &t, 0xb, ligne) == 0.0f && t, "FUN_00463560 : le sol plat à z = 0");
+		float h = HauteurDuSol(-7, 0, 5, &t, 1, ligne);
+		Verifier(t && fabsf(h - (1.0f + (1.0f - 3.0f / sqrtf(10.0f)) * 0.43f)) < 1e-5f, "FUN_00463560 : la rampe, z = 1 plus (1 - n.z) × 0,43");
+		printf("  FUN_00463560 : sur la rampe (pente 1/3), le sol rendu est %.6f (le point à 1, la normale en z %.6f)\n", h, 3.0f / sqrtf(10.0f));
+		t = true;
+		Verifier(HauteurDuSol(50, 50, 1, &t, 0xb, ligne) == 0.0f && !t, "FUN_00463560 : rien hors du monde, 0 et l'octet à 0");
+		Verifier(HauteurDuSol(0, 0, 150, &t, 0xb, ligne) == 0.0f && !t, "FUN_00463560 : le sol à plus de 100 m sous le point n'est pas vu");
+		Verifier(HauteurDuSol(0, 0, 99.5f, nullptr, 0xb, ligne) == 0.0f, "FUN_00463560 : sans octet, le sol à 99,5 m");
+		Verifier(HauteurDuSol(0, 6, 5, &t, 0xb, ligne) == 1.0f && t, "FUN_00463560 : le sommet du rocher, normale verticale");
+	}
 
 	// Chute puis appui au sol.
 	CMarcheur p; p.pos = CVector(0, 0, 3);
