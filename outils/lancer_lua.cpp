@@ -428,6 +428,7 @@ static int SurMission(uint32 hachage);
 // créateur 0x63a140 → FUN_006a7d50) ; la mission +4 a au moins une réussite (CMissionBank::Evaluer).
 // MissionUnlocked (CMissionUnlockedCond 0x941778, FUN_006a72a0) : la mission +4 a réussi ou a été forcée (MissionForceCompleted).
 static int ConditionMission(uint32 type, const uint32 mots[6]);
+static int MissionPeutLancer(void);
 // PedIsInOutfit (ConditionPedIsInOutfit 0x936c50, FUN_005fbf70 : ecx = 0x20c5f70, puis FUN_006ca890(+4)) : la tenue que le
 // joueur porte a le nom haché +4, quel que soit le piéton jugé.
 static int ConditionTenue(uint32 nom);
@@ -848,6 +849,8 @@ struct CJugeOutil : CJugeAction {
 		if(type == kTenue) return ConditionTenue(mots[0]);
 		static const uint32 kCondMission = ActionHash("MissionCond"), kDebloquee = ActionHash("MissionUnlocked");
 		if(type == kCondMission || type == kDebloquee) return ConditionMission(type, mots);
+		static const uint32 kPeutLancer = ActionHash("MissionCanLaunch");
+		if(type == kPeutLancer) return MissionPeutLancer();
 		if(type == kArmeInit) return moi && moi->armeInit == -1.0f;
 		if(type == kConversation) return 0;
 		// WeaponDesiredIsEquiped (FUN_0065b5b0) : sans arme voulue, vrai ; sinon l'objet arme (+0x1d0) doit en avoir le
@@ -1753,6 +1756,9 @@ static struct {
 	CEtatMissions etat;                  // le mot +2 de chaque entrée (réussites) et l'heure, que les conditions lisent
 	bool deplacerJoueur = true;          // SystemShouldMovePlayer : vrai une fois à la nouvelle partie
 } gestionnaire;
+
+static int
+MissionPeutLancer(void){ return gestionnaire.etat.JugerPeutLancer(); }   // MissionCanLaunch, FUN_005fcd90
 
 static int
 ConditionMission(uint32 type, const uint32 mots[6])
@@ -9657,6 +9663,7 @@ static void
 AvancerGestionnaire(lua_State *L)
 {
 	static std::set<std::string> coronasAbsents;
+	gestionnaire.etat.DebutImage();   // 006adc70 : l'octet +0x74c remis à 0 à chaque image, avant FUN_006ad130
 	if(!gestionnaire.actif) return;
 	if(gestionnaire.activees.size() != banque.missions.size()) gestionnaire.activees.assign(banque.missions.size(), false);
 	if(gestionnaire.etat.reussites.size() != banque.missions.size()) gestionnaire.etat.reussites.assign(banque.missions.size(), 0);
@@ -9691,6 +9698,7 @@ AvancerGestionnaire(lua_State *L)
 		float r = m.coronaDemiCote;
 		if(!PaveContient(j, pt->pos, r, r, r, true)) continue;
 		printf("%6.2f s  gestionnaire : le joueur est dans le pavé de %.0f m du corona %s (%d), %s démarre\n", maintenant / 1000.0, r, m.corona.c_str(), h, NomMission(m));
+		gestionnaire.etat.LanceParMarqueur();   // 006a8650, 0x6a88d9 : MissionCanLaunch vraie jusqu'à l'image suivante
 		LancerMission(L, (int)i, NomMission(m));
 	}
 }
