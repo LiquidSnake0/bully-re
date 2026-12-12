@@ -669,6 +669,14 @@ main(void)
 			VERIF(TrouverSurface(s, CVector(10, 25, 5), 10.0f, false, 9, hasard, oui, maillage, ligne) && tirage == avant);   // gardé
 			VERIF(!TrouverSurface(s, CVector(10, 45, 5), 10.0f, false, 8, hasard, oui, maillage, ligne) && tirage == avant + 2);
 			printf("  FindSurface (FUN_00603560) : le point tiré à (%.0f, %.0f), gardé à 5 m, retiré à 15 m (une autre surface : faux)\n", 10.0, 30.0);
+			// SeekToSurface (FUN_00629400) : vers le point gardé, posé sur le sol de FUN_00463560 ; refusé, la surface est oubliée.
+			s.trouvee = true; s.point = CVector(10, 30, 5);
+			CVector vise(0, 0, 0);
+			auto ligneSol = [](const CVector &d, float, uint32 dr, CContactSol &c) { c.point = CVector(d.x, d.y, 2); c.normale = CVector(0, 0, 1); return dr == 1; };
+			VERIF(SeekToSurface(s, ligneSol, [&](const CVector &q){ vise = q; return true; }) && vise.z == 2.0f && vise.y == 30.0f && s.trouvee);
+			VERIF(!SeekToSurface(s, ligneSol, [&](const CVector &){ return false; }) && !s.trouvee);
+			VERIF(!SeekToSurface(s, ligneSol, [&](const CVector &){ return true; }));
+			printf("  SeekToSurface (FUN_00629400) : le piéton va au point gardé, posé au sol à z = %.0f ; refusé, la surface est oubliée\n", vise.z);
 		}
 		// Une Opportunity hors de l'arbre posé mais dans l'arbre global de son porteur fait passer : un piéton tombé dans
 		// HitTree/Standing/PostHit/BellyUp/On_Ground se relève (../BellyUpGetUp) même si son arbre est Fight_Tutorial.

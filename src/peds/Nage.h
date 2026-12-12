@@ -158,3 +158,22 @@ TrouverSurface(CSurfaceTrouvee &s, const CVector &pos, float rayon, bool parMail
 	s.trouvee = ChercherSurface(pos, surface, rayon, &s.point, parMaillage, hasard, laisse, maillage, ligne);
 	return s.trouvee;
 }
+
+// SeekToSurfaceTrack (la table 0x935908), la piste SeekToSurface du nœud /Global/AI/InLiquid/IsSwimming. Sa mise à jour, l'emplacement
+// 3, FUN_00629400 (210 octets, ecx = la piste, ret 4 ; lue à l'assembleur de 0x629400 à 0x6294cf) : le piéton du contexte de son
+// contrôleur (+0x18 de la piste, puis +8) ; l'octet +0x50c (la surface de FindSurface) baissé : 0 ; sinon le point +0x510,
+// FUN_00463560(x, y, z + 1 (0x8ff1d8), &trouvé, 1) et, s'il y a un sol, z = ce sol (sinon z du point) ; puis 004a4eb0 (non lue,
+// sur +0x654 du piéton) avec ce point, 0x1c, 1, 0,3 (le réel 0x911e30), 0 et 0 : vrai, la piste rend 1 ; faux, l'octet +0x50c
+// est baissé et la piste rend 0. `allerVers(point)` tient lieu de 004a4eb0.
+template<class L, class A>
+inline bool
+SeekToSurface(CSurfaceTrouvee &s, L &&ligne, A &&allerVers)
+{
+	if(!s.trouvee) return false;
+	bool trouve = false;
+	float sol = HauteurDuSol(s.point.x, s.point.y, (float)((double)s.point.z + 1.0), &trouve, 1, ligne);
+	CVector but(s.point.x, s.point.y, trouve ? sol : s.point.z);
+	if(allerVers(but)) return true;
+	s.trouvee = false;
+	return false;
+}
