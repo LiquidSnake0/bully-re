@@ -25,7 +25,7 @@ posséder le jeu (Steam ou disque).
 
 ## Avancement
 
-**9,3 % du code de `bully.exe` recréé** (1418 fonctions sur 20 819), 13,8 % compris
+**9,3 % du code de `bully.exe` recréé** (1419 fonctions sur 20 819), 13,8 % compris
 (code, documentation, noms). Le détail par sous-système est dans
 [docs/avancement.md](docs/avancement.md), régénéré à chaque commit par
 `tools/avancement.py`.

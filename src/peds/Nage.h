@@ -66,11 +66,23 @@ NageDuPieton(const CActionBank &b, const CNoeudsGlobaux &g, bool dansLEau, bool 
 	return r;
 }
 
+// FUN_00476c20 (90 octets, ecx = le piéton ; lue à l'assembleur de 0x476c20 à 0x476c79 ; appelée par 0047a5b0, 00481f20, 00489140,
+// 0053e760 et 00628ea0) : faux si le mot +0x548 n'est pas nul ; sinon vrai si PedMePlaying(1, 1) (FUN_005f46a0 sur le contrôleur
+// +0x258 du composant +0x2e0) l'est pour l'un des trois noms posés par 00617ad0 : 0x1b652b8 « Jump » (0x90e53c, en 0x617c1f),
+// 0x1b652bc « JumpActions » (0x932a3c, en 0x617c2e), 0x1b652c0 « WallClimb » (0x9329b8, en 0x617c3d). 00481f20 s'en sert pour
+// lever +0x1324 (le piéton en l'air) quand la sonde du sol échoue (0x482968).
+inline bool
+SauteOuGrimpe(const CActionBank &b, const CActionNode *joue, int32 mot548)
+{
+	if(mot548 != 0) return false;
+	return b.JoueNom(joue, "Jump") || b.JoueNom(joue, "JumpActions") || b.JoueNom(joue, "WallClimb");
+}
+
 // FUN_00473a70 (278 octets, lue à l'assembleur de 0x473a70 à 0x473b85 ; ecx = le piéton, appelée par 004812d0) : la chute.
 // Rien si la vitesse en z (+0x12c) n'est pas strictement négative (fldz, fcomp, test ah,0x41), si l'octet +0x1c98 (mort) est
 // levé ou si +0x1328 n'est pas nul. Avec z la hauteur du piéton (la matrice +0x30, sinon +4), d = +0x18b0 − z doit dépasser
-// le réel +0x104 de la globale [0x20c88b8] (fcompp, test ah,5, jp) ; puis 00463560(x, y, z, &trouvé, 0xb) rend la hauteur
-// du sol sous le piéton (non lue : supposé) ; trouvé, et z − sol dépassant le réel +0x100 de la même globale, la descente
+// le réel +0x104 de la globale [0x20c88b8] (PlayerButes : 0,4, l'attribut 260 de sa piste dans Globals.cat) (fcompp, test ah,5, jp) ; puis 00463560(x, y, z, &trouvé, 0xb) rend la hauteur
+// du sol sous le piéton (non lue : supposé) ; trouvé, et z − sol dépassant le réel +0x100 de la même globale (2, l'attribut 256), la descente
 // de 0x1b649c4 (FallingOppsBase) sur le contexte +0x300 et, si elle rend un nœud, ses pistes ajoutées au contrôleur
 // d'actions (+0x258, FUN_005f4960). Rend vrai quand elles le sont.
 inline bool
