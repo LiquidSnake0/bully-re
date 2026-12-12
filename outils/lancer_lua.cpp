@@ -9597,18 +9597,9 @@ AvancerZones(lua_State *L)
 // le joueur, et un de ses meneurs l'est) passe avec lui si la zone d'arrivée (DAT_00bd1008) est 0, 2, 9 ou 13, s'il a un rappel
 // (+0x141c), ou si FUN_0044e2b0 et l'octet +0x50 du sexe sont faux : FUN_0048af70 le pose, son partenaire de prise lâché
 // (FUN_00477320), FUN_00473d10, sa file d'objectifs vidée (FUN_00470200) et son état d'allié à 1 (+0x318).
-// FUN_0048af70 (ret 4, le piéton en argument ; relue à l'assembleur de 0x48af70 à 0x48b2d6) : le point de base est le point
-// d'arrivée (+0x8c4 de [0x9e4f4c]), copié dans le candidat ; avec +0x153c et le joueur pour premier meneur (00485410 sur +0x2f0),
-// la base devient le joueur décalé de 1,5 fois (0x8ffa08) le vecteur de 004735a0, et le candidat prend, s'il y a un sol,
-// FUN_00463560(base, z + 1 (0x8ff1d8), &trouvé, 1) pour z ; puis, pour i de 1 à 200 (0xc8) : x = base.x + rand() / 32767
-// (0x900ce8) × 6 (0x900978) − 3 (0x900988), puis y de même (deux rand(), 0085c6ca, dans cet ordre), et FUN_00463560(x, y,
-// z du candidat + 1, &trouvé, 1) ; sans sol, tirage suivant ; avec un sol, z du candidat = ce sol, puis à vue (0049e170),
-// hors des zones interdites (0046ee60) et sur le maillage (005eb670) : le candidat est posé (la méthode +0x38 du piéton).
-// Après 200 tirages : 0049d710 (non lue) donne un point, sinon la base ; puis FUN_00463560(z + 1, 1) : z = ce sol s'il y en a un,
-// sinon z + 00465fc0 du piéton (non lue). L'octet levé par le premier test n'est relu qu'après les 200 tirages, où il ne
-// change rien (0x48b1fc : esi vaut 201). L'outil : ni +0x153c, ni vue, ni zones interdites, ni maillage (supposés vrais :
-// le premier tirage qui a un sol est gardé) ; la ligne verticale (00462870) est le sol de l'outil dans la collision de la zone
-// (CMondeCollision::Sol) ; sans sol en 200 tirages, la base et sa hauteur (00465fc0 non lue).
+// FUN_0048af70 : PlacerAllie (src/peds/Pose.h). L'outil : ni +0x153c (la place à la droite du joueur), ni vue (0049e170), ni zones
+// interdites (0046ee60), ni maillage (005eb670), supposés vrais : le premier tirage qui a un sol est gardé ; sans repli (0049d710
+// supposé faux) ; la ligne verticale (00462870) est le sol de l'outil dans la collision de la zone d'arrivée.
 // Les autres piétons (les poursuivants, ceux qu'on efface) ne sont pas suivis.
 // La ligne verticale du jeu (00462870, non recréée) dans l'outil : le sol de l'outil (CMondeCollision::Sol, avec sa normale) dans
 // la collision de la zone, de d.z jusqu'à fin ; les drapeaux ne sont pas suivis. Sans collision de la zone, rien n'est touché.
@@ -9632,24 +9623,11 @@ AmenerLesAllies(int zone, const CVector &arrivee)
 		if(p == nil || p->type == SCRIPT_PED_TYPE_JOUEUR || pietons.PremierMeneur(h) != SCRIPT_PED_JOUEUR) continue;
 		if(!zoneSure) continue;
 		auto ligne = [zone](const CVector &d, float fin, uint32 dr, CContactSol &c) { return LigneVerticaleOutil(zone, d, fin, dr, c); };
-		CVector cand = arrivee;
-		int tirages = 0;
-		bool sol = false;
-		while(tirages < 200 && !sol){
-			tirages++;
-			float dx = (float)((double)RandCrt(graineIA) / 32767.0 * 6.0 - 3.0);
-			cand.x = arrivee.x + dx;
-			float dy = (float)((double)RandCrt(graineIA) / 32767.0 * 6.0 - 3.0);
-			cand.y = arrivee.y + dy;
-			float h = HauteurDuSol(cand.x, cand.y, (float)((double)cand.z + 1.0), &sol, 1, ligne);
-			if(sol) cand.z = h;
-		}
-		if(!sol){
-			cand = arrivee;
-			float h = HauteurDuSol(cand.x, cand.y, (float)((double)cand.z + 1.0), &sol, 1, ligne);
-			if(sol) cand.z = h;
-		}
-		p->pos = cand;
+		bool sol = true;
+		int tirages = PlacerAllie(arrivee, false, CVector(), CVector(), DistanceDuCentreALaBase(0.0f), [](){ return RandCrt(graineIA); }, ligne,
+		                          [](const CVector &){ return true; }, [](const CVector &){ return false; }, [](const CVector &){ return true; },
+		                          [](const CVector &, CVector *){ return false; }, [&](const CVector &q){ p->pos = q; });
+		if(tirages > 200) sol = false;
 		p->cibleDePrise = -1;
 		// FUN_00473d10 après le partenaire de prise lâché (00477320) : la pose au sol, la distance du centre à la base d'un
 		// piéton étant −0 (FUN_00465fc0, la boîte de CTempColModels).

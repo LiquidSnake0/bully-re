@@ -79,6 +79,22 @@ main(void)
 		int a = 1, b = 2;
 		Verifier(ModeleDeCollision<int>(6, true, &a, &b) == &a && ModeleDeCollision<int>(3, true, &a, &b) == &b && ModeleDeCollision<int>(0x0e, false, &a, &b) == &b
 		         && ModeleDeCollision<int>(0x16, true, nullptr, &b) == &b, "FUN_0051ae00 : le modèle +0x80 pour le genre 6 seulement");
+		// FUN_0048af70 : PlacerAllie. Les tirages 32767 puis 0 : (+3, −3) ; le premier tirage tombe sur la marche (x = 3), au sol.
+		{
+			int k = 0; const int tirs[2] = {32767, 0};
+			auto hasard = [&]() { return tirs[k++ & 1]; };
+			auto vrai = [](const CVector &) { return true; }; auto faux = [](const CVector &) { return false; };
+			auto sansRepli = [](const CVector &, CVector *) { return false; };
+			int n = PlacerAllie(CVector(0, 0, 0.5f), false, CVector(), CVector(), 0.0f, hasard, ligne, vrai, faux, vrai, sansRepli, poser);
+			Verifier(n == 1 && pose.x == 3 && pose.y == -3 && pose.z == 0.3f, "FUN_0048af70 : le premier tirage, au sol de la marche");
+			n = PlacerAllie(CVector(0, 0, 0.5f), false, CVector(), CVector(), 0.0f, hasard, ligne, faux, faux, vrai, sansRepli, poser);
+			Verifier(n == 201 && pose.x == 0 && pose.y == 0 && pose.z == 0.0f, "FUN_0048af70 : jamais à vue, 200 tirages puis la base au sol");
+			n = PlacerAllie(CVector(50, 50, 1), false, CVector(), CVector(), 1.0f, hasard, ligne, vrai, faux, vrai, sansRepli, poser);
+			Verifier(n == 201 && pose.x == 50 && pose.z == 2.0f, "FUN_0048af70 : hors du monde, la base plus la distance à la base");
+			n = PlacerAllie(CVector(50, 50, 1), true, CVector(-2, 0, 0.5f), CVector(0, 2, 0), 0.0f, hasard, ligne, vrai, faux, vrai, sansRepli, poser);
+			Verifier(n == 1 && pose.x == 1 && pose.y == 0 && pose.z == 0.0f, "FUN_0048af70 : à la droite du joueur (1,5 fois le vecteur), le tirage autour");
+			printf("  FUN_0048af70 : un allié tiré à (+3, −3) de l'arrivée finit sur la marche en (%.0f, %.0f, %.1f) au premier tirage\n", 3.0, -3.0, 0.3);
+		}
 		PoserPieton(false, CVector(3, 0, -20), DistanceDuCentreALaBase(-1.0f), ligne, zone, poser);
 		printf("  FUN_005c74a0 : un piéton posé à z = -20 sur la marche (base à 1 m) finit à %.2f\n", pose.z);
 	}

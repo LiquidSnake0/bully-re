@@ -62,3 +62,55 @@ PoserPieton(bool joueur, CVector pos, float distanceBase, L &&ligne, Z &&demande
 	}
 	poser(CVector(pos.x, pos.y, (float)((double)distanceBase + (double)pos.z)));
 }
+
+// FUN_0048af70 (ret 4, ecx = le gestionnaire, le piéton en argument ; lue à l'assembleur de 0x48af70 à 0x48b2d6), appelée par
+// 0048b970 pour l'allié qui passe avec le joueur au bout d'un changement de zone. Sans piéton, rien. La base et le candidat partent
+// du point d'arrivée (+0x8c4 de [0x9e4f4c]). Avec +0x153c et le joueur ([0xc1aea8]) pour premier meneur (00485410 sur +0x2f0) :
+// la base devient la position du joueur plus 1,5 (le double 0x8ffa08) fois le vecteur que rend 004735a0 sur lui (chaque
+// composante arrondie en float, 00412850) ; FUN_00463560(x et y du candidat, z de la base + 1 (0x8ff1d8), &trouvé, 1) donne au
+// candidat son z s'il y a un sol ; à vue (0049e170), hors des zones interdites (0046ee60 sur 0xc2ab70) et sur le maillage
+// (005eb670) lèvent un octet qui n'est relu qu'après la boucle (0x48b1ff), quand le compte vaut 201 : il ne change rien.
+// Puis, pour i de 1 à 200 (0xc8) : x = base.x + (rand / 32767 (0x900ce8) × 6 (0x900978) − 3 (0x900988), en float), y de même
+// (deux rand(), 0085c6ca, dans cet ordre) ; FUN_00463560(x, y, z du candidat + 1, &trouvé, 1) ; avec un sol, z du candidat = ce
+// sol, et si les trois tests passent, le candidat est posé (la méthode +0x38 du piéton, 0x48b2ac). Après les 200 tirages :
+// 0049d710 sur [0xc2c108] (la base, &candidat, 1, 0, 0, 0) ; faux, le candidat reprend la base ; puis FUN_00463560(candidat,
+// z + 1, &trouvé, 1) : z = ce sol, sinon z plus FUN_00465fc0 du piéton ; il est posé. Rend le nombre de tirages faits (201
+// après l'échec, comme le compteur esi) ; `poser` reçoit le point.
+// `hasard()` : rand() ; `aVue`, `interdite`, `maillage` : 0049e170, 0046ee60 (vrai = interdite), 005eb670 ; `repli(base, &point)` :
+// 0049d710 ; `decalage` : 1,5 fois le vecteur de 004735a0, ajouté à `joueur` quand `aDroiteDuJoueur`.
+template<class H, class L, class V, class Z, class M, class R, class P>
+inline int
+PlacerAllie(const CVector &arrivee, bool aDroiteDuJoueur, const CVector &joueur, const CVector &vecteur, float distanceBase, H &&hasard,
+            L &&ligne, V &&aVue, Z &&interdite, M &&maillage, R &&repli, P &&poser)
+{
+	CVector base = arrivee, cand = arrivee;
+	if(aDroiteDuJoueur){
+		CVector d((float)((double)vecteur.x * 1.5), (float)((double)vecteur.y * 1.5), (float)((double)vecteur.z * 1.5));
+		base = CVector(joueur.x + d.x, joueur.y + d.y, joueur.z + d.z);
+		bool t = false;
+		float h = HauteurDuSol(cand.x, cand.y, (float)((double)base.z + 1.0), &t, 1, ligne);
+		if(t) cand.z = h;
+	}
+	int i = 0;
+	while(i < 200){
+		i++;
+		cand.x = base.x + (float)((double)hasard() / 32767.0 * 6.0 - 3.0);
+		cand.y = base.y + (float)((double)hasard() / 32767.0 * 6.0 - 3.0);
+		bool t = false;
+		float h = HauteurDuSol(cand.x, cand.y, (float)((double)cand.z + 1.0), &t, 1, ligne);
+		if(!t) continue;
+		cand.z = h;
+		if(aVue(cand) && !interdite(cand) && maillage(cand)){
+			poser(cand);
+			return i;
+		}
+	}
+	i++;
+	CVector r;
+	cand = repli(base, &r) ? r : base;
+	bool t = false;
+	float h = HauteurDuSol(cand.x, cand.y, (float)((double)cand.z + 1.0), &t, 1, ligne);
+	cand.z = t ? h : (float)((double)distanceBase + (double)cand.z);
+	poser(cand);
+	return i;
+}
