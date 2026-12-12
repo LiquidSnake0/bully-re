@@ -6,6 +6,7 @@
 #include "../src/core/ActionBank.h"
 #include "../src/core/ActionController.h"
 #include "../src/core/Opportunite.h"
+#include "../src/peds/Nage.h"
 #include "../src/core/ConditionListe.h"
 #include <cstdio>
 #include <cstring>
@@ -327,7 +328,8 @@ main(void)
 				}
 			VERIF(abandon);
 		}
-		// PlayOnTarget (FUN_006615f0) : dans les prises, un nœud fait jouer à la cible le nœud visé, une fois, à son entrée.
+		// PlayOnTarget (TargetPlayTrack, FUN_005f7c70) : dans les prises, un nœud fait jouer à la cible le nœud visé, une fois, à
+		// son entrée ; douze PlayOnTarget de Grapples.cat ont l'octet 40 (les pistes ajoutées à la cible, FUN_005f4a50).
 		{
 			struct : CJugeAction { int Juger(const CActionTreeFile &, int32, uint32, const uint32 *) const override { return 0; } } rien;
 			struct Trouve { const CActionBank &b; const CActionNode *n = nil, *visee = nil; float entree = 0.0f;
@@ -345,10 +347,59 @@ main(void)
 				CActionController c;
 				c.Jouer(g, t.n, 0.0f);
 				c.Avancer(g, nil, rien, t.entree);
-				VERIF(c.pourCible.size() == 1 && c.pourCible[0] == t.visee);
+				VERIF(c.pourCible.size() == 1 && c.pourCible[0].noeud == t.visee);
 				c.Avancer(g, nil, rien, t.entree + 0.1f);
 				VERIF(c.pourCible.empty());
 				printf("  PlayOnTarget : %s → la cible joue %s\n", g.CheminDe(t.n).c_str(), g.CheminDe(t.visee).c_str());
+			}
+			struct Ajout { const CActionBank &b; int n = 0, ajouts = 0; std::string premier;
+				void Dans(const CActionNode &x){
+					CActionController c;
+					c.Jouer(b, &x, 0.0f);
+					for(const CActionController::SurCible &sc : c.surCible){
+						n += !sc.executer;
+						if(sc.ajouter){ ajouts++; if(premier.empty()) premier = b.CheminDe(&x) + " → " + sc.chemin; }
+					}
+					for(const CActionNode &e : x.enfants) Dans(e);
+				} } a{g, 0, 0, std::string()};
+			if(prises) a.Dans(*prises);
+			VERIF(a.ajouts > 0 && a.ajouts < a.n);
+			printf("  PlayOnTarget sous /Global/Actions/Grapples : %d, dont %d à l'octet 40 (%s)\n", a.n, a.ajouts, a.premier.c_str());
+		}
+		// Play (PlayTrack, FUN_005f7be0) : sous /Global/AI, un nœud qui demande une action (ActionNodeRequest) et porte une piste
+		// Play vers ../AIActionOpps/… ; à l'entrée de la piste, le contrôleur joue le nœud visé descendu (ici, conditions vraies).
+		{
+			struct : CJugeAction { int Juger(const CActionTreeFile &, int32, uint32, const uint32 *) const override { return 1; } } oui;
+			struct Trouve { const CActionBank &b; const CJugeAction &j; const CActionNode *n = nil, *d = nil; std::string chemin;
+				bool Dans(const CActionNode &x){
+					CActionController c;
+					c.Jouer(b, &x, 0.0f);
+					for(const CActionController::Renvoi &r : c.renvois)
+						if(const CActionNode *v = b.Relatif(&x, r.chemin.c_str()))
+							if(const CActionNode *e = b.Choisir(v, j)){ n = &x; d = e; chemin = r.chemin; return true; }
+					for(const CActionNode &e : x.enfants) if(Dans(e)) return true;
+					return false;
+				} } t{g, oui, nil, nil, std::string()};
+			const CActionNode *ia = g.Trouver("/Global/AI");
+			VERIF(ia && t.Dans(*ia));
+			if(t.n){
+				CActionController c;
+				c.Jouer(g, t.n, 0.0f);
+				VERIF(c.Avancer(g, nil, oui, 0.0f) && c.joue == t.d);
+				printf("  Play : %s (%s) → le contrôleur joue %s\n", g.CheminDe(t.n).c_str(), t.chemin.c_str(), g.CheminDe(t.d).c_str());
+			}
+		}
+		// La Collision d'une prise (FUN_005f9e70, l'octet 533) : la tentative de prise du joueur
+		// (Grapples/FRONT/Grapples/GrappleAttempt/player) a une Collision « Spit_Wrestle » qui mène à ../GrappleSuccess/GIVE ;
+		// l'octet 533 est levé, 534 vaut 0.
+		{
+			const CActionNode *essai = g.Trouver("/Global/Actions/Grapples/FRONT/Grapples/GrappleAttempt/player");
+			VERIF(essai != nil);
+			if(essai){
+				CActionController c;
+				c.Jouer(g, essai, 0.0f);
+				VERIF(c.contacts.size() == 1 && c.contacts[0].prise && c.contacts[0].genrePrise == 0 && c.contacts[0].surCoup == "../GrappleSuccess/GIVE");
+				printf("  la Collision d'une prise : %s, l'octet 533 levé, vers %s\n", g.CheminDe(essai).c_str(), c.contacts.empty() ? "?" : c.contacts[0].surCoup.c_str());
 			}
 		}
 		// OpportunityRandomLatch (FUN_005f7510) : le repos de GlobalLoco tire sa bascule entre 2 et 5 s.
@@ -498,6 +549,99 @@ main(void)
 				float d = CActionController::Duree(g, *c.joue);
 				VERIF(fabsf(d - 0.8f) < 1e-4f && !c.suitesExecutees.empty());
 				printf("    sa HitAnimation finit à %.2f s, %zu Sequence venue d'un nœud exécuté\n", d, c.suitesExecutees.size());
+			}
+		}
+		// Les pistes ajoutées d'un nœud (FUN_005f4960 → FUN_005f4580) : FallingOppsBase (le nœud 0x1b649c4 que résout
+		// 005f3670) apporte son Opportunity vers ../../Falling/Fall au nœud joué, entrée au temps du nœud ; ajouté une
+		// seconde fois, rien n'est doublé (la piste est déjà lancée) ; après un nouveau nœud joué, elle revient.
+		{
+			const CActionNode *chute = g.Trouver("/Global/Player/JumpActions/Jump/FallingOpps/FallingOppsBase");
+			const CActionNode *sol = g.Trouver("/Global/HitTree/Standing/PostHit/BellyUp/On_Ground");
+			VERIF(chute != nil && sol != nil);
+			if(chute && sol){
+				CActionController c;
+				c.Jouer(g, sol, 0.0f);
+				size_t n0 = c.occasions.size();
+				auto Comptees = [&](){ int k = 0; for(const COpportunite &o : c.occasions) k += o.porteur == chute; return k; };
+				c.AjouterPistes(g, chute, 1.0f);
+				VERIF(Comptees() == 1 && c.occasions.size() == n0 + 1);
+				const COpportunite *o = nil;
+				for(const COpportunite &q : c.occasions) if(q.porteur == chute) o = &q;
+				VERIF(o && o->chemin == "../../Falling/Fall" && o->priorite == 20 && fabsf(o->entree - 1.0f) < 1e-6f);
+				VERIF(o && c.Lancee(g.Fichier(*chute), o->dp, 1.0f));
+				std::string vers = o ? o->chemin : "?";
+				int prio = o ? (int)o->priorite : -1;
+				c.AjouterPistes(g, chute, 1.5f);
+				VERIF(Comptees() == 1);
+				c.AjouterPistes(g, nil, 1.5f);
+				VERIF(Comptees() == 1);
+				c.Jouer(g, sol, 2.0f);
+				VERIF(Comptees() == 0);
+				c.AjouterPistes(g, chute, 2.0f);
+				VERIF(Comptees() == 1);
+				printf("  pistes ajoutées (FUN_005f4960) : FallingOppsBase apporte %s (priorité %d) au nœud joué, une seule fois\n",
+				       vers.c_str(), prio);
+			}
+		}
+		// La nage (la suite de FUN_00475650, src/peds/Nage.h) : les nœuds de FUN_005f3670 se résolvent ; hors de l'eau, rien ;
+		// dans l'eau, un piéton de l'IA lâche sa laisse et son IA demande IsSwimming (priorité 0), Swimming/Base rejoint ses
+		// pistes, sa santé nulle passe à 1 ; dans un saut (un nœud sous Jump), le plouf une seule fois, puis il retombe.
+		{
+			CNoeudsGlobaux gl;
+			gl.Resoudre(g);
+			VERIF(gl.coups && gl.nage && gl.visage && gl.nageIA && gl.chute);
+			struct : CJugeAction { int Juger(const CActionTreeFile &, int32, uint32, const uint32 *) const override { return 1; } } oui;
+			const CActionNode *sol = g.Trouver("/Global/HitTree/Standing/PostHit/BellyUp/On_Ground");
+			if(gl.nage && gl.nageIA && gl.chute && sol){
+				CActionController c, ia;
+				c.Jouer(g, sol, 0.0f);
+				ia.Jouer(g, sol, 0.0f);
+				int32 laisse = 1; float sante = 0.0f, glisse = 0.5f; bool plouf = false;
+				size_t n0 = c.listees.size();
+				CNage r = NageDuPieton(g, gl, false, false, c, &ia, oui, oui, 1.0f, laisse, sante, glisse, plouf);
+				VERIF(!r.pistesAjoutees && laisse == 1 && sante == 0.0f && glisse == 0.5f && c.listees.size() == n0);
+				r = NageDuPieton(g, gl, true, false, c, &ia, oui, oui, 1.0f, laisse, sante, glisse, plouf);
+				VERIF(r.laisseLachee && r.demandeIA && r.pistesAjoutees && !r.ploufJoue);
+				VERIF(laisse == 0 && sante == 1.0f && glisse == 0.0f && c.listees.size() > n0);
+				VERIF(ia.demandeHors == gl.nageIA && ia.prioriteHors == 0);
+				size_t n1 = c.listees.size();
+				int32 laisse2 = 1; float sante2 = 50.0f;
+				r = NageDuPieton(g, gl, true, true, c, &ia, oui, oui, 1.0f, laisse2, sante2, glisse, plouf);   // le joueur
+				VERIF(!r.laisseLachee && laisse2 == 1 && sante2 == 50.0f && c.listees.size() == n1);
+				c.Jouer(g, gl.chute, 2.0f);
+				r = NageDuPieton(g, gl, true, true, c, nil, oui, oui, 2.0f, laisse2, sante2, glisse, plouf);
+				VERIF(r.ploufJoue && plouf);
+				r = NageDuPieton(g, gl, true, true, c, nil, oui, oui, 2.1f, laisse2, sante2, glisse, plouf);
+				VERIF(!r.ploufJoue && plouf);
+				c.Jouer(g, sol, 3.0f);
+				r = NageDuPieton(g, gl, true, true, c, nil, oui, oui, 3.0f, laisse2, sante2, glisse, plouf);
+				VERIF(!r.ploufJoue && !plouf);
+				printf("  la nage (FUN_00475650) : %zu pistes de Swimming/Base ajoutées, IsSwimming demandé à l'IA, le plouf dans un saut\n", n1 - n0);
+			}
+		}
+		// La chute (FUN_00473a70) : un piéton qui descend (vz < 0), plus bas que +0x18b0 de plus que le seuil +0x104, au-dessus
+		// d'un sol trouvé de plus que le seuil +0x100, reçoit les pistes de FallingOppsBase (l'Opportunity vers
+		// ../../Falling/Fall) ; qui monte, est mort, n'a pas de sol ou en est trop près, rien.
+		{
+			CNoeudsGlobaux gl;
+			gl.Resoudre(g);
+			struct : CJugeAction { int Juger(const CActionTreeFile &, int32, uint32, const uint32 *) const override { return 1; } } oui;
+			const CActionNode *sol = g.Trouver("/Global/HitTree/Standing/PostHit/BellyUp/On_Ground");
+			if(gl.chute && sol){
+				CActionController c;
+				c.Jouer(g, sol, 0.0f);
+				size_t n0 = c.occasions.size();
+				VERIF(!ChuteDuPieton(g, gl, c, oui, 1.0f, 2.0f, false, 0, 5.0f, 10.0f, 1.0f, true, 0.0f, 2.0f));   // il monte
+				VERIF(!ChuteDuPieton(g, gl, c, oui, 1.0f, -2.0f, true, 0, 5.0f, 10.0f, 1.0f, true, 0.0f, 2.0f));  // mort
+				VERIF(!ChuteDuPieton(g, gl, c, oui, 1.0f, -2.0f, false, 0, 9.5f, 10.0f, 1.0f, true, 0.0f, 2.0f)); // 0,5 m sous +0x18b0
+				VERIF(!ChuteDuPieton(g, gl, c, oui, 1.0f, -2.0f, false, 0, 5.0f, 10.0f, 1.0f, false, 0.0f, 2.0f)); // pas de sol
+				VERIF(!ChuteDuPieton(g, gl, c, oui, 1.0f, -2.0f, false, 0, 1.5f, 10.0f, 1.0f, true, 0.0f, 2.0f));  // 1,5 m du sol
+				VERIF(c.occasions.size() == n0);
+				VERIF(ChuteDuPieton(g, gl, c, oui, 1.0f, -2.0f, false, 0, 5.0f, 10.0f, 1.0f, true, 0.0f, 2.0f));
+				bool chute = false;
+				for(const COpportunite &o : c.occasions) chute |= o.porteur == gl.chute && o.chemin == "../../Falling/Fall";
+				VERIF(chute && c.occasions.size() == n0 + 1);
+				printf("  la chute (FUN_00473a70) : à 5 m du sol, 5 m sous son départ, FallingOppsBase apporte ../../Falling/Fall\n");
 			}
 		}
 		// Une Opportunity hors de l'arbre posé mais dans l'arbre global de son porteur fait passer : un piéton tombé dans

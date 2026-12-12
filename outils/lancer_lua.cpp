@@ -65,6 +65,7 @@
 #include "../src/cutscene/CutsceneFiles.h"
 #include "../src/peds/ScriptPedPool.h"
 #include "../src/peds/Clothing.h"
+#include "../src/peds/Nage.h"
 #include "../src/hud/HudComponents.h"
 #include "../src/hud/EcranDeFin.h"
 #include "../src/hud/ObjectifsMission.h"
@@ -1507,9 +1508,14 @@ struct CJugeOutil : CJugeAction {
 		if(type == kJeton) return pietons.TientJeton(ped);
 		static const uint32 kDroitsPris = ActionHash("IsTargetAttackRightsTaken");
 		if(type == kDroitsPris) return pietons.DroitsPrisSurCible(ped);
+		// OnVehicleOfClass (ConditionOnVehicleOfClass, table 0x936ed0, créateur 00646c10 sous le nom 0x9395ac ; l'évaluation
+		// FUN_00600630, lue à l'assembleur de 0x600630 à 0x600669) : faux sans véhicule (+0x1554 du piéton du contexte) ou si
+		// son genre (+0x108 & 7) n'est pas 2 ; sinon la classe que rend 004cade0 sur le véhicule, comparée au mot +4 de la
+		// condition. Sans véhicules dans l'outil : fausse.
 		static const uint32 kVelo = ActionHash("OnBike"), kVoiture = ActionHash("InCar"),
-		                    kVoitureVisee = ActionHash("TargetVehicleCar"), kVeloVise = ActionHash("TargetVehicleBike");
-		if(type == kVelo || type == kVoiture || type == kVoitureVisee || type == kVeloVise) return 0;
+		                    kVoitureVisee = ActionHash("TargetVehicleCar"), kVeloVise = ActionHash("TargetVehicleBike"),
+		                    kVehiculeClasse = ActionHash("OnVehicleOfClass");
+		if(type == kVelo || type == kVoiture || type == kVoitureVisee || type == kVeloVise || type == kVehiculeClasse) return 0;
 		// Le POI d'un piéton (+0x1d24 : le point d'intérêt qu'il occupe, posé par FUN_004730b0, vidé par la remise FUN_00474f50,
 		// FUN_00479440 et PedClearPOIForAllPeds ; son genre en +0x70). IsHangingOut (ConditionIsHangingOut 0x936d4c,
 		// FUN_005ffb90) : un POI du genre 2 ; HavePOI (0x936b44, FUN_005ffcd0, lue à l'assembleur de 0x5ffcd0 à 0x5ffcf0) : un POI
@@ -7314,7 +7320,7 @@ struct CLecteurOutil {
 	int32 virageDits = 0;
 	// CPed::ApplyMoveSpeed (FUN_0047d510) : la position laissée à l'image d'avant (`posApres`), le déplacement cumulé par
 	// les animations du nœud commencé à `avDebut` (`avance`, en `avTemps` s, `avImages` images), les lignes dites.
-	bool posOk = false; CVector posApres; CVector avance; float avDebut = -1.0f, avTemps = 0.0f; int32 avImages = 0, avDits = 0;
+	bool posOk = false; CVector posApres; CVector avance; float avDebut = -1.0f, avTemps = 0.0f; int32 avImages = 0, avDits = 0; bool nageDite = false;
 	const CActionNode *avNoeud = nil;
 	float tourne = 0.0f; int32 tourDits = 0;   // le cap pris par la rotation de l'image sur le nœud (degrés)
 };
@@ -7581,6 +7587,29 @@ AvancerLecteurs(float dt)
 			// L'eau (FUN_00475650, appelée par 004812d0 à chaque image) : le joueur, ou le tirage de FUN_00465910(16) (la graine
 			// +0x10c du piéton : son indice dans l'outil, supposé).
 			o.dep.TesterEau(zones.zoneVisible, kv.first == SCRIPT_PED_JOUEUR || TirageOpportunite(16, (uint16)kv.first, imageCourante), ZoneDehors(zones.zoneVisible));
+			// Ce qu'il fait dans l'eau (la suite de FUN_00475650, src/peds/Nage.h) : IsSwimming demandé à l'IA, Swimming/Base ajouté
+			// à ses pistes, la santé tenue à 1 au moins, le plouf d'un saut (l'octet 0xc2b1b4) et le temps du glissement remis à 0.
+			{
+				static CNoeudsGlobaux globaux;   // FUN_005f3670
+				static bool resolus = false, plouf = false;
+				if(!resolus){ globaux.Resoudre(arbres); resolus = true; }
+				auto ia = controleursIA.find(kv.first);
+				float tn = maintenant / 1000.0f;
+				CNage r = NageDuPieton(arbres, globaux, o.dep.sol, kv.first == SCRIPT_PED_JOUEUR, kv.second,
+				                       ia == controleursIA.end() ? nil : &ia->second, CJugeOutil(kv.first, tn), CJugeOutil(kv.first, tn),
+				                       tn, q->laisse, q->sante, o.dep.glissement, plouf);
+				if(o.dep.sol && !o.nageDite){
+					o.nageDite = true;
+					printf("%6.2f s  le piéton %d est dans l'eau à (%.2f ; %.2f ; %.2f), zone %d (niveau %.2f, genre %d) : %s%s%s\n", maintenant / 1000.0, kv.first,
+					       q->pos.x, q->pos.y, q->pos.z, (int)zones.zoneVisible, o.dep.hauteurSol, (int)o.dep.genreEau, r.pistesAjoutees ? "les pistes de Swimming/Base rejoignent son nœud" : "Swimming/Base ne descend pas",
+					       r.demandeIA ? ", l'IA demande IsSwimming" : "", r.laisseLachee ? ", sa laisse est lâchée" : "");
+				}
+				if(!o.dep.sol && o.nageDite){
+					o.nageDite = false;
+					printf("%6.2f s  le piéton %d sort de l'eau à (%.2f ; %.2f ; %.2f)\n", maintenant / 1000.0, kv.first, q->pos.x, q->pos.y, q->pos.z);
+				}
+				if(r.ploufJoue) printf("%6.2f s  le piéton %d plonge dans un saut : le son Jump_Splash (0x90ce90)\n", maintenant / 1000.0, kv.first);
+			}
 			// Le joueur avance de ses animations comme les autres piétons, hors des gestes de l'outil aussi (ses arrêts compris).
 			// Ce que sa couche de locomotion le portera encore une fois la manette lâchée (glissementJoueur, lu par
 			// PoursuivrePieton) : sa vitesse (PedVelocity, en m/s) sur le fondu de sortie de la couche, dont le poids descend
@@ -10349,9 +10378,21 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				printf("%6.2f s  le coup de %d porte sur %d (%s)%s%s\n", maintenant / 1000.0, c.first, cible, CheminVu(c.second, k.porteur).c_str(),
 				       pris ? " : il joue " : "", pris ? CheminVu(v, v.joue).c_str() : "");
 				if(pietons.CoupRecevable(cible, c.first)) PrevenirCoupRecu(cible, c.first);   // FUN_0047b810 → FUN_005b2190
-				if(!k.surCoup.empty())
-					if(const CActionNode *n = arbres.Relatif(k.porteur, k.surCoup.c_str()))
-						c.second.Entrer(arbres, n, CJugeOutil(c.first, maintenant / 1000.0f), maintenant / 1000.0f);
+				// Une prise qui porte (FUN_005f9e70, lue de 0x5fa28e à 0x5fa340 et de 0x5fa4e3 à 0x5fa56d) : l'octet 533 et une cible
+				// piéton (le genre 3 de +0x108) ; le nœud visé (+0x60) est descendu avec les deux partenaires posés (FUN_00474360 des
+				// deux côtés), qui sont retirés ; puis, la méthode du coup ayant rendu vrai et le nœud visé résolu, si la cible n'est
+				// pas sur un véhicule (004ce540 : +0x1554, puis l'octet +0x1558 ; sinon l'attaquant doit jouer « Vehicles »,
+				// 0x1b652a8), ils redeviennent partenaires pour de bon et +0x1500 de chacun prend l'octet 534. L'outil : la cible est
+				// un piéton de l'outil, sans véhicule ; il pose les partenaires avant la descente et les garde.
+				const CActionNode *nSur = k.surCoup.empty() ? nil : arbres.Relatif(k.porteur, k.surCoup.c_str());
+				if(k.prise && nSur)
+					if(CScriptPed *mp = pietons.Acceder(c.first))
+						if(CScriptPed *mc = pietons.Acceder(cible)){
+							mp->cibleDePrise = cible; mc->cibleDePrise = c.first;
+							mp->genrePrise = mc->genrePrise = k.genrePrise;
+							printf("%6.2f s  la prise de %d porte sur %d : partenaires de prise (+0x155c), +0x1500 = %d\n", maintenant / 1000.0, c.first, cible, (int)k.genrePrise);
+						}
+				if(nSur) c.second.Entrer(arbres, nSur, CJugeOutil(c.first, maintenant / 1000.0f), maintenant / 1000.0f);
 			}
 			// Les pistes DamageHandle qui se lancent (FUN_0060fc70) : les dégâts du coup reçu (+0x440) multipliés par la
 			// piste, portés par l'attaquant du relevé (+0x40c), par FUN_0047b7f0 → FUN_0047b6b0 → FUN_004782a0
@@ -10474,21 +10515,51 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				       a ? "il joue" : "rien pour lui", a ? CheminVu(c.second, c.second.joue).c_str() : "",
 				       b ? "la cible joue" : "rien pour la cible", b ? CheminVu(controleurs[cible], controleurs[cible].joue).c_str() : (e.cible ? arbres.CheminDe(e.cible).c_str() : ""));
 			}
-			// PlayOnTarget : la cible du piéton (FUN_004d5980 ; dans l'outil, celle de PedLockTarget) joue le nœud. Sans elle, la piste
-			// attend (FUN_006615f0 rend vrai) ; l'outil n'a pas le composant de visée des piétons de l'IA (le +0xa0 que posent leurs
-			// pistes SetTarget, TargetLock, GiveTargetToFocus et leurs conditions par FUN_004d7890) : à défaut de verrou, il prend le
-			// partenaire de prise (+0x155c), supposé.
-			std::vector<const CActionNode *> pourCible;
+			// PlayOnTarget (TargetPlayTrack, lancement FUN_005f7c70) : **le partenaire de prise** (+0x155c) ; sans lui, rien, une
+			// seule fois (l'outil prend la cible verrouillée à sa place, plus bas). Il est tenu (FUN_004742f0), prend notre clé de contexte (FUN_005f3700) et joue le nœud
+			// (FUN_005f48f0 : Entrer ; la règle de l'outil quand la descente n'aboutit pas, le nœud joué tel quel, est gardée)
+			// ou, à l'octet 40, en reçoit les pistes (FUN_005f4a50 : un nœud jouable tel quel, sinon sa descente ; FUN_005f4960).
+			// ExecuteOnTarget (FUN_006615f0) : la cible du piéton (FUN_004d5980 ; dans l'outil, celle de PedLockTarget) joue le
+			// nœud ; sans elle, la piste attend ; l'outil n'a pas le composant de visée des piétons de l'IA (le +0xa0 que posent
+			// leurs pistes SetTarget, TargetLock, GiveTargetToFocus et leurs conditions par FUN_004d7890) : à défaut de verrou,
+			// il prend le partenaire de prise (+0x155c), supposé.
+			std::vector<CActionController::SurCible> pourCible;
 			pourCible.swap(c.second.pourCible);
-			for(const CActionNode *n : pourCible){
-				const CScriptPed *p = pietons.Acceder(c.first);
-				int qui = p == nil ? -1 : p->verrou >= 0 ? p->verrou : p->cibleDePrise;
-				if(pietons.Acceder(qui) == nil){ c.second.SansCible(n); continue; }
+			for(const CActionController::SurCible &e : pourCible){
+				const CActionNode *n = e.noeud;
+				CScriptPed *p = pietons.Acceder(c.first);
+				// Règle de l'outil pour PlayOnTarget : sans partenaire de prise, la cible verrouillée. L'outil ne pose pas encore le
+				// partenaire au contact d'une prise (FUN_005f9e70 de 0x5fa4e3 à 0x5fa56d, lu : l'octet 533 de la piste Collision),
+				// et la prise de 1_02 est jouée par la manette (GrappleSuccess/GIVE, sans la Collision de GrappleAttempt).
+				int qui = p == nil ? -1 : e.executer ? (p->verrou >= 0 ? p->verrou : p->cibleDePrise)
+				                                     : (p->cibleDePrise >= 0 ? p->cibleDePrise : p->verrou);
+				CScriptPed *cp = pietons.Acceder(qui);
+				if(cp == nil){
+					if(e.executer) c.second.SansCible(n);
+					else printf("%6.2f s  PlayOnTarget de %d (%s) : ni partenaire de prise ni cible, rien\n", maintenant / 1000.0, c.first, arbres.CheminDe(n).c_str());
+					continue;
+				}
 				CActionController &cible = controleurs[qui];
-				if(!cible.Entrer(arbres, n, CJugeOutil(qui, maintenant / 1000.0f), maintenant / 1000.0f)) cible.Jouer(arbres, n, maintenant / 1000.0f);
+				CJugeOutil juge(qui, maintenant / 1000.0f);
+				if(e.executer){
+					if(!cible.Entrer(arbres, n, juge, maintenant / 1000.0f)) cible.Jouer(arbres, n, maintenant / 1000.0f);
+				}else{
+					cp->tenu = true;                                                   // FUN_004742f0(1, cri)
+					if(CScriptPed *u = cp->cibleDePrise >= 0 ? pietons.Acceder(cp->cibleDePrise) : nil) u->tenu = false;
+					if(cible.Cle() != c.second.Cle()) cible.Empiler(c.second.Cle());  // FUN_005f3700
+					if(e.ajouter){                                                     // FUN_005f4a50
+						const CActionNode *m = n->genre == 'b' || n->monte ? arbres.Choisir(n, juge) : n;
+						cible.AjouterPistes(arbres, m, maintenant / 1000.0f, &juge);
+						printf("%6.2f s  PlayOnTarget de %d : son partenaire de prise %d reçoit les pistes de %s\n", maintenant / 1000.0, c.first, qui,
+						       m ? arbres.CheminDe(m).c_str() : "(rien)");
+						partenaires[qui] = {c.first, maintenant + 2000};
+						continue;
+					}
+					if(!cible.Entrer(arbres, n, juge, maintenant / 1000.0f)) cible.Jouer(arbres, n, maintenant / 1000.0f);
+				}
 				partenaires[qui] = {c.first, maintenant + 2000};
-				printf("%6.2f s  la cible de %d (%d%s) joue %s\n", maintenant / 1000.0, c.first, qui, p->verrou >= 0 ? "" : ", son partenaire de prise",
-				       CheminVu(cible, cible.joue).c_str());
+				printf("%6.2f s  la cible de %d (%d%s) joue %s\n", maintenant / 1000.0, c.first, qui,
+				       qui == p->cibleDePrise ? ", son partenaire de prise" : "", CheminVu(cible, cible.joue).c_str());
 			}
 		}
 		AvancerHistoriqueBoutons(L);

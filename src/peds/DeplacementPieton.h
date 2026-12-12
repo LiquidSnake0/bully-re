@@ -33,6 +33,7 @@ struct CDeplacementPieton {
 	bool fige = false;                // le bit 0x1 de +0x1bd : la vitesse tombe à 0, rien ne bouge
 	bool chute = false;               // les bits 0x1 et 0x2 de l'octet +0x1e24 (FUN_00473200) ; leur écriture n'est pas lue
 	float gravite = 0.0f;             // +0x1d58 : ce que la vitesse en z perd par pas de CTimer (FUN_00473200)
+	float glissement = 0.0f;          // +0x18d8 : le temps du glissement sur une pente (0047a130), remis à 0 dans l'eau (Nage.h)
 	bool sol = false;                 // l'octet +0x16cc : le piéton est dans l'eau (TesterEau, FUN_00475650) ; la hauteur +0x16d0
 	                                  // (le niveau de l'eau) le tient (Sol)
 	float hauteurSol = 0.0f;          // +0x16d0 : le niveau de l'eau (0 dans la mer, −1e6 hors de l'eau)

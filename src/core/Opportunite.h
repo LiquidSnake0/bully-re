@@ -50,6 +50,7 @@ struct COpportunite {
 	bool prise = false;                 // +0x48
 	const CActionNode *cible = nil;     // +0x44
 	bool arretee = false;
+	int32 dp = -1;                      // la piste dans le fichier du porteur (sa clé pour FUN_005f4580 : le +0x14 de la piste)
 	// Une piste du nœud lue comme une Opportunity (ou une piste qui en hérite) ; faux sinon.
 	static bool Lire(const CActionTreeFile &f, const CActionNode &porteur, const CActionTrack &p, COpportunite &o);
 	// Les Opportunity d'un nœud, dans l'ordre de ses pistes.

@@ -80,7 +80,7 @@ CActionController::SpawnSous(const CActionBank &b, const CActionNode &n, const C
 }
 
 void
-CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entree, int prof, const CJugeAction *juge)
+CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entree, int prof, const CJugeAction *juge, bool sansLancees)
 {
 	static const uint32 kCollision = ActionHash("Collision"), kExecute = ActionHash("Execute"), kDegats = ActionHash("DamageHandle"),
 	                    kSante = ActionHash("SetHealth"), kPriseCible = ActionHash("SetTargetAsGrappleTarget"),
@@ -106,20 +106,23 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
                     kBoutonHistorique = ActionHash("ActionRegisterButtonHistory"),
 	                    kInteraction = ActionHash("PropInteract"), kAnimation = ActionHash("Animation"),
 	                    kAnimationCoup = ActionHash("HitAnimation"), kAnimationLoco = ActionHash("LocomotionAnimationNew"),
-	                    kLocomotion = ActionHash("Locomotion"), kPas = ActionHash("LocomotionEvent");
+	                    kLocomotion = ActionHash("Locomotion"), kPas = ActionHash("LocomotionEvent"), kRenvoi = ActionHash("Play");
 	const CActionTreeFile *f = b.Fichier(n);
 	if(f == nil || prof > 4) return;
 	static const uint32 kSequence = ActionHash("Sequence");
 	if(prof > 0)
 		for(COpportunite &o : COpportunite::DuNoeud(b, n)){
+			if(sansLancees && Lancee(f, o.dp, entree)) continue;
 			if(o.entree < entree) o.entree = entree;
 			occasions.push_back(o);
 		}
 	for(int32 dp : n.pistes){
 		CActionTrack p;
 		if(!f->Piste(dp, p)) continue;
+		if(sansLancees && Lancee(f, dp, entree)) continue;   // FUN_005f4580
 		float a = Reel(p, 12, 0.0f);
 		if(a < entree) a = entree;
+		listees.push_back({f, dp, a, Reel(p, 16, -1.0f)});
 		if(Octet(p, 8)) retenu = true;   // FUN_005f4230 : une piste qui retient le nœud
 		if(prof > 0){
 			// Les pistes ajoutées comptent pour la fin du nœud joué comme les siennes (FUN_005f3e20 : une seule liste).
@@ -136,6 +139,8 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
 			c.debutBrut = Reel(p, 24, 0.0f); c.finBrut = Reel(p, 28, -1.0f);
 			c.debutFenetre = entree + c.debutBrut; c.finFenetre = c.finBrut >= 0.0f ? entree + c.finBrut : -1.0f;
 			c.agresseur = Octet(p, 532);
+			c.prise = Octet(p, 533);
+			if(const CActionAttribut *g = p.Champ(534)) c.genrePrise = (uint8)g->valeur[0];
 			contacts.push_back(c);
 		}else if(p.type == kDegats){
 			{ const CActionAttribut *fx = p.Champ(28); degats.push_back({&n, a, Reel(p, 24, 0.0f), fx && fx->taille >= 1 && fx->valeur[0] != 0, false}); }
@@ -297,6 +302,11 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
 				locomotion.tourne = Octet(40); locomotion.cible = Octet(56); locomotion.capVoulu = Octet(57);
 				locomotion.retourne = Octet(58); locomotion.autre = Octet(76);
 			}
+		}else if(p.type == kRenvoi){   // Play (FUN_005f7be0)
+			const CActionAttribut *at = p.Champ(32);
+			if(at == nil) continue;
+			const CActionAttribut *o40 = p.Champ(40), *o41 = p.Champ(41);
+			renvois.push_back({a, f->ChaineCitee(at->decalage), &n, o40 && o40->valeur[0] != 0, o41 && o41->valeur[0] != 0, false});
 		}else if(p.type == kExecute){
 			const CActionAttribut *at = p.Champ(32);
 			if(at == nil) continue;
@@ -372,6 +382,7 @@ CActionController::Jouer(const CActionBank &b, const CActionNode *n, float t, co
 	departs.clear();
 	regards.clear();
 	poursuites.clear();
+	renvois.clear();
 	{
 		const PisteAnimation *m = joue ? Animation(t - debut) : nil;
 		if(m){ quittee.p = *m; quittee.tNoeud = t - debut; quittee.quitte = t; quittee.ok = true; }
@@ -411,9 +422,11 @@ CActionController::Jouer(const CActionBank &b, const CActionNode *n, float t, co
 	lances.clear();                    // FUN_005f7390 : l'arrêt d'une piste spawn arrête son contrôleur
 	finExecutees = -1.0f;
 	retenu = false;
+	listees.clear();
 	if(n) Pistes(b, *n, 0.0f, 0, juge);
 	if(n){
-		static const uint32 kSequence = ActionHash("Sequence"), kSurCible = ActionHash("PlayOnTarget");
+		static const uint32 kSequence = ActionHash("Sequence"), kSurCible = ActionHash("PlayOnTarget"),
+		                    kExecuterSurCible = ActionHash("ExecuteOnTarget");
 		if(const CActionTreeFile *f = b.Fichier(*n))
 			for(int32 dp : n->pistes){
 				CActionTrack p;
@@ -421,7 +434,14 @@ CActionController::Jouer(const CActionBank &b, const CActionNode *n, float t, co
 				const CActionAttribut *a = p.Champ(32);
 				if(a == nil) continue;
 				if(p.type == kSequence) suites.push_back(f->ChaineCitee(a->decalage));
-				else if(p.type == kSurCible) surCible.push_back({Reel(p, 12, 0.0f), f->ChaineCitee(a->decalage), false});
+				else if(p.type == kSurCible || p.type == kExecuterSurCible){
+					SurCible c{Reel(p, 12, 0.0f), f->ChaineCitee(a->decalage), false};
+					auto Octet = [&p](uint16 q){ const CActionAttribut *at = p.Champ(q); return at != nil && at->valeur[0] != 0; };
+					c.executer = p.type == kExecuterSurCible;
+					c.ajouter = !c.executer && Octet(40);
+					c.cri = !c.executer && Octet(41);
+					surCible.push_back(c);
+				}
 			}
 	}
 	for(COpportunite &o : occasions)   // FUN_005f7510 : la bascule d'un loquet tirée au lancement
@@ -464,6 +484,27 @@ CActionController::Jouer(const CActionBank &b, const CActionNode *n, float t, co
 		for(const Synchro &g : synchros) finParRetenues |= g.retient;
 		for(const Lance &g : lances) finParRetenues |= g.retient;   // Spawn : tant que son contrôleur joue (FUN_005f72e0)
 	}
+}
+
+bool
+CActionController::Lancee(const CActionTreeFile *f, int32 dp, float T) const
+{
+	for(const Listee &l : listees)
+		if(l.f == f && l.dp == dp && l.entree >= 0.0f && l.entree <= T && !(l.fin >= 0.0f && l.fin <= T)) return true;
+	return false;
+}
+
+void
+CActionController::AjouterPistes(const CActionBank &b, const CActionNode *n, float t, const CJugeAction *juge)
+{
+	if(n == nil) return;
+	CGardeCle gardeCle(b, Cle());
+	float T = joue ? Temps(t) : 0.0f;
+	if(joue == nil) debut = t;
+	float avant = finExecutees;
+	Pistes(b, *n, T, 1, juge, true);
+	// Les pistes ajoutées retiennent le nœud joué comme celles d'un Execute (FUN_005f4230 parcourt les deux listes).
+	if(finExecutees > avant && fin >= 0.0f && debut + finExecutees > fin) fin = debut + finExecutees;
 }
 
 void
@@ -531,8 +572,10 @@ CActionController::Poser(const CActionBank &b, const CActionNode *a, const CJuge
 const CActionNode *
 CActionController::Occasions(const CActionBank &b, const CJugeAction &juge, float t)
 {
-	demandeNoeud = nil;
-	demandePriorite = -1;
+	demandeNoeud = demandeHors;    // FUN_005f3bc0 déposée hors des pistes (Demander)
+	demandePriorite = prioriteHors;
+	demandeHors = nil;
+	prioriteHors = -1;
 	finDemandee = false;
 	float temps = Temps(t);
 	for(COpportunite &o : occasions){
@@ -747,11 +790,26 @@ CActionController::Avancer(const CActionBank &b, const CActionNode *depuisRacine
 	PhasesCollision(t);
 	for(Contact &c : contacts)    // FUN_005f9e70 : la fenêtre du coup
 		if(!c.fait && Temps(t) >= c.debut && (c.fin < 0.0f || Temps(t) <= c.fin)){ c.fait = true; touches.push_back(c); }
-	for(SurCible &c : surCible)   // FUN_006615f0
+	for(SurCible &c : surCible)   // FUN_005f7c70 (PlayOnTarget) et FUN_006615f0 (ExecuteOnTarget), à l'entrée
 		if(!c.fait && Temps(t) >= c.entree){
 			c.fait = true;
 			c.noeud = b.Relatif(joue, c.chemin.c_str());
-			if(c.noeud) pourCible.push_back(c.noeud);
+			if(c.noeud) pourCible.push_back(c);
+		}
+	// Play (FUN_005f7be0), dans l'ordre des pistes : le nœud visé descendu est joué (le nœud joué change) ou, à l'octet 40, ses
+	// pistes rejoignent les nôtres ; l'octet 41 baissé, la piste meurt après sa mise à jour.
+	if(!fige)
+		for(size_t i = 0; i < renvois.size(); i++){
+			Renvoi r = renvois[i];
+			if(r.morte || Temps(t) < r.entree) continue;
+			const CActionNode *v = b.Relatif(r.porteur, r.chemin.c_str());
+			renvois[i].morte = v == nil || !r.vivante;
+			if(v == nil) continue;
+			const CActionNode *d = b.Choisir(v, juge);
+			if(d == nil) continue;
+			if(r.ajouter){ AjouterPistes(b, d, t, &juge); continue; }
+			Jouer(b, d, t, &juge);
+			return true;
 		}
 	if(fige) return false;   // un objet animé de l'outil : le nœud reste
 	if(joue){

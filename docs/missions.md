@@ -1072,3 +1072,12 @@ création), et les commandes perdent leurs instants calés à la main : les jabs
 `--entrer-dessus`. Les commandes sont celles des sections ci-dessus. Les temps : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à
 146,12 s (aux briques 147,97 s), `1_04` à 61,25 s, `1_05` à 185,62 s, `1_06_01` à 61,81 s et `1_07` à 151,90 s, toutes réussies,
 le joueur ne mourant dans aucune.
+
+Le 12.12, aucune commande ne change. Les journaux disent quand un piéton entre dans l'eau et en sort (la nage, src/peds/Nage.h) :
+le joueur à (0 ; 0 ; 0) à 0,03 s, avant que le script le place, et des piétons que l'outil tient à z = 0 (dans `1_02`, les
+piétons 2, 3 et 4), dans la mer de la zone 0 ; les pistes de Swimming/Base les rejoignent sans rien changer d'autre. La prise de
+`1_02` reste jouée par la manette (`--jouer …/GrappleAttempt/GrappleSuccess/GIVE@54`) : PlayOnTarget, qui vise maintenant le
+partenaire de prise, y prend encore la cible verrouillée (règle de l'outil, docs/suite.md) ; la clé du joueur empilée sur le
+bully (57,06 s) change la suite du journal, pas la fin. Les temps : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,12 s (aux
+briques 147,97 s), `1_04` à 61,25 s, `1_05` à 185,62 s, `1_06_01` à 61,81 s et `1_07` à 151,90 s, toutes réussies, le joueur ne
+mourant dans aucune.
