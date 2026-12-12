@@ -47,3 +47,34 @@ HauteurDuSol(float x, float y, float z, bool *trouve, uint32 drapeaux, L &&ligne
 	if(trouve) *trouve = true;
 	return (float)((double)DecalageDePente(c.normale.z) + (double)c.point.z);
 }
+
+// FUN_00463450 (265 octets, cdecl à cinq arguments, les mêmes que FUN_00463560 ; lue à l'assembleur de 0x463450 à 0x463558) :
+// le même contact, la même ligne de z à z − 100 (0x900130) avec les mêmes drapeaux, l'octet trouvé de même ; touché, le z du
+// point (+8) est rendu tel quel, sans le décalage de la pente (pas d'appel à FUN_00473680) ; sinon 0 (fldz).
+template<class L>
+inline float
+HauteurDuPoint(float x, float y, float z, bool *trouve, uint32 drapeaux, L &&ligne)
+{
+	CContactSol c;
+	const CVector depart(x, y, z);
+	const float fin = (float)((double)z - 100.0);
+	if(!ligne(depart, fin, drapeaux, c)){
+		if(trouve) *trouve = false;
+		return 0.0f;
+	}
+	if(trouve) *trouve = true;
+	return c.point.z;
+}
+
+// FUN_00463350 (245 octets, cdecl à trois arguments : x, y, des drapeaux ; lue à l'assembleur de 0x463350 à 0x463444) : sans
+// octet trouvé ni z donné, la ligne part de (x, y, 100) (le réel 0x900490) et descend jusqu'à z = −100 (le réel 0x906520), avec
+// les drapeaux ; touché, le z du point (+8) tel quel ; sinon 20 (le réel 0x90ce58). La référence du contact déliée dans les
+// deux cas (00465690), comme dans FUN_00463560.
+template<class L>
+inline float
+HauteurDuSolDepuis100(float x, float y, uint32 drapeaux, L &&ligne)
+{
+	CContactSol c;
+	if(!ligne(CVector(x, y, 100.0f), -100.0f, drapeaux, c)) return 20.0f;
+	return c.point.z;
+}

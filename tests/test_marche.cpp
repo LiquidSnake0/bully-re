@@ -55,6 +55,13 @@ main(void)
 		Verifier(HauteurDuSol(0, 0, 150, &t, 0xb, ligne) == 0.0f && !t, "FUN_00463560 : le sol à plus de 100 m sous le point n'est pas vu");
 		Verifier(HauteurDuSol(0, 0, 99.5f, nullptr, 0xb, ligne) == 0.0f, "FUN_00463560 : sans octet, le sol à 99,5 m");
 		Verifier(HauteurDuSol(0, 6, 5, &t, 0xb, ligne) == 1.0f && t, "FUN_00463560 : le sommet du rocher, normale verticale");
+		t = false;
+		Verifier(HauteurDuPoint(-7, 0, 5, &t, 1, ligne) == 1.0f && t, "FUN_00463450 : la rampe, le point sans le décalage de la pente");
+		Verifier(HauteurDuPoint(50, 50, 1, &t, 1, ligne) == 0.0f && !t, "FUN_00463450 : rien hors du monde, 0 et l'octet à 0");
+		Verifier(HauteurDuSolDepuis100(-7, 0, 0, ligne) == 1.0f, "FUN_00463350 : la rampe vue de z = 100");
+		Verifier(HauteurDuSolDepuis100(0, 6, 0, ligne) == 1.0f && HauteurDuSolDepuis100(3, 0, 0, ligne) == 0.3f, "FUN_00463350 : le rocher et la marche");
+		Verifier(HauteurDuSolDepuis100(50, 50, 0, ligne) == 20.0f, "FUN_00463350 : rien hors du monde, 20");
+		printf("  FUN_00463450 sur la rampe : %.6f ; FUN_00463350 hors du monde : %.1f\n", HauteurDuPoint(-7, 0, 5, &t, 1, ligne), HauteurDuSolDepuis100(50, 50, 0, ligne));
 	}
 
 	// Chute puis appui au sol.
