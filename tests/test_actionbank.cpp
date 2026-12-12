@@ -389,6 +389,19 @@ main(void)
 				printf("  Play : %s (%s) → le contrôleur joue %s\n", g.CheminDe(t.n).c_str(), t.chemin.c_str(), g.CheminDe(t.d).c_str());
 			}
 		}
+		// La Collision d'une prise (FUN_005f9e70, l'octet 533) : la tentative de prise du joueur
+		// (Grapples/FRONT/Grapples/GrappleAttempt/player) a une Collision « Spit_Wrestle » qui mène à ../GrappleSuccess/GIVE ;
+		// l'octet 533 est levé, 534 vaut 0.
+		{
+			const CActionNode *essai = g.Trouver("/Global/Actions/Grapples/FRONT/Grapples/GrappleAttempt/player");
+			VERIF(essai != nil);
+			if(essai){
+				CActionController c;
+				c.Jouer(g, essai, 0.0f);
+				VERIF(c.contacts.size() == 1 && c.contacts[0].prise && c.contacts[0].genrePrise == 0 && c.contacts[0].surCoup == "../GrappleSuccess/GIVE");
+				printf("  la Collision d'une prise : %s, l'octet 533 levé, vers %s\n", g.CheminDe(essai).c_str(), c.contacts.empty() ? "?" : c.contacts[0].surCoup.c_str());
+			}
+		}
 		// OpportunityRandomLatch (FUN_005f7510) : le repos de GlobalLoco tire sa bascule entre 2 et 5 s.
 		{
 			COpportunite o;

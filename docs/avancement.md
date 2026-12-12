@@ -14,7 +14,7 @@ Combien des fonctions de `bully.exe` le dépôt a recréées. Généré par
 | Dossier | Fonctions | Octets |
 |---|---:|---:|
 | `src/core` | 462 | 138 731 |
-| `src/peds` | 544 | 133 210 |
+| `src/peds` | 545 | 135 407 |
 | `src/objects` | 241 | 85 178 |
 | `src/collision` | 58 | 30 959 |
 | `src/anim` | 89 | 29 071 |

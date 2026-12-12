@@ -76,7 +76,9 @@ public:
 	struct Contact { const CActionNode *porteur; float debut, fin; uint32 drapeau; float degats; std::string surCoup; bool fait;
 	                 float entree = 0.0f, vie = -1.0f, debutFenetre = 0.0f, finFenetre = -1.0f, debutBrut = 0.0f, finBrut = -1.0f;
 	                 bool lancee = false, arretee = false;
-	                 bool agresseur = false; };   // l'octet +0x214 (532) : la cible retient l'attaquant (FUN_004973d0)
+	                 bool agresseur = false;   // l'octet +0x214 (532) : la cible retient l'attaquant (FUN_004973d0)
+	                 bool prise = false;       // l'octet +0x215 (533) : une prise, les deux deviennent partenaires (FUN_005f9e70)
+	                 int32 genrePrise = 0; };  // l'octet +0x216 (534) : copié en +0x1500 des deux partenaires
 	std::vector<Contact> contacts;
 	int32 phaseAttaque = 0;          // +0x71c du piéton
 	uint32 echeanceAttaque = 0;      // +0x720

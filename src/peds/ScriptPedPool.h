@@ -262,6 +262,7 @@ struct CScriptPed {
 	// l'est pas (non suivis), puis le partenaire perd le sien. Lu par 004812d0 (0x481380) : levé avec +0x40 nul, +0x40 passe à 1
 	// et la mise à jour du piéton s'arrête là (non suivi dans l'outil).
 	bool tenu = false;
+	int32 genrePrise = 0;        // +0x1500 : l'octet 534 de la Collision d'une prise qui porte (FUN_005f9e70, 0x5fa55a et 0x5fa567)
 	CObjectifPieton objectifs[SCRIPT_PED_OBJECTIFS];   // +0x5f8, la file des objectifs
 	int nombreObjectifs = 0;     // +0x648
 	// Le composant de combat (+0x668, son piéton en +0) : la zone de combat où le piéton s'est placé autour de sa cible

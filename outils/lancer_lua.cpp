@@ -10373,9 +10373,21 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				printf("%6.2f s  le coup de %d porte sur %d (%s)%s%s\n", maintenant / 1000.0, c.first, cible, CheminVu(c.second, k.porteur).c_str(),
 				       pris ? " : il joue " : "", pris ? CheminVu(v, v.joue).c_str() : "");
 				if(pietons.CoupRecevable(cible, c.first)) PrevenirCoupRecu(cible, c.first);   // FUN_0047b810 → FUN_005b2190
-				if(!k.surCoup.empty())
-					if(const CActionNode *n = arbres.Relatif(k.porteur, k.surCoup.c_str()))
-						c.second.Entrer(arbres, n, CJugeOutil(c.first, maintenant / 1000.0f), maintenant / 1000.0f);
+				// Une prise qui porte (FUN_005f9e70, lue de 0x5fa28e à 0x5fa340 et de 0x5fa4e3 à 0x5fa56d) : l'octet 533 et une cible
+				// piéton (le genre 3 de +0x108) ; le nœud visé (+0x60) est descendu avec les deux partenaires posés (FUN_00474360 des
+				// deux côtés), qui sont retirés ; puis, la méthode du coup ayant rendu vrai et le nœud visé résolu, si la cible n'est
+				// pas sur un véhicule (004ce540 : +0x1554, puis l'octet +0x1558 ; sinon l'attaquant doit jouer « Vehicles »,
+				// 0x1b652a8), ils redeviennent partenaires pour de bon et +0x1500 de chacun prend l'octet 534. L'outil : la cible est
+				// un piéton de l'outil, sans véhicule ; il pose les partenaires avant la descente et les garde.
+				const CActionNode *nSur = k.surCoup.empty() ? nil : arbres.Relatif(k.porteur, k.surCoup.c_str());
+				if(k.prise && nSur)
+					if(CScriptPed *mp = pietons.Acceder(c.first))
+						if(CScriptPed *mc = pietons.Acceder(cible)){
+							mp->cibleDePrise = cible; mc->cibleDePrise = c.first;
+							mp->genrePrise = mc->genrePrise = k.genrePrise;
+							printf("%6.2f s  la prise de %d porte sur %d : partenaires de prise (+0x155c), +0x1500 = %d\n", maintenant / 1000.0, c.first, cible, (int)k.genrePrise);
+						}
+				if(nSur) c.second.Entrer(arbres, nSur, CJugeOutil(c.first, maintenant / 1000.0f), maintenant / 1000.0f);
 			}
 			// Les pistes DamageHandle qui se lancent (FUN_0060fc70) : les dégâts du coup reçu (+0x440) multipliés par la
 			// piste, portés par l'attaquant du relevé (+0x40c), par FUN_0047b7f0 → FUN_0047b6b0 → FUN_004782a0
