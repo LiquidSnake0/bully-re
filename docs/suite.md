@@ -147,30 +147,54 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             0. **le prochain chantier : le coup reçu par les pistes de HitTreeBase, puis la prise de 1_02 par sa Collision**.
-                **L'eau, les pistes ajoutées d'un nœud, PlayOnTarget, Play, la prise qui porte, la chute : faits le 12.12** (voir
-                « Fait »). Dans l'ordre :
-                a. **le coup reçu** (0047b810, lu le 12.12 de 0x47c40a à 0x47c56e, non refait) : sans nœud de coup donné et avec
-                   +0x4b8 du composant (posé par le constructeur en 0x484ebd : 0x1b649b4, HitTreeBase), d'abord le relais au partenaire
-                   de prise (de 0x47c41d à 0x47c510 : s'il est le nôtre, sans +0x1348, selon l'arme +0x466 / 0xbf43e8 / 0xbf4344 et
-                   +0x43c, la méthode du coup est rappelée sur lui) ; puis, sans nœud joué (+0x268), la descente de l'arbre +0x4b0
-                   jouée (FUN_005f4490) ; puis **la descente de HitTreeBase (+0x4b8) sur le contexte +0x300 et ses pistes ajoutées**
-                   (FUN_005f4960) : des Opportunity (KnockOuts si « NOT MePlaying », priorité 10 ; Swimming, 31 ; les véhicules ; une
-                   DamageHandle et un SPAWN vers ./Uninterrupable_Hits) que le contrôleur prend à l'image suivante. L'outil fait
-                   entrer la cible dans /Global/HitTree (ou GroundAndWallHits/On_Ground) tout de suite. **Essayé le 12.12** (défait) :
-                   à la place, l'arbre joué sans nœud joué puis AjouterPistes(descente de HitTreeBase) : 5 missions sur 8 (1_02 à
-                   114,94 s, 1_03 à 145,86 s, mais 1_03 aux briques échoue, le joueur mort à 152,59 s ; 1_05 et 1_07 ne finissent pas).
-                   À suivre pas à pas : quelles Opportunity de HitTreeBase sont prises, et celles des nœuds joués vers HitTree ;
-                b. **la prise de 1_02 par sa Collision** : FUN_005f9e70 pose les partenaires au contact d'une prise (fait le 12.12,
-                   c55d1a1), mais la commande de 1_02 joue …/GrappleAttempt/GrappleSuccess/GIVE@54 par la manette. Essayé :
-                   --jouer …/GrappleAttempt@54 mène le joueur dans /Global/TrainingPlayer/Default/#1fa5b359 (54,48 s), sans Collision.
-                   Quand la prise portera, retirer la règle de l'outil de PlayOnTarget (la cible verrouillée sans partenaire, 2b8ddb7 :
-                   sans elle 1_02 échoue à 74,75 s) ;
-                c. **les conditions d'IsSwimming** (LiquidLevel #180a6de0, FindSurface #224b8620) : jugées -1, l'IA ne demande
-                   jamais IsSwimming ; et le sol des piétons : l'outil tient le joueur à (0 ; 0 ; 0) avant que le script le place, et
-                   des piétons à z = 0 (1_02 : 2, 3, 4), dans la mer de la zone 0 (« le piéton … est dans l'eau ») ;
-                d. **la chute** (ChuteDuPieton, FUN_00473a70, non branchée) : il faut le sol sous le piéton (00463560, non lue),
-                   +0x18b0 (non suivi) et les seuils +0x100 / +0x104 de [0x20c88b8] (non cherchés) ;
+             0. **le prochain chantier : la parade des piétons contre le coup reçu par HitTreeBase (a), puis la prise de 1_02 par sa
+                Collision (b)**. **L'eau, les pistes ajoutées d'un nœud, PlayOnTarget, Play, la prise qui porte, la chute : faits le
+                12.12 (séance 1) ; les hauteurs du sol, la pose des piétons, l'allié qui passe avec le joueur, LiquidLevel,
+                FindSurface et SeekToSurface : faits le 12.12 (séance 2)** (voir « Fait »). Dans l'ordre :
+                a. **le coup reçu** (0047b810, lu de 0x47c40a à 0x47c56e, non refait) : sans nœud de coup donné et avec +0x4b8 du
+                   composant (0x1b649b4, HitTreeBase), le relais au partenaire de prise (de 0x47c41d à 0x47c510), puis, sans nœud joué
+                   (+0x268), la descente de l'arbre +0x4b0 (FUN_005f4490), puis la descente de HitTreeBase sur le contexte +0x300 et
+                   ses pistes ajoutées (FUN_005f4960). L'outil fait entrer la cible dans /Global/HitTree (ou GroundAndWallHits/On_Ground)
+                   tout de suite. **Réessayé le 12.12 (séance 2), défait, la cause trouvée** : le même essai (Poser sans nœud joué, puis
+                   AjouterPistes de la descente de HitTreeBase) redonne 5 missions sur 8 (1_03 aux briques : le joueur mort à 152,62 s ;
+                   1_05 et 1_07 ne finissent pas). La descente rend bien DEFAULT/DEFAULT (#1fa5b359/#1fa5b359 : son Opportunity
+                   ../../../../ vers HitTree, priorité 10) et les dégâts passent une image plus tard (13,66 → 13,70 s). **Ce qui bloque :
+                   un bully qui pare ne sort plus de sa parade.** Dans 1_05, dès 30,49 s, le piéton 2 joue
+                   /Global/Actions/Defence/#10ccdd41/#10ccdd41, puis …/BlockHits/#2f4befd2/#00130037 à chaque jab : l'Opportunity de
+                   ce nœud (« ../../ », priorité 20) l'emporte sur celle de HitTreeBase (10), le coup ne porte plus (aucun « 2 subit »
+                   jusqu'à la fin) ; de même le piéton 10 de 1_07 (dès 117,58 s, 24 fois) et le piéton 1 de 1_03 aux briques (dès
+                   61,18 s, 58 fois). C'est sans doute le jeu (une parade arrête les jabs) : **la commande `--battre` doit casser la
+                   parade comme un joueur** (HitTree/standing/BlockHits/Breaker : « si AttackerConditionGroup(MePlaying …) », la
+                   condition non lue ; le coup lourd ou la prise), en le justifiant par l'arbre de Defence (pas dans les dumps de la
+                   séance : à lire). Autre écart vu : le joueur relevé (HitTree/Standing/PostHit/BellyUp/BellyUpGetUp) descend dans
+                   DEFAULT/#708a1524/#6f77a84c (« si PedFlags NOT … ») : DamageHandle 24=1, KnockOuts si NOT MePlaying, et le SPAWN
+                   Uninterrupable_Hits/#00130037/#62d1bf1c (HIT_KO_COLLPASE_R) à 28,38 s dans 1_05 ; quel PedFlags, non lu. Le
+                   code de l'essai : dans la boucle des coups de `outils/lancer_lua.cpp`, à la place de `v.Entrer(arbres, arbreCoups,
+                   …)`, `CNoeudsGlobaux::Resoudre`, `v.Poser(arbres, v.arbre, …)` si `v.joue == nil`, puis
+                   `v.AjouterPistes(arbres, arbres.Choisir(gc.coups, juge), t, &juge)` ;
+                b. **la prise de 1_02 par sa Collision** : FUN_005f9e70 pose les partenaires au contact d'une prise (c55d1a1), mais la
+                   commande de 1_02 joue …/GrappleAttempt/GrappleSuccess/GIVE@54 par la manette. Essayé : --jouer …/GrappleAttempt@54
+                   mène le joueur dans /Global/TrainingPlayer/Default/#1fa5b359 (54,48 s), sans Collision. Quand la prise portera,
+                   retirer la règle de l'outil de PlayOnTarget (la cible verrouillée sans partenaire, 2b8ddb7 : sans elle 1_02 échoue à
+                   74,75 s) ;
+                c. **IsSwimming : ses deux conditions et sa piste sont faites le 12.12** (7985ff9, 05b53e0, 2553cb4). LiquidLevel
+                   (#180a6de0) a le seuil −1 et l'opérateur 4 : au moins 1 m sous la surface ; les piétons « dans l'eau » de l'outil
+                   sont à z = 0 avec le niveau 0, elle reste fausse et FindSurface n'est pas atteinte. Reste : **les piétons dans une
+                   autre zone que la zone visible** (la vraie cause des piétons « dans la mer » : dans 1_02, 2, 3 et 4 sont créés à
+                   (−634 ; −313 ; 0), l'intérieur de l'école, quand la zone visible est 0). 004812d0 compare la zone du piéton à 0xbd1008
+                   en 0x481437 et, de 0x4813ab à 0x4815c4 (piéton non joueur, l'octet +0x1570 à 2, pas d'entité de sol +0x1758), cherche
+                   un sol par FUN_00463450 (drapeaux 9) au-dessus et au-dessous (0x4814c9, 0x481519 ; les réels 0xcf311c et 0x900170 par
+                   0041a460) et, sans sol, fige le piéton (+0x40 à 0, le bit 2 de +0x1e24 baissé, +0x1358 à 1, +0x15e8…) : lu en partie,
+                   non refait ; d'où vient la zone du piéton (son champ), non cherché. Restent aussi : 004a4eb0 (aller au point de
+                   SeekToSurface, 332 octets), 004996f0 / 00499530 (la laisse), 005eb050 (le maillage), 0041a800 (la distance) ;
+                d. **la chute** (ChuteDuPieton, FUN_00473a70, non branchée) : **le sol est fait le 12.12** (FUN_00463560, src/collision/
+                   Sol.h ; dans l'outil, `LigneVerticaleOutil`). Restent : +0x1324 (le piéton en l'air) est posé par 00481f20 (5 656
+                   octets) : 1 en 0x483103 quand la sonde du sol 0047fdb0 (0x48294e) échoue et qu'un mot local (+0x18) n'est pas nul
+                   ou que 00476c20 (90 octets, PedMePlaying) est vraie, ou que la seconde sonde (0x482a15) échoue aussi ; 0 en 0x4830e2
+                   et 0x4830f0 ; +0x18b0 est la hauteur du piéton tant que +0x1324 est
+                   nul (004812d0, lu de 0x48182b à 0x481854 : sinon ChuteDuPieton), 0 en 0x4750d6 ; les seuils sont les réels +0x100 et
+                   +0x104 de PlayerButes (DAT_020c88b8, la piste lue par `CActionBank::Butes("PlayerButes", …)` dans l'outil : les
+                   attributs 256 et 260, valeurs non lues). 0047fdb0 (453 octets) appelle le balayage 0046c4b0 (Balayes.h) ;
                 e. **la sortie de l'outil qui changeait avec sa construction : faite le 06.12** (3e8ce91, voir « Fait ») ;
              1. **la rotation de l'image : faite le 29.11** (voir « Fait »). 006b6900 est recréée (`AgrRotationImage`,
                 `AgrDeplacementRotation`, src/anim/Agr.h) et branchée (`DeplacementDuLecteur`) ; la rotation atteint
@@ -487,6 +511,19 @@ chantier. Un point fini passe en bas, avec son commit.
 
 ## Fait
 
+- Les hauteurs du sol et ce qui s'en sert (12.12, séance 2 ; 8e652bf, e1f7847, 6b4e032, 3f16d4f, 7985ff9, 05b53e0, 2553cb4,
+  9853444). **FUN_00463560** (`HauteurDuSol`, src/collision/Sol.h) : la ligne verticale 00462870 (non recréée, un argument) de z
+  à z − 100, le z du point plus **FUN_00473680** ((1 − n.z) × 0,43, `DecalageDePente`) ; **FUN_00463450** (le z du point, sans
+  pente) et **FUN_00463350** (de z = 100 à −100, 20 sans sol). Dans l'outil, la ligne est `LigneVerticaleOutil` :
+  `CMondeCollision::Sol` dans la collision de la zone, qui rend aussi la normale et la surface du triangle. **FUN_0048af70**
+  (`PlacerAllie`, src/peds/Pose.h) : l'allié qui passe avec le joueur, 200 tirages au sol (1_06_01 à 3,50 s : les alliés 4 et
+  5 à z = 6,18 au lieu de 6,5 ; 1_05 à 67,29 s : l'allié 7 à −0,00) ; **FUN_00473d10** (`PlacerAuSol`), **FUN_00465fc0**
+  (−min.z de la boîte, −0 pour un piéton), **FUN_0051ae00** ; **FUN_005c74a0** (`PoserPieton`, PedSetPosXYZ et PedSetPosPoint :
+  sous −20 le sol de FUN_00463350, le joueur par une demande de zone ; aucune pose sous −20 dans les missions). **LiquidLevel**
+  (FUN_005ff7f0, dans le juge) ; **FindSurface** (FUN_00603560, FUN_004579c0, FUN_00432ca0 : `TrouverSurface`,
+  `ChercherSurface`, `DirectionDuCap`, src/peds/Nage.h) ; **SeekToSurface** (la mise à jour FUN_00629400, non branchée).
+  Lu sans refaire : le coup reçu par HitTreeBase réessayé, la parade qui l'arrête (point 0 a) ; 004812d0 de 0x4813ab à
+  0x4815c4 (le piéton figé sans sol), 00481f20 autour de +0x1324.
 - Les pistes ajoutées d'un nœud et leurs appelants (12.12 ; e5792e4, 8712e2a, 2b8ddb7, df86e48, c55d1a1, b4bc503, f06b3c4).
   **FUN_005f4960 / FUN_005f4580** (`CActionController::AjouterPistes`, `Lancee`) : les pistes d'un nœud rejoignent la liste
   en attente (+0x20) du contrôleur, sauf celles dont la description (+0x14, posée par 005fa7e0) est déjà dans la liste des

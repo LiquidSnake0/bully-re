@@ -30,6 +30,9 @@ struct CMondeCollision {
 	// Plus haute surface touchée par la verticale en (x, y), entre zHaut et
 	// zHaut − profondeur. Rend faux si rien n'est touché.
 	bool Sol(float x, float y, float zHaut, float profondeur, float *z) const;
+	// La même, avec la normale de la surface retenue (tournée vers le haut ; celle d'une sphère va du centre au point).
+	// L'outil s'en sert pour la ligne verticale du jeu (00462870, non recréée : src/collision/Sol.h).
+	bool Sol(float x, float y, float zHaut, float profondeur, float *z, CVector *normale, uint8 *surface = nullptr) const;
 	// Repousse une sphère hors des volumes, seulement à l'horizontale (on ne se
 	// fait pas soulever par un mur) ; rend le nombre de contacts.
 	int32 Repousser(CVector &centre, float rayon) const;

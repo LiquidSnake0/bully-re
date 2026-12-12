@@ -50,6 +50,8 @@
 #include "../src/collision/Balayes.h"
 #include "../src/collision/ModelePieton.h"
 #include "../src/collision/Arbre.h"
+#include "../src/collision/Sol.h"
+#include "../src/peds/Pose.h"
 #include "../src/gamebryo/NifTransform.h"
 #include "../src/gamebryo/NifFile.h"
 #include "../src/gamebryo/NifSkin.h"
@@ -129,6 +131,8 @@ static CMissionBank banque;
 static CDatPools donnees;
 static CPatrouilles patrouilles;        // DAT_00c2b034 : les rondes des trajets dont PATROLTYPE n'est pas -1
 static void AmenerLesAllies(int zone, const CVector &arrivee);   // FUN_0048b970, plus bas
+static bool EauDuPieton(int ped, float *niveau);   // l'octet +0x16cc et le niveau +0x16d0, plus bas
+static bool LigneVerticaleOutil(int zone, const CVector &d, float fin, uint32 drapeaux, CContactSol &c);   // 00462870 dans l'outil, plus bas
 static bool BooleenArg(lua_State *L, int i);   // FUN_005d8f20, plus bas
 static void Oublier(lua_State *L, int &ref);
 // Les piétons des scripts (src/peds/ScriptPedPool.h) : le joueur en 0, PedCreatePoint & co.
@@ -1442,7 +1446,30 @@ struct CJugeOutil : CJugeAction {
 			}
 			return type == kProjectile ? pietons.DetecterProjectile(ped, vus) : pietons.GrenadeAPortee(ped, vus);
 		}
-		if(type == kEau || type == kTandem ||
+		// LiquidLevel (ConditionLiquidLevel, table 0x92e5e0, créateur 006465c0 sous le nom 0x939778 ; l'évaluation FUN_005ff7f0,
+		// lue à l'assembleur de 0x5ff7f0 à 0x5ff846) : le piéton du contexte (+8) ; l'octet +0x16cc (dans l'eau) baissé : faux ;
+		// sinon sa hauteur (la matrice +0x30, sinon +4 ; le z) moins le niveau de l'eau +0x16d0 (fsub, fstp en float), comparée
+		// au réel +4 par l'opérateur +8 (FUN_005fb750). L'outil : l'eau de son déplacement (TesterEau, `sol` et `hauteurSol`).
+		if(type == kEau){
+			if(moi == nil) return -1;
+			float niveau = 0.0f;
+			if(!EauDuPieton(ped, &niveau)) return 0;
+			return ComparerCondition((float)((double)moi->pos.z - (double)niveau), seuil, mots[1]);
+		}
+		// FindSurface (FUN_00603560, src/peds/Nage.h, TrouverSurface) : le rayon +4, l'octet +8 (le maillage) et la surface +0xc ;
+		// le rand() du CRT est celui de l'outil (graineIA) ; la laisse (004996f0) et le maillage (005eb050) ne sont pas suivis
+		// (supposés vrais) ; la ligne est celle de l'outil dans la collision de la zone visible, avec la surface du triangle touché.
+		static const uint32 kSurface = ActionHash("FindSurface");
+		if(type == kSurface){
+			if(moi == nil) return -1;
+			static std::map<int, CSurfaceTrouvee> trouvees;   // +0x50c et +0x510 de chaque piéton
+			int zone = zones.zoneVisible;
+			return TrouverSurface(trouvees[ped], moi->pos, seuil, (mots[1] & 0xff) != 0, mots[2],
+			                      [](){ return RandCrt(graineIA); }, [](const CVector &){ return true; },
+			                      [](const CVector &, bool *o){ *o = false; return true; },
+			                      [zone](const CVector &d, float fin, uint32 dr, CContactSol &c){ return LigneVerticaleOutil(zone, d, fin, dr, c); });
+		}
+		if(type == kTandem ||
 		   type == kStimulus || type == kPrioriteStimulus || type == kDeclencheurPerso || type == kVeutSocialiser)
 			return 0;
 		// WeaponEquipedType (FUN_0065be50) : l'arme en passage avec l'octet +8 (sinon l'arme en main) ; sans elle, faux ; le genre +4 :
@@ -4933,12 +4960,29 @@ PedGetPosXYZ(lua_State *L)
 	return 3;
 }
 
+// FUN_005c74a0 (src/peds/Pose.h, PoserPieton), pour PedSetPosXYZ et PedSetPosPoint : sous z = −20, le sol par FUN_00463350 dans
+// la collision de la zone visible ; le joueur passe par une demande de zone (son cap : celui de l'outil pour PedSetPosXYZ, le lacet
+// du point pour PedSetPosPoint, que le script lui donne juste après) ; un autre piéton est posé, z plus −0 (FUN_00465fc0). Les
+// piétons de l'outil n'ont pas de véhicule (+0x1554).
+static void
+PoserParScript(CScriptPed *p, const CVector &pos, const char *quoi, float cap)
+{
+	int zone = zones.zoneVisible;
+	bool joueur = p == pietons.Acceder(SCRIPT_PED_JOUEUR);
+	auto ligne = [zone](const CVector &d, float fin, uint32 dr, CContactSol &c) { return LigneVerticaleOutil(zone, d, fin, dr, c); };
+	PoserPieton(joueur, pos, DistanceDuCentreALaBase(0.0f), ligne,
+	            [&](const CVector &q){ DemanderZone(quoi, q, cap, -1); },
+	            [&](const CVector &q){ p->pos = q; });
+	if(!(-20.0f < pos.z))
+		printf("%6.2f s  %s : z = %.2f sous −20, le sol de FUN_00463350 donne %.2f\n", maintenant / 1000.0, quoi, pos.z, joueur ? zones.demande.pos.z : p->pos.z);
+}
+
 static int
 PedSetPosXYZ(lua_State *L)
 {
 	Journal("PedSetPosXYZ", L, 1);
 	CScriptPed *p = PedArg(L, 1);
-	if(p) p->pos = CVector((float)luaL_checknumber(L, 2), (float)luaL_checknumber(L, 3), (float)luaL_checknumber(L, 4));
+	if(p) PoserParScript(p, CVector((float)luaL_checknumber(L, 2), (float)luaL_checknumber(L, 3), (float)luaL_checknumber(L, 4)), "PedSetPosXYZ", p->cap);
 	return 0;
 }
 
@@ -5011,8 +5055,7 @@ PedSetPosPoint(lua_State *L)
 	const CTriggerPointPoint *pt = nil;
 	for(int k = n < 1 ? 1 : n; k >= 1 && pt == nil; k--) pt = donnees.Point(h, k);
 	if(pt == nil) return 0;
-	if(p == pietons.Acceder(SCRIPT_PED_JOUEUR)) DemanderZone("PedSetPosPoint", pt->pos, pt->lacetTangageRoulis[0], -1);
-	else p->pos = pt->pos;
+	PoserParScript(p, pt->pos, "PedSetPosPoint", pt->lacetTangageRoulis[0]);
 	PoserCap(p, pt->lacetTangageRoulis[0]);
 	return 0;
 }
@@ -7325,6 +7368,14 @@ struct CLecteurOutil {
 	float tourne = 0.0f; int32 tourDits = 0;   // le cap pris par la rotation de l'image sur le nœud (degrés)
 };
 static std::map<int, CLecteurOutil> lecteurs;
+static bool
+EauDuPieton(int ped, float *niveau)
+{
+	auto it = lecteurs.find(ped);
+	if(it == lecteurs.end() || !it->second.dep.sol) return false;
+	*niveau = it->second.dep.hauteurSol;
+	return true;
+}
 static std::map<const CHxdAnim *, CAnimOutil> animsDesPlaces;   // l'animation décodée de chaque enregistrement lancé
 
 // **Le déplacement que le jeu tire des animations d'un lecteur à une image** (006be730 : CLecteurAnim::
@@ -9545,12 +9596,24 @@ AvancerZones(lua_State *L)
 // du dernier au premier : hors d'une mission de classe (MissionInClass), un allié du joueur (FUN_004853e0 : lui-même n'est pas
 // le joueur, et un de ses meneurs l'est) passe avec lui si la zone d'arrivée (DAT_00bd1008) est 0, 2, 9 ou 13, s'il a un rappel
 // (+0x141c), ou si FUN_0044e2b0 et l'octet +0x50 du sexe sont faux : FUN_0048af70 le pose, son partenaire de prise lâché
-// (FUN_00477320), FUN_00473d10, sa file d'objectifs vidée (FUN_00470200) et son état d'allié à 1 (+0x318). FUN_0048af70 (lu de
-// 0x48af70 à 0x48b2b8) : avec +0x153c et le joueur pour premier meneur, 1,5 m à la droite du joueur (0x8ffa08), sinon jusqu'à
-// deux cents tirages autour du point d'arrivée (+0x8c4 de 0x9e4f4c), x et y décalés de rand() / 32767 × 6 − 3 (0x900978,
-// 0x900988), gardés s'ils sont au sol (FUN_00463560), à vue (FUN_0049e170), hors des zones interdites (FUN_0046ee60) et sur le
-// maillage (FUN_005eb670) ; l'outil n'a ni sol ni maillage : le premier tirage est gardé, à la hauteur du joueur (supposé).
+// (FUN_00477320), FUN_00473d10, sa file d'objectifs vidée (FUN_00470200) et son état d'allié à 1 (+0x318).
+// FUN_0048af70 : PlacerAllie (src/peds/Pose.h). L'outil : ni +0x153c (la place à la droite du joueur), ni vue (0049e170), ni zones
+// interdites (0046ee60), ni maillage (005eb670), supposés vrais : le premier tirage qui a un sol est gardé ; sans repli (0049d710
+// supposé faux) ; la ligne verticale (00462870) est le sol de l'outil dans la collision de la zone d'arrivée.
 // Les autres piétons (les poursuivants, ceux qu'on efface) ne sont pas suivis.
+// La ligne verticale du jeu (00462870, non recréée) dans l'outil : le sol de l'outil (CMondeCollision::Sol, avec sa normale) dans
+// la collision de la zone, de d.z jusqu'à fin ; les drapeaux ne sont pas suivis. Sans collision de la zone, rien n'est touché.
+static bool
+LigneVerticaleOutil(int zone, const CVector &d, float fin, uint32, CContactSol &c)
+{
+	const CMondeCollision *col = CollisionDuMonde(zone);
+	float zs; CVector n;
+	uint8 surface = 0;
+	if(col == nil || !col->Sol(d.x, d.y, d.z, d.z - fin, &zs, &n, &surface)) return false;
+	c.point = CVector(d.x, d.y, zs); c.normale = n; c.surface = surface;
+	return true;
+}
+
 static void
 AmenerLesAllies(int zone, const CVector &arrivee)
 {
@@ -9559,12 +9622,20 @@ AmenerLesAllies(int zone, const CVector &arrivee)
 		CScriptPed *p = pietons.Acceder(h);
 		if(p == nil || p->type == SCRIPT_PED_TYPE_JOUEUR || pietons.PremierMeneur(h) != SCRIPT_PED_JOUEUR) continue;
 		if(!zoneSure) continue;
-		float dx = (float)RandCrt(graineIA) / 32767.0f * 6.0f - 3.0f, dy = (float)RandCrt(graineIA) / 32767.0f * 6.0f - 3.0f;
-		p->pos = CVector(arrivee.x + dx, arrivee.y + dy, arrivee.z);
+		auto ligne = [zone](const CVector &d, float fin, uint32 dr, CContactSol &c) { return LigneVerticaleOutil(zone, d, fin, dr, c); };
+		bool sol = true;
+		int tirages = PlacerAllie(arrivee, false, CVector(), CVector(), DistanceDuCentreALaBase(0.0f), [](){ return RandCrt(graineIA); }, ligne,
+		                          [](const CVector &){ return true; }, [](const CVector &){ return false; }, [](const CVector &){ return true; },
+		                          [](const CVector &, CVector *){ return false; }, [&](const CVector &q){ p->pos = q; });
+		if(tirages > 200) sol = false;
 		p->cibleDePrise = -1;
+		// FUN_00473d10 après le partenaire de prise lâché (00477320) : la pose au sol, la distance du centre à la base d'un
+		// piéton étant −0 (FUN_00465fc0, la boîte de CTempColModels).
+		bool auSol = PlacerAuSol(p->pos, DistanceDuCentreALaBase(0.0f), ligne, [&](const CVector &q){ p->pos = q; });
 		p->nombreObjectifs = 0;
 		p->etatAllie = 1;
-		printf("%6.2f s  zones : l'allié %d passe avec le joueur, posé en (%.1f, %.1f, %.1f)\n", maintenant / 1000.0, h, p->pos.x, p->pos.y, p->pos.z);
+		printf("%6.2f s  zones : l'allié %d passe avec le joueur, posé en (%.2f, %.2f, %.2f) après %d tirage(s)%s (FUN_0048af70)%s\n", maintenant / 1000.0, h,
+		       p->pos.x, p->pos.y, p->pos.z, tirages, sol ? ", au sol" : ", sans sol trouvé", auSol ? ", reposé au sol par FUN_00473d10" : "");
 	}
 }
 

@@ -3,6 +3,8 @@
 #include "collision/Marche.h"
 #include "collision/Balayes.h"
 #include "collision/ModelePieton.h"
+#include "collision/Sol.h"
+#include "peds/Pose.h"
 #include <cmath>
 #include <functional>
 #include <cstdio>
@@ -35,6 +37,67 @@ main(void)
 	Verifier(!m.Sol(50, 50, 1, 10, &z), "rien hors du monde");
 	Verifier(m.Sol(-7, 0, 5, 10, &z) && fabsf(z - 1.0f) < 1e-3f, "rampe à mi-hauteur : z = 1");
 	Verifier(m.Sol(0, 6, 5, 10, &z) && fabsf(z - 1.0f) < 1e-4f, "sommet du rocher : z = 1");
+	// FUN_00463560 et FUN_00473680 (src/collision/Sol.h), la ligne verticale (00462870) tenue par le sol de l'outil.
+	{
+		auto ligne = [&](const CVector &d, float fin, uint32, CContactSol &c) {
+			float zs; CVector n;
+			if(!m.Sol(d.x, d.y, d.z, d.z - fin, &zs, &n)) return false;
+			c.point = CVector(d.x, d.y, zs); c.normale = n; c.fraction = (d.z - zs) / (d.z - fin);
+			return true;
+		};
+		bool t = false;
+		Verifier(DecalageDePente(1.0f) == 0.0f && DecalageDePente(0.0f) == 0.43f, "FUN_00473680 : 0 sur un sol plat, 0,43 sur un mur");
+		Verifier(HauteurDuSol(0, 0, 1, &t, 0xb, ligne) == 0.0f && t, "FUN_00463560 : le sol plat à z = 0");
+		float h = HauteurDuSol(-7, 0, 5, &t, 1, ligne);
+		Verifier(t && fabsf(h - (1.0f + (1.0f - 3.0f / sqrtf(10.0f)) * 0.43f)) < 1e-5f, "FUN_00463560 : la rampe, z = 1 plus (1 - n.z) × 0,43");
+		printf("  FUN_00463560 : sur la rampe (pente 1/3), le sol rendu est %.6f (le point à 1, la normale en z %.6f)\n", h, 3.0f / sqrtf(10.0f));
+		t = true;
+		Verifier(HauteurDuSol(50, 50, 1, &t, 0xb, ligne) == 0.0f && !t, "FUN_00463560 : rien hors du monde, 0 et l'octet à 0");
+		Verifier(HauteurDuSol(0, 0, 150, &t, 0xb, ligne) == 0.0f && !t, "FUN_00463560 : le sol à plus de 100 m sous le point n'est pas vu");
+		Verifier(HauteurDuSol(0, 0, 99.5f, nullptr, 0xb, ligne) == 0.0f, "FUN_00463560 : sans octet, le sol à 99,5 m");
+		Verifier(HauteurDuSol(0, 6, 5, &t, 0xb, ligne) == 1.0f && t, "FUN_00463560 : le sommet du rocher, normale verticale");
+		t = false;
+		Verifier(HauteurDuPoint(-7, 0, 5, &t, 1, ligne) == 1.0f && t, "FUN_00463450 : la rampe, le point sans le décalage de la pente");
+		Verifier(HauteurDuPoint(50, 50, 1, &t, 1, ligne) == 0.0f && !t, "FUN_00463450 : rien hors du monde, 0 et l'octet à 0");
+		Verifier(HauteurDuSolDepuis100(-7, 0, 0, ligne) == 1.0f, "FUN_00463350 : la rampe vue de z = 100");
+		Verifier(HauteurDuSolDepuis100(0, 6, 0, ligne) == 1.0f && HauteurDuSolDepuis100(3, 0, 0, ligne) == 0.3f, "FUN_00463350 : le rocher et la marche");
+		Verifier(HauteurDuSolDepuis100(50, 50, 0, ligne) == 20.0f, "FUN_00463350 : rien hors du monde, 20");
+		printf("  FUN_00463450 sur la rampe : %.6f ; FUN_00463350 hors du monde : %.1f\n", HauteurDuPoint(-7, 0, 5, &t, 1, ligne), HauteurDuSolDepuis100(50, 50, 0, ligne));
+		// FUN_005c74a0, FUN_00473d10, FUN_00465fc0 et FUN_0051ae00 (src/peds/Pose.h).
+		int zones = 0; CVector pose(9, 9, 9);
+		auto zone = [&](const CVector &q){ zones++; pose = q; };
+		auto poser = [&](const CVector &q){ pose = q; };
+		PoserPieton(false, CVector(3, 0, 5), DistanceDuCentreALaBase(0.0f), ligne, zone, poser);
+		Verifier(zones == 0 && pose.x == 3 && pose.z == 5, "FUN_005c74a0 : au-dessus de −20, posé tel quel (plus −0)");
+		PoserPieton(false, CVector(3, 0, -20), DistanceDuCentreALaBase(-1.0f), ligne, zone, poser);
+		Verifier(zones == 0 && pose.z == 1.3f, "FUN_005c74a0 : à −20, le sol de FUN_00463350 (0,3) plus la distance à la base (1)");
+		PoserPieton(true, CVector(50, 50, -25), 0.0f, ligne, zone, poser);
+		Verifier(zones == 1 && pose.z == 20.0f, "FUN_005c74a0 : le joueur, une demande de zone ; hors du monde, z = 20");
+		Verifier(PlacerAuSol(CVector(-7, 0, 1.5f), 0.0f, ligne, poser) && fabsf(pose.z - h) < 1e-6f, "FUN_00473d10 : la rampe, le sol de FUN_00463560");
+		pose = CVector(9, 9, 9);
+		Verifier(!PlacerAuSol(CVector(50, 50, 1), 0.0f, ligne, poser) && pose.z == 9, "FUN_00473d10 : sans sol, rien");
+		int a = 1, b = 2;
+		Verifier(ModeleDeCollision<int>(6, true, &a, &b) == &a && ModeleDeCollision<int>(3, true, &a, &b) == &b && ModeleDeCollision<int>(0x0e, false, &a, &b) == &b
+		         && ModeleDeCollision<int>(0x16, true, nullptr, &b) == &b, "FUN_0051ae00 : le modèle +0x80 pour le genre 6 seulement");
+		// FUN_0048af70 : PlacerAllie. Les tirages 32767 puis 0 : (+3, −3) ; le premier tirage tombe sur la marche (x = 3), au sol.
+		{
+			int k = 0; const int tirs[2] = {32767, 0};
+			auto hasard = [&]() { return tirs[k++ & 1]; };
+			auto vrai = [](const CVector &) { return true; }; auto faux = [](const CVector &) { return false; };
+			auto sansRepli = [](const CVector &, CVector *) { return false; };
+			int n = PlacerAllie(CVector(0, 0, 0.5f), false, CVector(), CVector(), 0.0f, hasard, ligne, vrai, faux, vrai, sansRepli, poser);
+			Verifier(n == 1 && pose.x == 3 && pose.y == -3 && pose.z == 0.3f, "FUN_0048af70 : le premier tirage, au sol de la marche");
+			n = PlacerAllie(CVector(0, 0, 0.5f), false, CVector(), CVector(), 0.0f, hasard, ligne, faux, faux, vrai, sansRepli, poser);
+			Verifier(n == 201 && pose.x == 0 && pose.y == 0 && pose.z == 0.0f, "FUN_0048af70 : jamais à vue, 200 tirages puis la base au sol");
+			n = PlacerAllie(CVector(50, 50, 1), false, CVector(), CVector(), 1.0f, hasard, ligne, vrai, faux, vrai, sansRepli, poser);
+			Verifier(n == 201 && pose.x == 50 && pose.z == 2.0f, "FUN_0048af70 : hors du monde, la base plus la distance à la base");
+			n = PlacerAllie(CVector(50, 50, 1), true, CVector(-2, 0, 0.5f), CVector(0, 2, 0), 0.0f, hasard, ligne, vrai, faux, vrai, sansRepli, poser);
+			Verifier(n == 1 && pose.x == 1 && pose.y == 0 && pose.z == 0.0f, "FUN_0048af70 : à la droite du joueur (1,5 fois le vecteur), le tirage autour");
+			printf("  FUN_0048af70 : un allié tiré à (+3, −3) de l'arrivée finit sur la marche en (%.0f, %.0f, %.1f) au premier tirage\n", 3.0, -3.0, 0.3);
+		}
+		PoserPieton(false, CVector(3, 0, -20), DistanceDuCentreALaBase(-1.0f), ligne, zone, poser);
+		printf("  FUN_005c74a0 : un piéton posé à z = -20 sur la marche (base à 1 m) finit à %.2f\n", pose.z);
+	}
 
 	// Chute puis appui au sol.
 	CMarcheur p; p.pos = CVector(0, 0, 3);
