@@ -500,6 +500,38 @@ main(void)
 				printf("    sa HitAnimation finit à %.2f s, %zu Sequence venue d'un nœud exécuté\n", d, c.suitesExecutees.size());
 			}
 		}
+		// Les pistes ajoutées d'un nœud (FUN_005f4960 → FUN_005f4580) : FallingOppsBase (le nœud 0x1b649c4 que résout
+		// 005f3670) apporte son Opportunity vers ../../Falling/Fall au nœud joué, entrée au temps du nœud ; ajouté une
+		// seconde fois, rien n'est doublé (la piste est déjà lancée) ; après un nouveau nœud joué, elle revient.
+		{
+			const CActionNode *chute = g.Trouver("/Global/Player/JumpActions/Jump/FallingOpps/FallingOppsBase");
+			const CActionNode *sol = g.Trouver("/Global/HitTree/Standing/PostHit/BellyUp/On_Ground");
+			VERIF(chute != nil && sol != nil);
+			if(chute && sol){
+				CActionController c;
+				c.Jouer(g, sol, 0.0f);
+				size_t n0 = c.occasions.size();
+				auto Comptees = [&](){ int k = 0; for(const COpportunite &o : c.occasions) k += o.porteur == chute; return k; };
+				c.AjouterPistes(g, chute, 1.0f);
+				VERIF(Comptees() == 1 && c.occasions.size() == n0 + 1);
+				const COpportunite *o = nil;
+				for(const COpportunite &q : c.occasions) if(q.porteur == chute) o = &q;
+				VERIF(o && o->chemin == "../../Falling/Fall" && o->priorite == 20 && fabsf(o->entree - 1.0f) < 1e-6f);
+				VERIF(o && c.Lancee(g.Fichier(*chute), o->dp, 1.0f));
+				std::string vers = o ? o->chemin : "?";
+				int prio = o ? (int)o->priorite : -1;
+				c.AjouterPistes(g, chute, 1.5f);
+				VERIF(Comptees() == 1);
+				c.AjouterPistes(g, nil, 1.5f);
+				VERIF(Comptees() == 1);
+				c.Jouer(g, sol, 2.0f);
+				VERIF(Comptees() == 0);
+				c.AjouterPistes(g, chute, 2.0f);
+				VERIF(Comptees() == 1);
+				printf("  pistes ajoutées (FUN_005f4960) : FallingOppsBase apporte %s (priorité %d) au nœud joué, une seule fois\n",
+				       vers.c_str(), prio);
+			}
+		}
 		// Une Opportunity hors de l'arbre posé mais dans l'arbre global de son porteur fait passer : un piéton tombé dans
 		// HitTree/Standing/PostHit/BellyUp/On_Ground se relève (../BellyUpGetUp) même si son arbre est Fight_Tutorial.
 		{

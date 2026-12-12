@@ -80,7 +80,7 @@ CActionController::SpawnSous(const CActionBank &b, const CActionNode &n, const C
 }
 
 void
-CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entree, int prof, const CJugeAction *juge)
+CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entree, int prof, const CJugeAction *juge, bool sansLancees)
 {
 	static const uint32 kCollision = ActionHash("Collision"), kExecute = ActionHash("Execute"), kDegats = ActionHash("DamageHandle"),
 	                    kSante = ActionHash("SetHealth"), kPriseCible = ActionHash("SetTargetAsGrappleTarget"),
@@ -112,14 +112,17 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
 	static const uint32 kSequence = ActionHash("Sequence");
 	if(prof > 0)
 		for(COpportunite &o : COpportunite::DuNoeud(b, n)){
+			if(sansLancees && Lancee(f, o.dp, entree)) continue;
 			if(o.entree < entree) o.entree = entree;
 			occasions.push_back(o);
 		}
 	for(int32 dp : n.pistes){
 		CActionTrack p;
 		if(!f->Piste(dp, p)) continue;
+		if(sansLancees && Lancee(f, dp, entree)) continue;   // FUN_005f4580
 		float a = Reel(p, 12, 0.0f);
 		if(a < entree) a = entree;
+		listees.push_back({f, dp, a, Reel(p, 16, -1.0f)});
 		if(Octet(p, 8)) retenu = true;   // FUN_005f4230 : une piste qui retient le nœud
 		if(prof > 0){
 			// Les pistes ajoutées comptent pour la fin du nœud joué comme les siennes (FUN_005f3e20 : une seule liste).
@@ -411,6 +414,7 @@ CActionController::Jouer(const CActionBank &b, const CActionNode *n, float t, co
 	lances.clear();                    // FUN_005f7390 : l'arrêt d'une piste spawn arrête son contrôleur
 	finExecutees = -1.0f;
 	retenu = false;
+	listees.clear();
 	if(n) Pistes(b, *n, 0.0f, 0, juge);
 	if(n){
 		static const uint32 kSequence = ActionHash("Sequence"), kSurCible = ActionHash("PlayOnTarget");
@@ -464,6 +468,27 @@ CActionController::Jouer(const CActionBank &b, const CActionNode *n, float t, co
 		for(const Synchro &g : synchros) finParRetenues |= g.retient;
 		for(const Lance &g : lances) finParRetenues |= g.retient;   // Spawn : tant que son contrôleur joue (FUN_005f72e0)
 	}
+}
+
+bool
+CActionController::Lancee(const CActionTreeFile *f, int32 dp, float T) const
+{
+	for(const Listee &l : listees)
+		if(l.f == f && l.dp == dp && l.entree >= 0.0f && l.entree <= T && !(l.fin >= 0.0f && l.fin <= T)) return true;
+	return false;
+}
+
+void
+CActionController::AjouterPistes(const CActionBank &b, const CActionNode *n, float t, const CJugeAction *juge)
+{
+	if(n == nil) return;
+	CGardeCle gardeCle(b, Cle());
+	float T = joue ? Temps(t) : 0.0f;
+	if(joue == nil) debut = t;
+	float avant = finExecutees;
+	Pistes(b, *n, T, 1, juge, true);
+	// Les pistes ajoutées retiennent le nœud joué comme celles d'un Execute (FUN_005f4230 parcourt les deux listes).
+	if(finExecutees > avant && fin >= 0.0f && debut + finExecutees > fin) fin = debut + finExecutees;
 }
 
 void

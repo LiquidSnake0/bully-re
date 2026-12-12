@@ -63,7 +63,7 @@ COpportunite::DuNoeud(const CActionBank &b, const CActionNode &n)
 	for(int32 dp : n.pistes){
 		CActionTrack p;
 		COpportunite o;
-		if(f->Piste(dp, p) && Lire(*f, n, p, o)) v.push_back(o);
+		if(f->Piste(dp, p) && Lire(*f, n, p, o)){ o.dp = dp; v.push_back(o); }
 	}
 	return v;
 }

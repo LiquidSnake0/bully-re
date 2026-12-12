@@ -611,8 +611,26 @@ public:
 	void PhasesCollision(float t);
 	// L'arrêt des pistes Collision lancées et pas encore arrêtées (FUN_005f8240), quand le nœud joué change.
 	void ArreterCollisions(void);
+	// FUN_005f4960 (55 octets, lue à l'assembleur de 0x5f4960 à 0x5f4994 ; ecx = le contrôleur, un nœud) : pour chaque piste
+	// du nœud (le compte : sa méthode +0x40, 0077e460, le mot +0x10 du nœud), FUN_005f4580. Sans nœud, rien.
+	// FUN_005f4580 (163 octets, lue de 0x5f4580 à 0x5f4622 ; le rang i, le nœud) : la clé de la piste i est ce que rend la
+	// méthode +0x48 du nœud (005f5530 : l'entrée i du tableau +0x14, la description de la piste dans le fichier) ; si une piste
+	// de la liste des lancées (+0x2c/+0x30/+0x34, où FUN_005f3fb0 range une piste dont l'entrée +0xc est atteinte) porte
+	// cette clé en +0x14 (posé par 005fa7e0 en 0x5fa840 : la description qui l'a remplie), rien ; sinon la piste est créée
+	// (méthode +0x44, 005f6100), son test de genre (sa méthode +0, avec le numéro de 005f3b80) passé, elle reçoit le nœud
+	// (+0x1c) et résout ses chemins (+0x14), puis elle rejoint la liste en attente (+0x20/+0x24/+0x28), comme dans
+	// FUN_005f3e20 mais sans poser la clé du contexte (0xb0a604) ni doubler une piste déjà lancée. Dans l'outil : les
+	// pistes du nœud rejoignent celles du nœud joué comme celles d'un Execute (Pistes, profondeur 1), entrées au temps du
+	// nœud joué, sauf celles déjà lancées (`Lancee`). Supposé : la clé du contexte est celle du contrôleur (CGardeCle).
+	void AjouterPistes(const CActionBank &b, const CActionNode *n, float t, const CJugeAction *juge = nil);
+	// Une piste (le fichier, sa description) est-elle dans la liste des lancées au temps T du nœud joué ? Lancée quand son
+	// entrée (au plus tôt celle de son ajout) est atteinte (FUN_005f3fb0), retirée quand 0 <= +0x10 <= T (FUN_005f4110, lue
+	// de 0x5f4110 à 0x5f4221 : le réel +0x10 de la piste comparé au temps +8 du contrôleur, puis arrêt +0xc et +0x10).
+	bool Lancee(const CActionTreeFile *f, int32 dp, float T) const;
+	struct Listee { const CActionTreeFile *f; int32 dp; float entree, fin; };
+	std::vector<Listee> listees;   // les pistes du nœud joué et des nœuds ajoutés (+0x20 et +0x2c), vidées par Jouer
 private:
-	void Pistes(const CActionBank &b, const CActionNode &n, float entree, int prof, const CJugeAction *juge);
+	void Pistes(const CActionBank &b, const CActionNode &n, float entree, int prof, const CJugeAction *juge, bool sansLancees = false);
 	void PistesLancees(const CActionBank &b, const CActionNode &n, float entree, int prof, const CJugeAction *juge);
 	const CActionNode *Descendre(const CActionBank &b, const CActionNode *depuis, const CJugeAction &juge) const;
 };
