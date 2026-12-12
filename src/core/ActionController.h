@@ -49,6 +49,15 @@ public:
 	};
 	void SansCible(const CActionNode *n) { for(SurCible &c : surCible) if(c.fait && c.executer && c.noeud == n) c.fait = false; }
 	std::vector<SurCible> surCible;
+	// Ses pistes Play (PlayTrack, table 0x938144 ; nom « Play », 0x93b3c0, créateur 0064a9d0) : le lancement 00672a10 range le
+	// contexte (+0x2c) et rend vrai ; la mise à jour FUN_005f7be0 (l'emplacement 3, lue à l'assembleur de 0x5f7be0 à 0x5f7c6b)
+	// résout le nœud visé (+0x18, FUN_005f4e30 avec la clé du contexte) : faux sans lui (la piste meurt) ; puis sa descente
+	// (+0x4c, avec ce que rend la méthode +0x40 du piéton du contexte) ; si elle rend un nœud : l'octet +0x28 (40) levé, ses
+	// pistes ajoutées au contrôleur d'actions du piéton (FUN_005f4960), sinon il le joue (FUN_005f4490) ; elle rend l'octet
+	// +0x29 (41). L'outil : à la première image où le temps du nœud atteint l'entrée de la piste, puis à chaque image tant
+	// qu'elle vit (l'octet 41) ; un nœud joué ainsi remplace le nœud joué (Avancer rend vrai).
+	struct Renvoi { float entree; std::string chemin; const CActionNode *porteur; bool ajouter, vivante, morte; };
+	std::vector<Renvoi> renvois;
 	std::vector<SurCible> pourCible;   // les nœuds à faire jouer à la cible, rendus par Avancer (vidés à chaque image)
 	// Ses pistes Collision (CollisionTrack, table 0x92decc ; mise à jour FUN_005f9e70), y compris celles du nœud qu'une
 	// piste Execute fait jouer à côté (« ./Collision » sous HeavyAttacks) : le coup porte entre +0x18 (24) et +0x1c

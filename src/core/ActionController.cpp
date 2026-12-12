@@ -106,7 +106,7 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
                     kBoutonHistorique = ActionHash("ActionRegisterButtonHistory"),
 	                    kInteraction = ActionHash("PropInteract"), kAnimation = ActionHash("Animation"),
 	                    kAnimationCoup = ActionHash("HitAnimation"), kAnimationLoco = ActionHash("LocomotionAnimationNew"),
-	                    kLocomotion = ActionHash("Locomotion"), kPas = ActionHash("LocomotionEvent");
+	                    kLocomotion = ActionHash("Locomotion"), kPas = ActionHash("LocomotionEvent"), kRenvoi = ActionHash("Play");
 	const CActionTreeFile *f = b.Fichier(n);
 	if(f == nil || prof > 4) return;
 	static const uint32 kSequence = ActionHash("Sequence");
@@ -300,6 +300,11 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
 				locomotion.tourne = Octet(40); locomotion.cible = Octet(56); locomotion.capVoulu = Octet(57);
 				locomotion.retourne = Octet(58); locomotion.autre = Octet(76);
 			}
+		}else if(p.type == kRenvoi){   // Play (FUN_005f7be0)
+			const CActionAttribut *at = p.Champ(32);
+			if(at == nil) continue;
+			const CActionAttribut *o40 = p.Champ(40), *o41 = p.Champ(41);
+			renvois.push_back({a, f->ChaineCitee(at->decalage), &n, o40 && o40->valeur[0] != 0, o41 && o41->valeur[0] != 0, false});
 		}else if(p.type == kExecute){
 			const CActionAttribut *at = p.Champ(32);
 			if(at == nil) continue;
@@ -375,6 +380,7 @@ CActionController::Jouer(const CActionBank &b, const CActionNode *n, float t, co
 	departs.clear();
 	regards.clear();
 	poursuites.clear();
+	renvois.clear();
 	{
 		const PisteAnimation *m = joue ? Animation(t - debut) : nil;
 		if(m){ quittee.p = *m; quittee.tNoeud = t - debut; quittee.quitte = t; quittee.ok = true; }
@@ -787,6 +793,21 @@ CActionController::Avancer(const CActionBank &b, const CActionNode *depuisRacine
 			c.fait = true;
 			c.noeud = b.Relatif(joue, c.chemin.c_str());
 			if(c.noeud) pourCible.push_back(c);
+		}
+	// Play (FUN_005f7be0), dans l'ordre des pistes : le nœud visé descendu est joué (le nœud joué change) ou, à l'octet 40, ses
+	// pistes rejoignent les nôtres ; l'octet 41 baissé, la piste meurt après sa mise à jour.
+	if(!fige)
+		for(size_t i = 0; i < renvois.size(); i++){
+			Renvoi r = renvois[i];
+			if(r.morte || Temps(t) < r.entree) continue;
+			const CActionNode *v = b.Relatif(r.porteur, r.chemin.c_str());
+			renvois[i].morte = v == nil || !r.vivante;
+			if(v == nil) continue;
+			const CActionNode *d = b.Choisir(v, juge);
+			if(d == nil) continue;
+			if(r.ajouter){ AjouterPistes(b, d, t, &juge); continue; }
+			Jouer(b, d, t, &juge);
+			return true;
 		}
 	if(fige) return false;   // un objet animé de l'outil : le nœud reste
 	if(joue){

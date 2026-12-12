@@ -361,10 +361,33 @@ main(void)
 						if(sc.ajouter){ ajouts++; if(premier.empty()) premier = b.CheminDe(&x) + " → " + sc.chemin; }
 					}
 					for(const CActionNode &e : x.enfants) Dans(e);
-				} } a{g};
+				} } a{g, 0, 0, std::string()};
 			if(prises) a.Dans(*prises);
 			VERIF(a.ajouts > 0 && a.ajouts < a.n);
 			printf("  PlayOnTarget sous /Global/Actions/Grapples : %d, dont %d à l'octet 40 (%s)\n", a.n, a.ajouts, a.premier.c_str());
+		}
+		// Play (PlayTrack, FUN_005f7be0) : sous /Global/AI, un nœud qui demande une action (ActionNodeRequest) et porte une piste
+		// Play vers ../AIActionOpps/… ; à l'entrée de la piste, le contrôleur joue le nœud visé descendu (ici, conditions vraies).
+		{
+			struct : CJugeAction { int Juger(const CActionTreeFile &, int32, uint32, const uint32 *) const override { return 1; } } oui;
+			struct Trouve { const CActionBank &b; const CJugeAction &j; const CActionNode *n = nil, *d = nil; std::string chemin;
+				bool Dans(const CActionNode &x){
+					CActionController c;
+					c.Jouer(b, &x, 0.0f);
+					for(const CActionController::Renvoi &r : c.renvois)
+						if(const CActionNode *v = b.Relatif(&x, r.chemin.c_str()))
+							if(const CActionNode *e = b.Choisir(v, j)){ n = &x; d = e; chemin = r.chemin; return true; }
+					for(const CActionNode &e : x.enfants) if(Dans(e)) return true;
+					return false;
+				} } t{g, oui, nil, nil, std::string()};
+			const CActionNode *ia = g.Trouver("/Global/AI");
+			VERIF(ia && t.Dans(*ia));
+			if(t.n){
+				CActionController c;
+				c.Jouer(g, t.n, 0.0f);
+				VERIF(c.Avancer(g, nil, oui, 0.0f) && c.joue == t.d);
+				printf("  Play : %s (%s) → le contrôleur joue %s\n", g.CheminDe(t.n).c_str(), t.chemin.c_str(), g.CheminDe(t.d).c_str());
+			}
 		}
 		// OpportunityRandomLatch (FUN_005f7510) : le repos de GlobalLoco tire sa bascule entre 2 et 5 s.
 		{
