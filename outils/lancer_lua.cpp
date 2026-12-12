@@ -1456,6 +1456,19 @@ struct CJugeOutil : CJugeAction {
 			if(!EauDuPieton(ped, &niveau)) return 0;
 			return ComparerCondition((float)((double)moi->pos.z - (double)niveau), seuil, mots[1]);
 		}
+		// FindSurface (FUN_00603560, src/peds/Nage.h, TrouverSurface) : le rayon +4, l'octet +8 (le maillage) et la surface +0xc ;
+		// le rand() du CRT est celui de l'outil (graineIA) ; la laisse (004996f0) et le maillage (005eb050) ne sont pas suivis
+		// (supposés vrais) ; la ligne est celle de l'outil dans la collision de la zone visible, avec la surface du triangle touché.
+		static const uint32 kSurface = ActionHash("FindSurface");
+		if(type == kSurface){
+			if(moi == nil) return -1;
+			static std::map<int, CSurfaceTrouvee> trouvees;   // +0x50c et +0x510 de chaque piéton
+			int zone = zones.zoneVisible;
+			return TrouverSurface(trouvees[ped], moi->pos, seuil, (mots[1] & 0xff) != 0, mots[2],
+			                      [](){ return RandCrt(graineIA); }, [](const CVector &){ return true; },
+			                      [](const CVector &, bool *o){ *o = false; return true; },
+			                      [zone](const CVector &d, float fin, uint32 dr, CContactSol &c){ return LigneVerticaleOutil(zone, d, fin, dr, c); });
+		}
 		if(type == kTandem ||
 		   type == kStimulus || type == kPrioriteStimulus || type == kDeclencheurPerso || type == kVeutSocialiser)
 			return 0;
@@ -9604,8 +9617,9 @@ LigneVerticaleOutil(int zone, const CVector &d, float fin, uint32, CContactSol &
 {
 	const CMondeCollision *col = CollisionDuMonde(zone);
 	float zs; CVector n;
-	if(col == nil || !col->Sol(d.x, d.y, d.z, d.z - fin, &zs, &n)) return false;
-	c.point = CVector(d.x, d.y, zs); c.normale = n;
+	uint8 surface = 0;
+	if(col == nil || !col->Sol(d.x, d.y, d.z, d.z - fin, &zs, &n, &surface)) return false;
+	c.point = CVector(d.x, d.y, zs); c.normale = n; c.surface = surface;
 	return true;
 }
 

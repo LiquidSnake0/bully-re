@@ -10,6 +10,7 @@
 struct CContactSol {
 	CVector point = CVector(0.0f, 0.0f, 0.0f);
 	CVector normale = CVector(0.0f, 0.0f, 0.0f);
+	uint8 surface = 0;                       // l'octet +0x22 : la surface touchée (celle d'un triangle, o22 dans Balayes.h)
 	float fraction = 3.4028234663852886e+38f;
 };
 

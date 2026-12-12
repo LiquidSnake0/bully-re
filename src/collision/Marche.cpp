@@ -85,10 +85,11 @@ CMondeCollision::Sol(float x, float y, float zHaut, float profondeur, float *z) 
 }
 
 bool
-CMondeCollision::Sol(float x, float y, float zHaut, float profondeur, float *z, CVector *normale) const
+CMondeCollision::Sol(float x, float y, float zHaut, float profondeur, float *z, CVector *normale, uint8 *surface) const
 {
 	bool trouve = false; float meilleur = zHaut - profondeur;
 	CVector nr(0.0f, 0.0f, 1.0f);
+	uint8 sr = 0;
 	std::vector<int32> cand;
 	bool grille = gNx > 0;
 	if(grille) Candidats(x, y, x, y, cand);
@@ -106,6 +107,7 @@ CMondeCollision::Sol(float x, float y, float zHaut, float profondeur, float *z, 
 		float zt = l0 * a.z + l1 * b.z + l2 * c.z;
 		if(zt <= zHaut && zt >= meilleur){
 			meilleur = zt; trouve = true;
+			sr = Surface(i / 3);
 			if(normale){
 				CVector u = Sub(b, a), v = Sub(c, a);
 				CVector w(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
@@ -119,9 +121,9 @@ CMondeCollision::Sol(float x, float y, float zHaut, float profondeur, float *z, 
 		float h2 = r * r - dx * dx - dy * dy;
 		if(h2 < 0) continue;
 		float zt = sphCentre[i].z + sqrtf(h2);
-		if(zt <= zHaut && zt >= meilleur){ meilleur = zt; trouve = true; if(r > 0) nr = CVector(dx / r, dy / r, (zt - sphCentre[i].z) / r); }
+		if(zt <= zHaut && zt >= meilleur){ meilleur = zt; trouve = true; if(r > 0) nr = CVector(dx / r, dy / r, (zt - sphCentre[i].z) / r); sr = 0; }
 	}
-	if(trouve){ *z = meilleur; if(normale) *normale = nr; }
+	if(trouve){ *z = meilleur; if(normale) *normale = nr; if(surface) *surface = sr; }
 	return trouve;
 }
 

@@ -644,6 +644,32 @@ main(void)
 				printf("  la chute (FUN_00473a70) : à 5 m du sol, 5 m sous son départ, FallingOppsBase apporte ../../Falling/Fall\n");
 			}
 		}
+		// FindSurface (FUN_00603560, FUN_004579c0, FUN_00432ca0 ; src/peds/Nage.h) : un point tiré dans le rayon, la ligne de
+		// 15 m au-dessus à 15 m au-dessous, la surface du contact comparée ; le point gardé tant que le piéton reste dans le rayon.
+		{
+			int tirage = 0; const int tirages[4] = {32767, 0, 16383, 8191};
+			auto hasard = [&]() { return tirages[tirage++ & 3]; };
+			auto oui = [](const CVector &) { return true; };
+			auto maillage = [](const CVector &, bool *o) { *o = false; return true; };
+			float zDepart = 0, zFin = 0; uint32 drapeaux = 0;
+			auto ligne = [&](const CVector &d, float fin, uint32 dr, CContactSol &c) {
+				zDepart = d.z; zFin = fin; drapeaux = dr; c.point = CVector(d.x, d.y, 0); c.surface = 9; return true;
+			};
+			CVector u = DirectionDuCap(1.5707964f);
+			VERIF(u.x == -1.0f && fabsf(u.y) < 1e-6f && u.z == 0.0f);
+			CVector p;
+			VERIF(ChercherSurface(CVector(10, 20, 5), 9, 10.0f, &p, true, hasard, oui, maillage, ligne));
+			VERIF(p.x == 10.0f && p.y == 30.0f && p.z == 5.0f && zDepart == 20.0f && zFin == -10.0f && drapeaux == 0x1f);   // d = 10, a = 0
+			VERIF(!ChercherSurface(CVector(10, 20, 5), 8, 10.0f, &p, true, hasard, oui, maillage, ligne));   // une autre surface
+			VERIF(!ChercherSurface(CVector(10, 20, 5), 9, 10.0f, &p, true, hasard, [](const CVector &) { return false; }, maillage, ligne));
+			CSurfaceTrouvee s;
+			tirage = 0;
+			VERIF(TrouverSurface(s, CVector(10, 20, 5), 10.0f, false, 9, hasard, oui, maillage, ligne) && s.trouvee && s.point.y == 30.0f);
+			int avant = tirage;
+			VERIF(TrouverSurface(s, CVector(10, 25, 5), 10.0f, false, 9, hasard, oui, maillage, ligne) && tirage == avant);   // gardé
+			VERIF(!TrouverSurface(s, CVector(10, 45, 5), 10.0f, false, 8, hasard, oui, maillage, ligne) && tirage == avant + 2);
+			printf("  FindSurface (FUN_00603560) : le point tiré à (%.0f, %.0f), gardé à 5 m, retiré à 15 m (une autre surface : faux)\n", 10.0, 30.0);
+		}
 		// Une Opportunity hors de l'arbre posé mais dans l'arbre global de son porteur fait passer : un piéton tombé dans
 		// HitTree/Standing/PostHit/BellyUp/On_Ground se relève (../BellyUpGetUp) même si son arbre est Fight_Tutorial.
 		{
