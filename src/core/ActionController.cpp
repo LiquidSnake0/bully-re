@@ -104,7 +104,7 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
 	                    kPassage = ActionHash("PropSetInTransition"), kDrapeauObjet = ActionHash("PropFlags"), kViseeAuto = ActionHash("WeaponPlayerFireAutoTarget"),
 	                    kActionObjet = ActionHash("PropSetPedAction"), kSynchro = ActionHash("Sync"),
                     kBoutonHistorique = ActionHash("ActionRegisterButtonHistory"),
-	                    kInteraction = ActionHash("PropInteract"), kAnimation = ActionHash("Animation"),
+	                    kInteraction = ActionHash("PropInteract"), kRemise = ActionHash("PedReset"), kAnimation = ActionHash("Animation"),
 	                    kAnimationCoup = ActionHash("HitAnimation"), kAnimationLoco = ActionHash("LocomotionAnimationNew"),
 	                    kLocomotion = ActionHash("Locomotion"), kPas = ActionHash("LocomotionEvent"), kRenvoi = ActionHash("Play");
 	const CActionTreeFile *f = b.Fichier(n);
@@ -163,6 +163,8 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
 			synchros.push_back({a, (int32)p.Mot(40), false, true, Octet(p, 8)});
 		}else if(p.type == kInteraction){
 			interactions.push_back({a, false});
+		}else if(p.type == kRemise){
+			remises.push_back({a, false});
 		}else if(p.type == kParole){
 			const CActionAttribut *l = p.Champ(28);
 			float e = Reel(p, 12, 0.0f);
@@ -376,6 +378,7 @@ CActionController::Jouer(const CActionBank &b, const CActionNode *n, float t, co
 	boutonsHistorique.clear();
 	synchros.clear();
 	interactions.clear();
+	remises.clear();
 	for(Parole &d : paroles)
 		if(!d.fait && d.entree < 0.0f){ d.fait = true; parolesLancees.push_back(d); }
 	paroles.clear();
@@ -726,6 +729,8 @@ CActionController::Avancer(const CActionBank &b, const CActionNode *depuisRacine
 	}
 	for(Interaction &d : interactions)     // FUN_00656120
 		if(!d.fait && Temps(t) >= d.entree){ d.fait = true; interactionsLancees++; }
+	for(Remise &d : remises)               // 006162d0
+		if(!d.fait && Temps(t) >= d.entree){ d.fait = true; remisesLancees++; }
 	regardsActifs.clear();
 	poursuitesActives.clear();
 	for(const Regard &r : regards)          // FUN_00620dc0, tant que la piste vit

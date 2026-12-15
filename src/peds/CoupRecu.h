@@ -3,6 +3,7 @@
 #pragma once
 #include "../core/ActionController.h"
 #include "Nage.h"
+#include "ScriptPedPool.h"
 
 // La fin de 0047b810, lue à l'assembleur de 0x47c40a à 0x47c56e (atteinte sans nœud de coup donné), sur le composant +0x2e0 :
 // - rien si +0x4b8 du composant est nul (0x47c410) ; c'est 0x1b649b4, HitTreeBase (FUN_005f3670, CNoeudsGlobaux::coups) ;
@@ -62,4 +63,33 @@ RelaisAuPartenaire(int frappe, const CRelaisCoup &r)
 	if((r.octet43c && r.arme == r.billes) || r.arme == r.banane)
 		return r.armePartenaire != r.arme || r.depuisPartenaire > 0.0f;
 	return r.partenaire != r.attaquant;
+}
+
+// 00477320 (méthode du piéton, ecx ; lue en entier à l'assembleur, 174 octets ; non comptée : quatre de ses appels n'ont rien dans l'outil) : le lâcher de la prise. Avec
+// +0x161c, 006c20a0 sur 0x20c4910 (le +0x114 et lui) puis +0x161c à 0 ; avec +0x155c, 00465690 (la référence lâchée) ; avec
+// le véhicule +0x1554 dont +0x46c est nul, 004cade0 (non lue) ; puis +0x155c à 0 et +0x1500 à 0 ; 004d76b0 (non lue) ; sans
+// +0x548, 0072eda0 (non lue). L'outil n'a ni +0x161c ni véhicule : le partenaire (+0x155c) et son genre (+0x1500) remis à zéro.
+inline void
+LacherPrise(CScriptPed &p)
+{
+	p.cibleDePrise = -1;
+	p.genrePrise = 0;
+}
+
+// PedReset : son lancement 006162d0 (lu à l'assembleur en entier, 526 octets ; non compté : seul le partenaire de prise est refait), sur le piéton du contexte (+8).
+// Dans l'ordre : les deux objets +0x16ec et +0x16e8 (le bit 0 de +0x38 baissé, +0x2c et +0x28 à 0, 00472c20 avec 0xbcc564) ;
+// +0x161c rendu à 0x20c4910 (006c20a0) ; pour le joueur (+0x1310 = 13), la méthode +0x14 de 0xc674e4 avec 0 ; **le partenaire
+// de prise** (de 0x616373 à 0x61638c) : si +0x155c n'est pas nul, 00477320 sur lui quand son +0x155c est ce piéton, puis
+// 00477320 sur ce piéton ; +0x548 (004edf10), puis lâché sans +0x1418 ; pour le joueur, +0x438 lâché et +0x43c à 0 ;
+// 00486960 sur +0x668 ; l'octet +0x1e91 du joueur à 0 ; +0x1d58 au réel 0x90d0c0, le bit 2 de +0x1bc levé, et une vingtaine de
+// champs (+0x1344, +0x1348, +0x133c, +0x1334 à 1, +0x1474, +0x1484, +0x1530…). Refait ici : le partenaire de prise. Le reste
+// n'a pas d'équivalent dans l'outil (il pose +0x1bc à chaque image, ne baisse jamais +0x1334 ; +0x1e91, +0x438, +0x548 non
+// suivis par cette piste). Rend vrai si un partenaire est lâché.
+inline bool
+RemiseDuPieton(int moi, CScriptPed &p, CScriptPed *partenaire)
+{
+	if(p.cibleDePrise < 0) return false;
+	if(partenaire && partenaire->cibleDePrise == moi) LacherPrise(*partenaire);
+	LacherPrise(p);
+	return true;
 }

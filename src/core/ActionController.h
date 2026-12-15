@@ -489,6 +489,13 @@ public:
 	struct Interaction { float entree; bool fait; };
 	std::vector<Interaction> interactions;
 	int interactionsLancees = 0;
+	// - PedReset (table 0x9311b4 ; lancement 006162d0, lu à l'assembleur en entier) : le piéton du contexte (+8)
+	//   est remis à zéro ; ce que l'appelant en fait (`remisesLancees`, celles lancées à cette image) : le partenaire de prise
+	//   lâché (de 0x616373 à 0x61638c : si +0x155c n'est pas nul, 00477320 sur lui quand son +0x155c est ce piéton, puis
+	//   sur ce piéton). Le reste du lancement n'est pas refait (voir RemiseDuPieton, src/peds/CoupRecu.h).
+	struct Remise { float entree; bool fait; };
+	std::vector<Remise> remises;
+	int remisesLancees = 0;
 	// Le contrôleur d'un objet animé dans l'outil : son nœud ne finit pas et ne cède à rien (pas d'Opportunity, de Sequence ni de
 	// descente) ; seules ses pistes se lancent. Le moteur fait avancer le contrôleur de l'objet (+0x1bc, FUN_005f49a0 depuis
 	// FUN_004edec0) avec sa racine (+0x228) : non suivi.

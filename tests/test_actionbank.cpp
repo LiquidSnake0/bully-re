@@ -446,6 +446,11 @@ main(void)
 			q.depuisPartenaire = 0.5f; VERIF(RelaisAuPartenaire(1, q));
 			q = r; q.arme = 40; q.attaquant = 2; q.armePartenaire = 40; VERIF(!RelaisAuPartenaire(1, q));  // les billes sans +0x43c
 			q.octet43c = true; VERIF(!RelaisAuPartenaire(1, q)); q.depuisPartenaire = 0.1f; VERIF(RelaisAuPartenaire(1, q));
+			// PedReset (006162d0, de 0x616373 à 0x61638c) : le partenaire lâché s'il tient ce piéton, puis ce piéton.
+			CScriptPed a, b, c; a.cibleDePrise = 1; b.cibleDePrise = 0; a.genrePrise = b.genrePrise = 2; c.cibleDePrise = 5;
+			VERIF(RemiseDuPieton(0, a, &b) && a.cibleDePrise == -1 && b.cibleDePrise == -1 && a.genrePrise == 0 && b.genrePrise == 0);
+			VERIF(!RemiseDuPieton(0, a, &b));
+			a.cibleDePrise = 2; VERIF(RemiseDuPieton(0, a, &c) && a.cibleDePrise == -1 && c.cibleDePrise == 5);
 			printf("  0047b810 (le relais) : au partenaire sauf s'il frappe lui-même ; billes et banane jugées par l'arme de son dernier coup\n");
 		}
 		// Les inclusions : GlobalActions inclut Grapples.act sous « actions », comme les scripts le désignent.

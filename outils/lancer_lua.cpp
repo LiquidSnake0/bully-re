@@ -10556,6 +10556,14 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				c.second.drapeauxObjetPoses.clear();
 				c.second.actionsObjetPosees.clear();
 				for(; c.second.interactionsLancees > 0; c.second.interactionsLancees--) Interagir(c.first, c.second);
+				// PedReset (006162d0) : le partenaire de prise lâché (de 0x616373 à 0x61638c), par 00477320 sur le partenaire
+				// quand il tient ce piéton, puis sur lui (RemiseDuPieton, src/peds/CoupRecu.h).
+				for(; c.second.remisesLancees > 0; c.second.remisesLancees--)
+					if(CScriptPed *p = pietons.Acceder(c.first)){
+						int avant = p->cibleDePrise;
+						if(RemiseDuPieton(c.first, *p, pietons.Acceder(p->cibleDePrise)))
+							printf("%6.2f s  PedReset de %d : son partenaire de prise %d est lâché\n", maintenant / 1000.0, c.first, avant);
+					}
 			}
 			AppliquerMorts(c.first, c.second);
 			AppliquerDegatsCible(c.first, c.second);
