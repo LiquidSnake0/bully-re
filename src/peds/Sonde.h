@@ -71,7 +71,7 @@ struct CSondePieton {
 	//   (FUN_0045f0a0), et la fonction rendra vrai. Le local est défait (FUN_004153b0) ; il n'est pas lié à l'entité.
 	// `m` porte, en plus de ceux de SondeProches : HorsSecteurs(moi) (+0x1e25), Mort(moi) (+0x1c98), Code(), NombreSecteurs(moi),
 	// Liste(moi, s, rang) (le premier nœud, nul si vide), Entite(piscine, indice), Noeud(suivant), SansPietons() (0xc2b10b),
-	// Methode10(e), Recherche(e) (005ebb10, non lue), Spheres(e, centre, rayon), IgnorePieton(moi, e), ProjectileIgnore(moi, e),
+	// Methode10(e), Recherche(e) (005ebb10 sur 0xd13730 : l'entité est-elle dans la table des suiveurs de trajet, CSuiveursTrajet::Trouver), Spheres(e, centre, rayon), IgnorePieton(moi, e), ProjectileIgnore(moi, e),
 	// SansCibleTenue(moi) (+0x13b4 nul), Cible(moi) (FUN_004d5980), IgnoreSonGenre2(moi, e), IgnoreGenre2Lie(moi, e), BallonActif(),
 	// Octet20a(e).
 	template<class E, class A, class M>

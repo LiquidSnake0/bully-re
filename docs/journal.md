@@ -2329,3 +2329,38 @@ celui-ci (le message de lancement en permettait huit) : je m'arrête pour garder
 - **Chronos** : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,32 s (aux briques 148,17 s), `1_04` à 61,25 s, `1_05` à
   180,44 s, `1_06_01` à 61,81 s et `1_07` à 152,13 s, réussies à chaque commit, 0 mort du joueur ; inchangés.
 - **Bilan** : 1 424 fonctions recréées (9,3 % du code), 2 345 comprises (13,8 %).
+
+## 15.12.2026, séance 2 (de 22 h 04 à 22 h 37)
+
+Le chantier : le point 0 de « Suite, dans l'ordre » de `docs/suite.md`. Le point b (la prise de 1_02) a reçu l'essai borné que
+demandait le message de lancement : un commit gardé, un essai défait ; puis le point d (la sonde 0047fdb0 et ses deux parcours)
+et deux points plus bas (4 : le glissement sur une pente ; 2 de la piste Locomotion : la phase à quatre tronçons). Six commits
+de moteur et celui-ci (le message de lancement en permettait neuf) : je m'arrête là parce que mon contexte devient lourd, les
+pièces suivantes (0047ef50, 3 672 octets ; 00479e70 ; 006bd660) demandant chacune une longue lecture.
+
+- **La piste Collision avant la méthode du coup** (6cd65dc) : 005f9e70 de 0x5fa2a5 à 0x5fa3db, les dix-huit arguments de
+  l'emplacement 15, 0047b810 de 0x47c38f à 0x47c405 ; le nœud de coup donné +0x70 (chemin +0x78) joué par la cible. Visible dans
+  l'essai de la prise (RcvWait à 54,12 s) ; missions inchangées.
+- **La sonde d'un piéton** (8196e49, f3236e7, 5e6899d) : FUN_0047ab70, FUN_0047af60, FUN_0047fdb0, src/peds/Sonde.h ; test_armes.
+- **Le glissement sur une pente** (ebb842f) : FUN_0047a130 et FUN_00472bf0 ; test_animtrack.
+- **La phase à quatre tronçons** (32985d8) : FUN_0072eec0 et FUN_0072ee60 ; test_animtrack.
+- **La prise de 1_02, essayée sans être gardée** : les PlayOnTarget des nœuds exécutés (GIVE exécute ./TargetOrientation, dont
+  Front et REAR portent le PlayOnTarget vers RCV) : le bully entre dans RCV/Front, mais la commande gardée de 1_02 n'aboutit plus.
+  Ce qui bloque encore est écrit au point 0 b (le joueur quitte GrappleOpps au bout de 0,76 s et son PedReset lâche la prise).
+- **Mes erreurs** : (1) le premier essai du nœud +0x60 refaisait une seconde descente (Choisir puis Entrer) et suivait l'octet
+  535 : 1_02 échouait ; corrigé avant le commit (le nœud choisi joué tel quel, l'octet 535 lu sans être suivi) ; (2) dans le
+  message de ebb842f, « lues à 0 dans le fichier » pour les deux seuils 0xc2b1a4 et 0xc2b1a8 : elles sont dans le .bss, sans
+  valeur dans le fichier ; (3) 005ebb10 écrite FUN_005ebb10 avec « non lue » dans Sonde.h (8196e49 et f3236e7), récrite nue
+  dans ebb842f, puis lue et nommée dans ce commit (la recherche dans la table des suiveurs de trajet) ; (4) un test de
+  test_armes avait les liens oubliés dans la chaîne attendue (« bRTcd » pour « bRT+cd »), corrigé avant le commit ; (5) un
+  avertissement d'indentation dans test_armes, corrigé avant le commit.
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque commit : 1 424, 1 425, 1 426, 1 427, 1 429,
+  1 431.
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; l'index lu par Python ; `verif.sh` et
+  `essai02.sh` copiés du dossier de la séance 2026-12-15a ; les 479 arbres d'actions lus par `tools/cat.py` dans le dossier de la
+  séance (pour chercher #524e0ab8) ; la table virtuelle de CPed et les constantes lues dans bully.exe par Python. REA amont : pas
+  demandé.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,32 s (aux briques 148,17 s), `1_04` à 61,25 s, `1_05` à
+  180,44 s, `1_06_01` à 61,81 s et `1_07` à 152,13 s, réussies à chaque commit, 0 mort du joueur ; inchangés.
+- **Bilan** : 1 431 fonctions recréées (9,4 % du code), 2 351 comprises (13,8 %).
+

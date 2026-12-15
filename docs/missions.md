@@ -1105,3 +1105,11 @@ gardé : la prise de 1_02 au bouton 3 avec ce lâcher et la règle de PlayOnTarg
 locomotion et son PedReset lâche la prise à 54,22 s, 1_02 échoue à 74,84 s (docs/suite.md, point 0 b). Les temps : `1_01` à
 10,46 s, `1_02` à 114,94 s, `1_03` à 146,32 s (aux briques 148,17 s), `1_04` à 61,25 s, `1_05` à 180,44 s, `1_06_01` à
 61,81 s et `1_07` à 152,13 s, toutes réussies, le joueur ne mourant dans aucune.
+
+Le 15.12 (séance 2), aucune commande ne change et aucun temps ne bouge. La piste Collision d'une prise suit maintenant son nœud
+de coup donné (+0x70) : seule la commande d'essai de la prise de 1_02 (`essai02.sh`, la prise au bouton 3) y passe ; le bully y
+joue GrappleAttempt/RcvWait à 54,12 s et l'essai échoue à 85,47 s (74,84 s avant). Essayés sans être gardés : les PlayOnTarget
+des nœuds exécutés (la commande gardée de 1_02 n'aboutit plus : le bully se relève après PushFwd/RCV), l'octet 535 de la
+Collision (GroundKick garde le joueur, ses jabs de 73,36 s manquent le bully dans son dos) ; voir docs/suite.md, point 0 b.
+Les temps : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,32 s (aux briques 148,17 s), `1_04` à 61,25 s, `1_05` à
+180,44 s, `1_06_01` à 61,81 s et `1_07` à 152,13 s, toutes réussies, le joueur ne mourant dans aucune.
