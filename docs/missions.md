@@ -1097,3 +1097,11 @@ pistes rejoignent le nœud joué). Essayée sans être gardée : la prise de 1_0
 --tenir 3,0.1@54`), qui porte par sa Collision à 54,12 s ; avec elle 1_02 échoue (docs/suite.md, point 0 b). Les temps : `1_01`
 à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,32 s (aux briques 148,17 s), `1_04` à 61,25 s, `1_05` à 180,44 s, `1_06_01` à
 61,81 s et `1_07` à 152,13 s, toutes réussies, le joueur ne mourant dans aucune.
+
+Le 15.12 (séance 1), aucune commande ne change et aucun temps ne bouge. La piste PedReset lâche maintenant le partenaire de
+prise (00477320) : le joueur lâche le bully 1 de 1_02 à 85,37 s (après sa fuite), et le piéton 4 de 1_06_01 à 37,88 s (après
+Give) ; le piéton 7 de 1_05 lâche le joueur à 175,43 s, le piéton 4 de 1_07 à 149,39 s (après leurs dons). Essayé sans être
+gardé : la prise de 1_02 au bouton 3 avec ce lâcher et la règle de PlayOnTarget retirée : le bully saisi revient à sa
+locomotion et son PedReset lâche la prise à 54,22 s, 1_02 échoue à 74,84 s (docs/suite.md, point 0 b). Les temps : `1_01` à
+10,46 s, `1_02` à 114,94 s, `1_03` à 146,32 s (aux briques 148,17 s), `1_04` à 61,25 s, `1_05` à 180,44 s, `1_06_01` à
+61,81 s et `1_07` à 152,13 s, toutes réussies, le joueur ne mourant dans aucune.
