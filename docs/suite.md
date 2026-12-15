@@ -147,52 +147,40 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             0. **le prochain chantier : la prise de 1_02 (b) : le bully saisi n'entre pas dans son nœud de prise**, puis d, puis
-                les points suivants. **Faits le 15.12 (séance 1)** (voir « Fait ») : le relais au partenaire de prise (a), le
-                lâcher de prise de PedReset, le pool 0xcf306c de 005701e0 (c), la copie d'une pose et 006b4350 (point 1 c). Faits
-                le 12.12 (séance 3) : le coup reçu par HitTreeBase et la parade cassée, MissionCanLaunch, le piéton sans sol de
-                004812d0, le saut (00476c20). Dans l'ordre :
-                b. **la prise de 1_02 par sa Collision, à finir**. Ce qui marche depuis la séance 3 (essai, e82f686) : dans la
-                   commande de 1_02, `--suivre 1,0.8@53 --viser 1@53.9 --tenir 3,0.1@54` à la place de `--jouer
-                   $G/GrappleAttempt/GrappleSuccess/GIVE@54` (et `--tenir 3,0.1@60` à la place de GIVE@60) : le joueur entre dans
-                   TrainingPlayer/Attacks/Grapples/Grapples/GrappleAttempt (MissionCanLaunch jugée), l'Execute ajoute les pistes de
-                   Actions/Grapples/Front/Grapples/GrappleAttempt/PLAYER, la Collision porte à 54,12 s et pose les partenaires.
-                   Écartés : `--demander 3@54` (la demande de 0,25 s fait redescendre l'arbre du joueur à chaque image,
-                   CActionController::Avancer : DEFAULT et GrappleAttempt alternent) ; sans `--suivre`, le coup « manque 1, dans
-                   son dos ». **Ce qui bloque** : avec ces deux prises et la règle de PlayOnTarget retirée (la cible verrouillée
-                   sans partenaire, outils/lancer_lua.cpp, « Règle de l'outil pour PlayOnTarget »), 1_02 échoue à 89,63 s. La
-                   poussée (PushFwd/RCV à 64,02 s) fait tomber le bully (OnGroundBounce 64,78 s, PostHit/BellyUp/On_Ground 65,17 s)
-                   mais il se relève à l'image suivante (BellyUpGetUp 65,21 s : l'Opportunity « ../BellyUpGetUp [si
-                   ActionNodePlayTimePast] » de On_Ground, vraie, le seuil +0x50 restant -1) ; le stade 7 de F_MonitorTraining1
-                   (1_02.lur, de 398 à 434 : PedIsPlaying(bully, …/BellyUp/On_Ground, true) puis PedSetActionNode(bully,
-                   /Global/1_02/On_Ground)), commencé une seconde après PushFwd/RCV (Wait(1000), de 339 à 361), ne le voit pas à
-                   terre ; le coup de pied au sol de 67 s porte sur un bully debout, la leçon ne passe pas, le combat ne commence
-                   pas. Avant (la prise jouée par GIVE, sans partenaire), le bully restait à terre : il restait « tenu » (PlayOnTarget
-                   pose `tenu`, la TargetGrappleRelease de On_Ground n'a pas de partenaire à lâcher), un artefact. Mesuré aussi :
-                   MePlaying[HitTree] (0x58cc3eb9) du bully à terre rend 1 avec la prise portée, 0 avant. À lire, dans l'ordre :
-                   l'ordre des scripts et des piétons dans une image (0042fd60 : 005db9e0, 00488200…) — si les scripts passent
-                   avant les piétons, le stade 7 voit On_Ground à 65,21 s ; puis l'OpportunityStruggle de On_Ground (80 = 31, 84
-                   = 2 : le bouton 31) et le Spawn …/Reversals/AnyStruggle/WaitForInput, non joués par l'outil. Quand 1_02 passera,
-                   retirer la règle de PlayOnTarget et changer la commande (verif.sh de la séance 2026-12-12c, docs/missions.md).
-                   **Lu et essayé le 15.12 (séance 1), à ne pas refaire** :
-                   - **l'ordre dans une image** : 0042fd60 appelle les scripts (005db9e0 en 0x42ff2f, chaque script par 005da960)
-                     avant le monde (0045f960 en 0x430054), qui appelle les emplacements +0x4c puis +0x30 de chaque entité (0x45f998,
-                     0x45f9a1…) ; pour CPed (table 0x90d0d4, RTTI 0x9a5c34, l'emplacement 15 y est bien 0047b810) +0x30 est 004812d0,
-                     qui avance le contrôleur par 004850b0 (en 0x481969) → 00485050 → 00484490, 00484ca0, 00484510, 00484040. L'outil
-                     fait l'inverse (les contrôleurs en premier, MettreAJour(L) après). **Essai défait** : MettreAJour avant
-                     AvancerIA et les contrôleurs, 1_02 ne finit plus (à 160 s seul F_MonitorFirstBully vit encore) ; l'inversion
-                     demanderait de revoir toutes les commandes, non tentée plus loin ;
-                   - **la vraie cause de l'essai de la prise** : avec le lâcher de PedReset (f39d414) et la règle de PlayOnTarget
-                     retirée (`qui = p->cibleDePrise`), la Collision de GrappleAttempt porte à 54,12 s et pose les partenaires,
-                     mais elle passe aussi par le coup reçu (DescendreCoupRecu : HitTreeBase, puis HitTree/Standing/Base/HitBase,
-                     0 dégât à 54,15 s) ; **le bully ne reçoit aucun nœud de prise** (aucune ligne PlayOnTarget de GIVE vers lui,
-                     alors que le joueur joue GrappleAttempt/GrappleSuccess/GIVE puis GrappleOpps à 54,28 s), revient à la
-                     locomotion de Fight_Tutorial et son PedReset lâche la prise à 54,22 s (de même 60,13 → 60,23 s) ; 1_02 échoue
-                     à 74,84 s. À lire, dans l'ordre : ce que la méthode du coup fait d'une Collision à l'octet 533 (le nœud visé
-                     +0x60, résolu dans FUN_005f9e70 de 0x5fa4e3 à 0x5fa56d, est-il donné à 0047b810 comme nœud de coup, ce qui
-                     éviterait HitTreeBase ?), puis ce qui pose la cible dans son nœud de prise (la piste PlayOnTarget de
-                     GrappleSuccess/GIVE : pourquoi l'outil ne la lance pas vers le partenaire). La commande d'essai est dans
-                     `essai02.sh` du dossier de la séance 2026-12-15a ;
+             0. **le prochain chantier : la prise de 1_02 (b), deux pièces lues et essayées le 15.12 (séance 2), puis la méthode
+                +0xa4 de CPed, 0047ef50 (d)**, puis les points suivants. **Faits le 15.12 (séance 2)** (voir « Fait ») : la piste
+                Collision avant la méthode du coup (b, 6cd65dc), la sonde 0047fdb0 et ses deux parcours (d, 8196e49, f3236e7,
+                5e6899d), le glissement sur une pente (point 4, ebb842f), la phase à quatre tronçons (point 2 de la piste
+                Locomotion, 32985d8). Faits le 15.12 (séance 1) : le relais au partenaire de prise (a), le lâcher de prise de
+                PedReset, le pool 0xcf306c de 005701e0 (c), la copie d'une pose et 006b4350 (point 1 c). Faits le 12.12 (séance 3) :
+                le coup reçu par HitTreeBase et la parade cassée, MissionCanLaunch, le piéton sans sol de 004812d0, le saut
+                (00476c20). Dans l'ordre :
+                b. **la prise de 1_02 par sa Collision, à finir**. La commande d'essai : `essai02.sh` du dossier de la séance
+                   2026-12-15a (`--suivre 1,0.8@53 --viser 1@53.9 --tenir 3,0.1@54` et `--tenir 3,0.1@60` à la place des deux
+                   `--jouer …/GrappleSuccess/GIVE`). **Fait le 15.12 (séance 2, 6cd65dc)** : FUN_005f9e70 avant la méthode du coup
+                   (0x5fa2a5 à 0x5fa3db) et le nœud de coup donné +0x70 (le chemin +0x78, 120 ; 0047b810 de 0x47c38f à 0x47c405 le
+                   joue sur la cible, ni relais ni HitTreeBase). Dans l'essai, le bully joue …/GrappleAttempt/RcvWait à 54,12 s,
+                   son PedReset ne lâche plus la prise ; l'essai échoue à 85,47 s (74,84 s avant). **Essayé le 15.12, non gardé**
+                   (1_02 échoue avec la commande gardée) : **les PlayOnTarget des nœuds exécutés**. GrappleSuccess/GIVE n'a pas de
+                   PlayOnTarget à lui : il exécute « ./TargetOrientation » (#41ba5867), dont les fils REAR (« si
+                   TargetRelativeOrientation ») et Front portent « PlayOnTarget ../../../RCV/Rear » et « ../../../RCV/Front »
+                   (Grapples.cat, `tools/cat.py Grapples.cat --pistes`). CActionController::Pistes ne garde d'un nœud exécuté que
+                   les Opportunity, Collision, DamageHandle… : ses PlayOnTarget et ExecuteOnTarget sont perdus. Le changement essayé :
+                   dans Pistes, à `prof > 0`, une SurCible avec `porteur = &n` (le chemin résolu depuis le nœud qui la porte, dans
+                   la boucle de FUN_005f7c70 d'Avancer). Mesuré : dans l'essai, le bully joue …/GrappleSuccess/RCV/Front à 54,15 s
+                   puis …/GrappleMoves/DirectionalPush/#35683219/RCV à 54,32 s (un PlayOnTarget du nœud que GrappleOpps exécute) ;
+                   l'essai échoue à 96,36 s. Avec la commande gardée (GIVE joué par la manette, la règle de PlayOnTarget qui prend
+                   la cible verrouillée), le bully joue RCV/Front, tombe (OnGroundBounce 54,98 s) et se relève à chaque prise, puis
+                   après PushFwd/RCV (BellyUpGetUp 65,21 s) : 1_02 n'aboutit pas (aucune ligne de fin à 160 s). **Ce qui bloque
+                   encore**, dans l'essai comme dans la commande gardée : le joueur quitte …/GrappleOpps/#1fa5b359/#524e0ab8 pour
+                   TrainingPlayer/Default 0,76 s après y être entré (54,28 → 55,04 s, de même à 57,72 et 60,29 s), et son PedReset
+                   lâche le partenaire (55,08 s) ; ce nœud n'est trouvé dans aucun des 479 arbres lus par cat.py (#524e0ab8 n'y
+                   est pas ; le GrappleOpps de Grapples.cat, #75d83197, a pour fils Player, Gary, Authority, Grappler…) : à lire
+                   d'abord, par le nom que l'outil donne (`arbres.CheminDe` avec la clé du contrôleur), ce qu'il joue et pourquoi
+                   il finit ; puis l'octet +0x217 (535) de la Collision, lu mais non suivi (GroundKick de 1_02 a 535 = 1 : suivi,
+                   le joueur reste dans GroundKick jusqu'à 67,68 s, ses jabs de 73,36 s manquent le bully dans son dos et 1_02
+                   échoue ; 1_03, 1_05, 1_07 bougent). Lu et écarté le 15.12 (séance 1) : l'ordre des scripts et des piétons dans
+                   une image (0042fd60 : les scripts avant les piétons ; l'inversion casse 1_02).
                 a. **le relais au partenaire de prise : fait le 15.12** (58d707d, `RelaisAuPartenaire`, src/peds/CoupRecu.h ; les
                    dix-huit arguments de 0047b810 comptés). Supposés : le mot +0x1348 du partenaire nul (PedReset le remet à 0 ; ses
                    autres écritures, 0x416e89, 0x417455, 0x484ea0, 0x61642c, 0x6ac96d, 0x6acd25, non lues), l'octet +0x43c (le 10e
@@ -211,13 +199,18 @@ chantier. Un point fini passe en bas, avec son commit.
                    (d'où vient la zone d'un piéton, non cherché). Restent aussi : 004a4eb0 (aller au point de SeekToSurface, 332
                    octets), 004996f0 / 00499530 (la laisse), 005eb050 (le maillage), 0041a800 (la distance) ;
                 d. **la chute** (ChuteDuPieton, FUN_00473a70, non branchée) : les seuils sont lus (PlayerButes de Globals.cat :
-                   +0x100 = 2, +0x104 = 0,4) ; FUN_00476c20 est recréée (SauteOuGrimpe : Jump, JumpActions, WallClimb, le mot
-                   +0x548). Restent : +0x1324, posé à 1 en 0x483103 (après « test +0x1e24, 1 » en 0x4830fc, où 00481f20 saute quand
-                   la sonde 0047fdb0 de 0x48294e échoue et que [esp+0x18] n'est pas nul ou que FUN_00476c20 est vraie, ou quand la
-                   seconde sonde de 0x482a15 échoue : elle part du z plus la méthode +0x70 du piéton fois le double 0x90cee0), à 0
-                   en 0x4830e2 et 0x4830f0 ; la sonde 0047fdb0 (453 octets, lue le 12.12 séance 3 : sans +0x15f8, 0047ab70 puis,
-                   sans l'octet du 5e argument, 0047af60 ; après chacune qui touche, 0046a920 sur le 4e argument quand son réel
-                   +0x24 dépasse [0x9009b8] ; avec +0x15f8, la liste +0x178 balayée par 0046c4b0) : 0047ab70 et 0047af60 non lues ; +0x18b0 ;
+                   +0x100 = 2, +0x104 = 0,4) ; FUN_00476c20 est recréée (SauteOuGrimpe). **La sonde est recréée le 15.12 (séance
+                   2)** : FUN_0047fdb0 (`CSondePieton::Sonder`), FUN_0047ab70 (`SondeProches`, le tableau +0x1588 compté par
+                   +0x15f4) et FUN_0047af60 (`SondeSecteurs`, les listes de rang 1 à 3 des secteurs +0x178), src/peds/Sonde.h,
+                   test_armes ; non branchée. Pour la brancher il manque, dans l'ordre : **la méthode +0xa4 de CPed**, le test
+                   d'un piéton contre une entité (0047ef50, l'emplacement 41 de la table 0x90d0d4, 3 672 octets, non lue : c'est
+                   la plus grosse pièce) ; le tableau +0x1588 et les secteurs +0x178 d'un piéton dans l'outil (l'outil a les
+                   objets et les piétons, pas les secteurs) ; les arguments que 00481f20 passe en 0x48294e (arg1, le centre, le
+                   rayon) et la seconde sonde de 0x482a15 (elle part du z plus la méthode +0x70 du piéton fois le double
+                   0x90cee0) ; +0x1324, posé à 1 en 0x483103 (après « test +0x1e24, 1 » en 0x4830fc), à 0 en 0x4830e2 et
+                   0x4830f0 ; +0x18b0. Lu en passant : 005ebb10 (sur 0xd13730) est la recherche d'une entité dans la table des
+                   suiveurs de trajet (le compte +0x580, des entrées de 0x2c octets : CSuiveursTrajet::Trouver,
+                   src/entities/SuiviTrajet.h) ; la méthode +0x10 de CPed est 00828240 (« xor al,al ; ret »).
                 e. **la sortie de l'outil qui changeait avec sa construction : faite le 06.12** (3e8ce91, voir « Fait ») ;
              1. **la rotation de l'image : faite le 29.11** (voir « Fait »). 006b6900 est recréée (`AgrRotationImage`,
                 `AgrDeplacementRotation`, src/anim/Agr.h) et branchée (`DeplacementDuLecteur`) ; la rotation atteint
@@ -246,7 +239,11 @@ chantier. Un point fini passe en bas, avec son commit.
              3. **la mort du joueur fait échouer la mission : fait le 29.11** (`PartiePerdueDuJoueur`, FUN_004311e0, voir
                 « Fait »). Non refait : la suite de FUN_004311e0 depuis 0x4312dc (005d7f70, 005d9ac0 et la suite, l'octet
                 +0x2df5) ; le « DEAD » hors mission n'a pas de suite dans l'outil ;
-             4. dans `FUN_0047d510`, non refaits : 0047a130, le glissement sur une pente (lu le 05.12 de 0x47a130 à
+             4. dans `FUN_0047d510` : **FUN_0047a130 recréée le 15.12 (séance 2, ebb842f ; `GlisserSurPente`, avec FUN_00472bf0,
+                src/peds/DeplacementPieton.h ; test_animtrack), non branchée** : restent 00479e70 (690 octets, trois lignes par
+                00461d50, lue en partie le 15.12 : le pied, la ligne vers le bas, la valeur absolue comparée au réel 0x90cd88 et
+                le seuil 0xc2b1a4), la LocomotionSlideTrack (0061a720, 006085e0, 0061a940, 00615410) et les deux seuils du
+                .bss (0xc2b1a4, 0xc2b1a8 : qui les pose, non cherché). Lu avant : le glissement sur une pente (lu le 05.12 de 0x47a130 à
                 0x47a270 et dans l'index : +0x1530 non nul remet +0x18d8 à 0 ; la normale du sol +0x1744 (z) sous le
                 seuil 0xc2b1a4 (0xc2b1a8 pour le joueur avec l'octet +0x130c), l'entité du sol +0x1758 non nulle et
                 l'octet +0x16cc baissé, puis un test de trois lignes dans le monde par 00479e70 → 00461d50 (le rayon dans
@@ -296,8 +293,9 @@ chantier. Un point fini passe en bas, avec son commit.
            - un nœud dont la piste Locomotion donne un rang autre que 0 garde l'ancienne lecture, sauf la couche du joueur
              (rang 1, depuis le 26.11) ; la méthode +0x40 de
              la table du piéton (non lue : d'où sort la vitesse lue par 00731b90) ; les deux vecteurs dont 00731b90
-             mesure l'angle (supposé : l'avant du piéton et son intention de mouvement) ; 0072eec0 (297 octets, la
-             phase à quatre tronçons, prise si le mot 0x20c9024 n'est pas nul ; non lue) ; le son du pas (0060e5d0,
+             mesure l'angle (supposé : l'avant du piéton et son intention de mouvement) ; la phase à quatre
+             tronçons (FUN_0072eec0 et FUN_0072ee60, recréées le 15.12, séance 2 : `PhaseQuatre`, `Interpoler` ; l'ordre de ses
+             arguments 4 à 6 et 8 à 10 supposé ; le mot 0x20c9024 toujours supposé nul) ; le son du pas (0060e5d0,
              00595a30, 0059cab0, 0059b750, non suivies : l'outil nomme le son). La ligne « les os du piéton N sont posés
              par les deux places de sa couche de locomotion » n'est écrite dans aucune mission.
            **Lu et écarté, à ne pas relire** : 006b5990 (71 octets) et 006be600 (213 octets), des listes de rappels sans
@@ -534,6 +532,18 @@ chantier. Un point fini passe en bas, avec son commit.
      cookies du compte, rien à voir avec la rétro-ingénierie).
 
 ## Fait
+
+- La piste Collision avant la méthode du coup, la sonde d'un piéton, le glissement sur une pente, la phase à quatre tronçons
+  (15.12, séance 2 ; 6cd65dc, 8196e49, f3236e7, 5e6899d, ebb842f, 32985d8). **La Collision** (outils/lancer_lua.cpp) :
+  005f9e70 de 0x5fa2a5 à 0x5fa3db (le nœud +0x60 descendu avec les partenaires posés pour un temps, les deux refus, le nœud
+  choisi joué tel quel par l'attaquant, 005f4490), les dix-huit arguments de l'emplacement 15 (le 7e, le nœud +0x70 de
+  chemin +0x78 ; le 8e, l'octet 536 ; le 10e à 0), 0047b810 de 0x47c38f à 0x47c405 (le nœud de coup donné joué par la
+  cible) ; vu dans l'essai de la prise de 1_02 (RcvWait à 54,12 s), aucune mission changée ; l'octet 535 lu, non suivi.
+  **La sonde** (src/peds/Sonde.h, test_armes) : FUN_0047ab70 (les proches, sans code de balayage, le local jamais lié),
+  FUN_0047af60 (les listes de rang 1 à 3 des secteurs, le code posé après les filtres du genre, le non-ordonné qui copie),
+  FUN_0047fdb0 (les deux parcours, ou les listes 0 à 3 par 0046c4b0 avec +0x15f8). **Le glissement** : FUN_0047a130 et
+  FUN_00472bf0 (src/peds/DeplacementPieton.h, test_animtrack). **La phase** : FUN_0072eec0 et FUN_0072ee60
+  (src/anim/MotionTrack.h, test_animtrack). Aucun temps de mission ne change.
 
 - Le relais du coup reçu, le lâcher de prise de PedReset, le pool des pavés de zones, la copie d'une pose (15.12, séance 1 ;
   58d707d, f39d414, d333e02, 24ee491). **Le relais au partenaire de prise** (0047b810 de 0x47c41d à 0x47c510,

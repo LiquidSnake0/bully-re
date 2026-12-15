@@ -39,6 +39,43 @@ struct CMotionTrack {
 		return r;
 	}
 
+	// FUN_0072ee60(x, a, b, c, d) (cdecl, lue à l'assembleur de 0x72ee60 à 0x72eeb0, 81 octets) : x passé de (a, b) à (c, d), sans
+	// borne : u = (x − a) / (b − a), les deux différences et le quotient arrondis en float, puis c + u × (d − c) (la différence
+	// arrondie, le produit gardé sur la pile x87), arrondi en float.
+	static float Interpoler(float x, float a, float b, float c, float d) {
+		float n = x - a, l = b - a;
+		float u = n / l;
+		float w = d - c;
+		return (float)((double)c + (double)u * (double)w);
+	}
+	// L'autre phase, FUN_0072eec0 (cdecl, les mêmes dix réels que FUN_0072edd0, lue à l'assembleur de 0x72eec0 à
+	// 0x72efe8, 297 octets) : la phase par quatre tronçons. Elle lit le premier réel (p), le deuxième (b), les 4e, 5e et 6e (q1, q2,
+	// q3) et les 8e, 9e et 10e (s1, s2, s3) ; le 3e et le 7e ne sont pas lus. Supposé : q1 à q3 sont les trois dernières marques de
+	// la source et s1 à s3 celles de la cible, en parts de durée comptées depuis la première (le 6e et le 10e sont q[3] et s[3] pour
+	// FUN_0072edd0 ; l'ordre des autres dans les poussées de 0072eff0 n'est pas suivi). p sous q1 (strictement, fcom, test ah,1) : (p − 0) / (q1 − 0) × (s1 − 0) + 0 (chaque
+	// différence et le quotient arrondis en float) ; sinon sous q2 : FUN_0072ee60(p, q1, q2, s1, s2) ; sinon sous q3 :
+	// FUN_0072ee60(p, q2, q3, s2, s3) ; sinon (p − q3) / (1 − q3) × (1 − s3) + s3. Le non-ordonné prend le premier tronçon. Puis b
+	// s'ajoute (arrondi en float), et un résultat strictement au-dessus de 1 perd 1 (le double 0x8ff1d8), comme FUN_0072edd0.
+	static float PhaseQuatre(float p, float b, float q1, float q2, float q3, float s1, float s2, float s3) {
+		float r;
+		if(!(q1 < p)){
+			float n = p - 0.0f, l = q1 - 0.0f;
+			float u = n / l;
+			float w = s1 - 0.0f;
+			r = (float)(0.0 + (double)u * (double)w);
+		}else if(!(q2 < p)) r = Interpoler(p, q1, q2, s1, s2);
+		else if(!(q3 < p)) r = Interpoler(p, q2, q3, s2, s3);
+		else{
+			float n = p - q3, l = 1.0f - q3;
+			float u = n / l;
+			float w = 1.0f - s3;
+			r = (float)((double)s3 + (double)u * (double)w);
+		}
+		r = r + b;
+		if(r > 1.0f) r = (float)((double)r - 1.0);
+		return r;
+	}
+
 	// FUN_0072eff0 (cdecl, onze réels, lue en entier de 0x72eff0 à 0x72f291, 674 octets) : la synchro de la marche, l'instant
 	// qu'une animation cible prend pour rester en phase avec une animation source. t et d1 : l'instant et la durée de la
 	// source ; m1 : ses quatre marques ; d2 et m2 : la durée et les quatre marques de la cible. Les marques sont bornées par le
@@ -46,9 +83,9 @@ struct CMotionTrack {
 	// passe en parts de durée : p = t / d1 − m1[0] / d1, et les trois autres marques de la source moins la première ; b =
 	// m2[0] / d2, et les trois autres marques de la cible moins b ; chacune de ces sept différences, si elle est négative,
 	// gagne 1 (les marques tournent avec la boucle). Puis la phase (FUN_0072edd0), fois d2. Le mot 0x20c9024, s'il n'est pas
-	// nul, envoie vers une autre fonction de phase (0072eec0, 297 octets, non lue) : il n'est lu que là et aucune instruction
-	// ne l'écrit par son adresse ; supposé nul.
-	static float Synchro(float t, float d1, const float *m1, float d2, const float *m2) {
+	// nul, envoie vers l'autre fonction de phase (FUN_0072eec0, PhaseQuatre, avec les mêmes dix réels) : il n'est lu que là et
+	// aucune instruction ne l'écrit par son adresse ; supposé nul (`quatre` faux par défaut).
+	static float Synchro(float t, float d1, const float *m1, float d2, const float *m2, bool quatre = false) {
 		float a[4], c[4];
 		for(int i = 0; i < 4; i++) a[i] = m1[i] > d1 ? d1 : m1[i];
 		for(int i = 0; i < 4; i++) c[i] = m2[i] > d2 ? d2 : m2[i];
@@ -64,7 +101,7 @@ struct CMotionTrack {
 		float s[4];
 		for(int i = 1; i < 4; i++){ s[i] = c[i] / d2; s[i] = s[i] - B; }
 		for(int i = 1; i < 4; i++) if(s[i] < 0.0f) s[i] = s[i] + 1.0f;
-		float r = Phase(p, B, q[3], s[3]);
+		float r = quatre ? PhaseQuatre(p, B, q[1], q[2], q[3], s[1], s[2], s[3]) : Phase(p, B, q[3], s[3]);
 		return r * d2;
 	}
 
