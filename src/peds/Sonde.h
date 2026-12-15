@@ -46,4 +46,74 @@ struct CSondePieton {
 		}
 		return touche;
 	}
+
+	// FUN_0047af60(arg1, centre, rayon, meilleur, arg5) (méthode du piéton, lue à l'assembleur de 0x47af60 à 0x47b20b, 686 octets,
+	// ret 0x14) : les entités des secteurs du piéton. Rien (faux, le meilleur intact) si son octet +0x1e25 n'est pas nul. Sinon la
+	// fraction du meilleur part du réel 0x9009b8 et le code de balayage (le mot 0xc1ae88) est lu une fois. Les secteurs : la liste
+	// +0x178 (le secteur en +8 du nœud, le suivant en +0x10) ; de chacun, les trois listes de rang 1 à 3 (les mots +4, +8, +0xc du
+	// secteur ; celle de rang 0 n'est pas parcourue). Un nœud de liste est un mot (quatre bits de piscine, quatorze d'indice,
+	// quatorze du suivant, 0x3fff la fin ; l'entité par FUN_0044a290, le suivant au mot 0xc0f788 + 4 × suivant, lu avant tout
+	// filtre). Pour chaque entité, dans l'ordre :
+	// - un piéton (+0x108 & 7 == 3) est passé si c'est lui-même, si l'octet 0xc2b10b vaut 1 ou si arg5 n'est pas nul ; une autre
+	//   entité est passée si sa méthode +0x10 rend vrai et que l'octet +0x1c98 du piéton (mort) n'est pas nul ;
+	// - passée si son genre vaut 7, si +0xc4 n'est pas nul (un projectile), ou, de genre 6 ou 4, si FUN_005ebb10(entité) sur
+	//   0xd13730 rend faux ;
+	// - passée si son +0x10a vaut déjà le code ; sinon elle le reçoit (après les filtres du genre, au contraire de 0046c4b0) ;
+	// - le filtre d'entrée (+0x20, +0x1c ou +0x60, le bit du modèle, +0xf4 nul) ; puis FUN_00465bc0(centre, rayon), la sphère qui
+	//   grandit de la vitesse (CVolProjectile::SpheresSeTouchent) ;
+	// - passée si FUN_004760b0 (IgnorePieton), puis FUN_004761a0 (ProjectileIgnore), sont vraies : appelées pour toute entité, ecx
+	//   restant le piéton (004760b0 n'écrit pas ecx) ; si le mot +0x13b4 du piéton est nul et que l'entité est la cible de son
+	//   composant de visée (FUN_004d5980 sur +0x1c8) ; si FUN_00476160 (IgnoreSonGenre2) ou FUN_00476270 (IgnoreGenre2Lie) est
+	//   vraie ; si FUN_006838d0 (le ballon prisonnier actif) est vraie, que l'entité est de genre 4 et que son octet +0x20a vaut 7 ;
+	// - un contact neuf (FUN_00415e50), la méthode +0xa4 du piéton (arg1, l'entité, &local, arg5) ; non nulle et « fld local, fld
+	//   meilleur, fcompp, test ah,0x41, jnp » : le meilleur est pris quand sa fraction est strictement au-dessus de celle du local
+	//   ou non ordonnée (le non-ordonné copie ici, au contraire de 0047ab70) ; il copie le local (FUN_0046a920), se lie à l'entité
+	//   (FUN_0045f0a0), et la fonction rendra vrai. Le local est défait (FUN_004153b0) ; il n'est pas lié à l'entité.
+	// `m` porte, en plus de ceux de SondeProches : HorsSecteurs(moi) (+0x1e25), Mort(moi) (+0x1c98), Code(), NombreSecteurs(moi),
+	// Liste(moi, s, rang) (le premier nœud, nul si vide), Entite(piscine, indice), Noeud(suivant), SansPietons() (0xc2b10b),
+	// Methode10(e), Recherche(e) (FUN_005ebb10, non lue), Spheres(e, centre, rayon), IgnorePieton(moi, e), ProjectileIgnore(moi, e),
+	// SansCibleTenue(moi) (+0x13b4 nul), Cible(moi) (FUN_004d5980), IgnoreSonGenre2(moi, e), IgnoreGenre2Lie(moi, e), BallonActif(),
+	// Octet20a(e).
+	template<class E, class A, class M>
+	static bool SondeSecteurs(E *moi, A arg1, const float *centre, float rayon, Contact *meilleur, bool arg5, M &m) {
+		if(m.HorsSecteurs(moi)) return false;
+		meilleur->fraction = 3.4028234663852886e+38f;
+		uint16 code = m.Code();
+		auto lier = [&](const void *x){ m.Lier(x); };
+		auto delier = [&](const void *x){ m.Delier(x); };
+		bool touche = false;
+		int ns = m.NombreSecteurs(moi);
+		for(int s = 0; s < ns; s++)
+			for(int rang = 1; rang <= 3; rang++){
+				const uint32 *noeud = m.Liste(moi, s, rang);
+				while(noeud){
+					uint32 mot = *noeud;
+					E *e = m.Entite((int)(mot & 0xf), (int)((mot >> 4) & 0x3fff));
+					uint32 suivant = mot >> 18;
+					noeud = suivant == 0x3fff ? nullptr : m.Noeud(suivant);
+					int genre = e->o108 & 7;
+					if(genre == 3){
+						if(e == moi || m.SansPietons() || arg5) continue;
+					}else if(m.Methode10(e) && m.Mort(moi)) continue;
+					if(genre == 7 || e->oc4 != 0) continue;
+					if((genre == 6 || genre == 4) && !m.Recherche(e)) continue;
+					if(e->o10a == code) continue;
+					e->o10a = code;
+					if(e->o20 == 0 || (e->o1c == 0 && e->o60 == 0) || !m.BitDuModele(e) || e->of4 != 0) continue;
+					if(!m.Spheres(e, centre, rayon)) continue;
+					if(m.IgnorePieton(moi, e) || m.ProjectileIgnore(moi, e)) continue;
+					if(m.SansCibleTenue(moi) && m.Cible(moi) == e) continue;
+					if(m.IgnoreSonGenre2(moi, e) || m.IgnoreGenre2Lie(moi, e)) continue;
+					if(m.BallonActif() && genre == 4 && m.Octet20a(e) == 7) continue;
+					Contact local;
+					if(m.Tester(moi, arg1, e, &local, arg5) != 0 && !(local.fraction >= meilleur->fraction)){
+						meilleur->Copier(local, delier, lier);
+						meilleur->LierEntite(e, delier, lier);
+						touche = true;
+					}
+					local.Defaire(delier);
+				}
+			}
+		return touche;
+	}
 };
