@@ -8,6 +8,7 @@
 // CHxdAnim), l'instant en +4, l'instant d'avant en +8, la vitesse en +0xc, des drapeaux en +0x10 : le bit 0 dit que la
 // place joue, le bit 1 qu'elle boucle, le bit 2 qu'elle a passé sa première image (le bit 3 n'est pas lu ici).
 #pragma once
+#include <cstring>
 #include "Hxd.h"
 #include "MotionTrack.h"
 
@@ -334,6 +335,47 @@ struct CPoseMelange {
 	static Geste AvecMasque(float poidsOs) { return poidsOs == 1.0f ? COPIER : (poidsOs < 0.0f ? -poidsOs : poidsOs) < Nul() ? GARDER : MELER; }
 };
 
+// Le tampon d'une pose, tel que FUN_006bcc60 et ses voisines le lisent : la taille d'un os en +0x24, le nombre d'os en +0x2c,
+// les os à partir de +0x4c ; de chaque os, 36 octets (neuf réels) sont copiés. La fonction +0x3c (non lue) rend d'un os un
+// élément de 0x34 octets (treize réels).
+struct CPoseTampon {
+	int32 pas = 36;                  // +0x24, en octets
+	int32 compte = 0;                // +0x2c
+	std::vector<uint8> os;           // à partir de +0x4c
+	float *Os(int32 i) { return (float *)(os.data() + (size_t)pas * i); }
+	const float *Os(int32 i) const { return (const float *)(os.data() + (size_t)pas * i); }
+	void Dimensionner(int32 n, int32 p = 36) { compte = n; pas = p; os.assign((size_t)n * p, 0); }
+};
+// FUN_006bcbd0(destination, source) (cdecl, lue à l'assembleur de 0x6bcbd0 à 0x6bcc5d, 142 octets) : la copie d'une pose. Le
+// nombre d'os copiés est le plus petit des deux +0x2c, comparés en réels (fild, fcom) puis tronqué (le mot de contrôle | 0xc00,
+// fistp) ; rien s'il est nul ; de chaque os, les neuf mots de la source (+0x4c + i × son +0x24) vont dans la destination
+// (« rep movs » de 9). FUN_006bcc60 l'appelle pour copier b (poids 1) ou a (poids sous 0,001), sans masque.
+inline void
+CopierPose(CPoseTampon &d, const CPoseTampon &s)
+{
+	float a = (float)d.compte, b = (float)s.compte;
+	uint32 n = (uint32)(long long)(b <= a ? b : a);
+	for(uint32 i = 0; i < n; i++) memcpy(d.Os((int32)i), s.Os((int32)i), 36);
+}
+// FUN_006b4350(éléments) (cdecl, lue à l'assembleur de 0x6b4350 à 0x6b43c2, 115 octets), appelée à la fin de l'évaluation de la
+// pose (006be730, en 0x6bee12) : l'argument porte un nombre en +4, un tableau d'éléments de 0x34 octets en +8 et une pose en
+// +0x1c, dont sont pris la fonction +0x3c et le pas +0x24 ; un élément de travail de treize réels sur la pile, le dernier mis à
+// 1 (fld1 en 0x6b4357) une seule fois avant la boucle ; pour chaque i sous +4 : la fonction (élément de travail, os i de la pose
+// à partir de +0x4c), puis l'élément de travail copié dans le i-ième élément (« rep movs » de 13). Ce que fait la fonction
+// +0x3c n'est pas lu : l'outil la reçoit en argument.
+struct CElementPose { float v[13]; };
+template<class F>
+inline void
+ElementsDeLaPose(std::vector<CElementPose> &elements, int32 nombre, const CPoseTampon &pose, F fonction)
+{
+	CElementPose travail{};
+	travail.v[12] = 1.0f;
+	for(int32 i = 0; i < nombre; i++){
+		fonction(travail, pose.Os(i));
+		elements[i] = travail;
+	}
+}
+
 // Le lecteur d'un piéton, pour ce qui touche ses couches : sept couches par rang (+0x18, un pointeur chacune, nul sans couche),
 // sept listes de couches gardées (+0x34, douze octets par rang : la tête, la queue, le compte ; le maillon d'une couche est
 // en +4) et le compte des couches posées (+0x88). Une couche gardée est la copie d'une couche remplacée ou retirée : la
@@ -428,7 +470,7 @@ struct CLecteurAnim {
 	// [lecteur+0xa4] s'il n'est pas nul, et le quaternion accumulé (parti de l'identité) en [lecteur+0xa8] s'il n'est
 	// pas nul ; si un vecteur est donné (le troisième argument), il est ajouté à la translation de l'os 1 de la pose
 	// accumulée (+0x18 de son élément) ; le bit 2 de +0x98 met les vecteurs +0x6c et +0x38 de [lecteur+0xc] au vecteur
-	// 0xbcc564 ; 006b4350 (non lue) est appelée sur [lecteur+0x14] et le bit 0x80 de +0x98 est posé ; rend 1.
+	// 0xbcc564 ; 006b4350 (lue le 15.12 : ElementsDeLaPose, plus haut) est appelée sur [esp+0x80] et le bit 0x80 de +0x98 est posé ; rend 1.
 	// Supposé : ce qu'est la méthode +0x18 d'une couche (non lue).
 	struct DeplacementGardee { CVector d; float poids = 0.0f; bool masque = false; float poidsOs = 0.0f; bool compte = false; };
 	struct DeplacementRang {

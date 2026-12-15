@@ -352,6 +352,20 @@ static void
 Melanges(void)
 {
 	// FUN_006bcc60 sans masque : 1 copie la seconde pose, moins d'un millième garde la première, le reste mêle.
+	// FUN_006bcbd0 : la copie s'arrête au plus petit des deux comptes, chaque pose avec son pas ; FUN_006b4350 : les éléments.
+	{
+		CPoseTampon a, b; a.Dimensionner(3, 40); b.Dimensionner(2, 36);
+		for(int i = 0; i < 2; i++) for(int k = 0; k < 9; k++) b.Os(i)[k] = (float)(10 * i + k);
+		a.Os(2)[0] = 99.0f; a.Os(0)[9] = 7.0f;
+		CopierPose(a, b);
+		VERIF(a.Os(0)[0] == 0.0f && a.Os(1)[8] == 18.0f && a.Os(2)[0] == 99.0f && a.Os(0)[9] == 7.0f);
+		CPoseTampon c; CopierPose(c, b); VERIF(c.os.empty());
+		std::vector<CElementPose> e(3);
+		int appels = 0;
+		ElementsDeLaPose(e, 2, b, [&](CElementPose &t, const float *os){ VERIF(t.v[12] == 1.0f || appels > 0); t.v[0] = os[0] + 1.0f; t.v[12] = 2.0f; appels++; });
+		VERIF(appels == 2 && e[0].v[0] == 1.0f && e[1].v[0] == 11.0f && e[1].v[12] == 2.0f && e[2].v[12] == 0.0f);
+		printf("  006bcbd0 et 006b4350 : la copie d'une pose au plus petit compte, les éléments par la fonction de la pose\n");
+	}
 	VERIF(CPoseMelange::SansMasque(1.0f) == CPoseMelange::COPIER);
 	VERIF(CPoseMelange::SansMasque(0.0005f) == CPoseMelange::GARDER && CPoseMelange::SansMasque(-0.0005f) == CPoseMelange::GARDER);
 	VERIF(CPoseMelange::SansMasque(0.001f) == CPoseMelange::MELER && CPoseMelange::SansMasque(0.5f) == CPoseMelange::MELER);
