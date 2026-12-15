@@ -150,9 +150,10 @@ DistanceAuJoueur(const CVector &joueur, const CVector &pieton)
 // SANS_SOL_HORS_TEST) si le type +0x1310 vaut 13, si l'octet +0x1570 ne vaut pas 2 ou s'il a une entité de sol (+0x1758). Sinon :
 // - la position (la matrice +0x30, sinon +4), z plus FUN_00465fc0 du piéton (fadd, fstp en float) ;
 // - 005701e0(&position, &zone), la zone valant d'abord la zone visible (0xbd1008) : elle cherche, parmi les entrées 1 à 499 du
-//   pool 0xcf306c dont l'octet +0x28 est levé et dont le masque de zones (+0, +4) n'a qu'un bit, la première dont le pavé (x de
-//   +8 à +0x10, y de +0x14 à +0xc) contient le point ; trouvée, la zone devient le rang de ce bit et elle rend 1 ; sinon 0, la zone
-//   reste la visible (lue en pseudo-code, non refaite : `zoneDuPoint`) ;
+//   pool 0xcf306c dont l'octet +0x28 est levé et dont le masque de zones (+0, +4) n'a qu'un groupe de quatre bits non nul, la
+//   première dont le pavé (x de +8 à +0x10, y de +0x14 à +0xc) contient le point ; trouvée, la zone devient le rang du plus haut
+//   bit de ce mot et elle rend 1 ; sinon 0, la zone reste la visible (lue à l'assembleur le 15.12 et refaite : ZoneDuPoint,
+//   src/core/PavesDeZones.h ; l'outil n'a pas les pavés : `zoneDuPoint`) ;
 // - si la zone est la visible (0x481437), que FUN_004301d0 l'accepte et que le piéton est à plus de 80 m du joueur (FUN_00477660,
 //   le réel 0x9051d8 ; « test ah, 0x41 / jne » : 80 ou moins, pas de recherche) : r = FUN_0041a460(0,1 (0x900170), [0xcf311c])
 //   (0,35 : posé par 005712f0 depuis le réel 0x90d0a8), puis FUN_00463450(x + r, y + r, z, &trouvé, 9) (0x4814c9) et, sans sol,
