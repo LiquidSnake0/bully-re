@@ -2298,3 +2298,34 @@ devenait lourd après les essais de la prise.
   (1_03 146,12 → 146,32 s, aux briques 147,97 → 148,17 s, 1_05 185,62 → 180,44 s, 1_07 151,90 → 152,13 s : les combats contre
   des bullies qui parent), inchangés ensuite.
 - **Bilan** : 1 419 fonctions recréées (9,3 % du code), 2 340 comprises (13,8 %).
+
+## 15.12.2026, séance 1 (de 21 h 39 à 22 h 00)
+
+Le chantier : le point 0 de « Suite, dans l'ordre » de `docs/suite.md`. Le point b (la prise de 1_02) a reçu l'essai borné que
+demandait le message de lancement : deux lectures et deux essais, aucun gardé ; le point a (le relais) est fait, le point c
+avance (005701e0 et son pool), et deux recréations en chemin (PedReset, la copie d'une pose). Quatre commits de moteur et
+celui-ci (le message de lancement en permettait huit) : je m'arrête pour garder un contexte propre jusqu'à la fusion.
+
+- **Le relais au partenaire de prise** (58d707d) : 0047b810 de 0x47c41d à 0x47c510, les dix-huit arguments comptés poussée par
+  poussée ; les deux armes nommées par la table des modèles (bagmrbls, Banana). Visible dans test_actionbank seulement.
+- **PedReset** (f39d414) : 006162d0 et 00477320 lues en entier, le lâcher du partenaire de prise refait ; visible dans quatre
+  missions (1_02 à 85,37 s, 1_05 à 175,43 s, 1_06_01 à 37,88 s, 1_07 à 149,39 s), temps inchangés. Les deux adresses restent
+  nues (non comptées).
+- **Le pool 0xcf306c** (d333e02) : FUN_0056eca0, FUN_0056f6f0, FUN_005701e0 (la zone d'un point) ; test_zones.
+- **La copie d'une pose** (24ee491) : FUN_006bcbd0 et FUN_006b4350 ; test_animtrack.
+- **La prise de 1_02, lu et essayé** : l'ordre d'une image (0042fd60 : les scripts avant les piétons, l'inverse de l'outil ;
+  l'inversion essayée casse 1_02, défaite) ; l'essai de la prise avec le lâcher de PedReset montre que le bully saisi ne reçoit
+  pas de nœud de prise (la Collision passe par le coup reçu, HitBase, puis la locomotion et son PedReset lâche la prise à
+  54,22 s). Ce qui reste à lire est écrit au point 0 b.
+- **Mes erreurs** : (1) le premier passage du compte des README a pris 00477320, 006162d0 puis 00570450 comme recréées par
+  leurs adresses en « 0x… » (avancement.py compte aussi ce préfixe) : récrites nues avant chaque commit ; (2) dans le message de
+  f39d414, « aucun nœud joué ensuite ne lit le partenaire » est une explication non vérifiée des temps inchangés ; (3) un essai
+  de `verif.sh` avec `MISSIONS=1_02` sous `RAPIDE=1` n'a pas écrit son journal de mission (le résumé dit 0/8), l'essai a été
+  relu dans son propre journal ; (4) `int64` n'existe pas dans les types du dépôt (corrigé avant le commit).
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque commit : 1 419, 1 419, 1 422, 1 424.
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; l'index lu par Python ; `verif.sh` copié de
+  la séance 2026-12-12c (son dossier) ; `essai02.sh` (la commande de la prise) écrit dans le dossier de la séance ; la table des
+  noms de modèles et la table virtuelle de CPed lues dans bully.exe par Python. REA amont : pas demandé.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,32 s (aux briques 148,17 s), `1_04` à 61,25 s, `1_05` à
+  180,44 s, `1_06_01` à 61,81 s et `1_07` à 152,13 s, réussies à chaque commit, 0 mort du joueur ; inchangés.
+- **Bilan** : 1 424 fonctions recréées (9,3 % du code), 2 345 comprises (13,8 %).

@@ -7,6 +7,7 @@
 #include "../src/core/ActionController.h"
 #include "../src/core/Opportunite.h"
 #include "../src/peds/Nage.h"
+#include "../src/peds/CoupRecu.h"
 #include "../src/core/ConditionListe.h"
 #include <cstdio>
 #include <cstring>
@@ -431,6 +432,26 @@ main(void)
 			const CActionNode *saut = g.Trouver("/Global/Player/JumpActions/Jump/FallingOpps/FallingOppsBase");
 			VERIF(saut != nil && SauteOuGrimpe(g, saut, 0) && !SauteOuGrimpe(g, saut, 1) && !SauteOuGrimpe(g, bloc, 0) && !SauteOuGrimpe(g, nil, 0));
 			printf("  FUN_00476c20 : FallingOppsBase (sous Jump) %s, 0_BLOCK_0 %s\n", SauteOuGrimpe(g, saut, 0) ? "en saut" : "non", SauteOuGrimpe(g, bloc, 0) ? "en saut" : "non");
+		}
+		// Le relais au partenaire de prise (0047b810, de 0x47c41d à 0x47c510) : le piéton 1 frappé par 3 et tenu par 2.
+		{
+			CRelaisCoup r; r.partenaire = 2; r.partenaireDuPartenaire = 1; r.attaquant = 3; r.billes = 40; r.banane = 41;
+			VERIF(RelaisAuPartenaire(1, r));
+			CRelaisCoup q = r; q.attaquant = 2; VERIF(!RelaisAuPartenaire(1, q));            // le partenaire frappe lui-même
+			q = r; q.partenaireDuPartenaire = 4; VERIF(!RelaisAuPartenaire(1, q));           // P tient un autre piéton
+			q = r; q.partenaireOccupe = true; VERIF(!RelaisAuPartenaire(1, q));              // +0x1348
+			q = r; q.partenaire = -1; VERIF(!RelaisAuPartenaire(1, q));
+			q = r; q.arme = 41; q.attaquant = 2; q.armePartenaire = 7; VERIF(RelaisAuPartenaire(1, q));   // la banane : l'arme compte
+			q.armePartenaire = 41; VERIF(!RelaisAuPartenaire(1, q));
+			q.depuisPartenaire = 0.5f; VERIF(RelaisAuPartenaire(1, q));
+			q = r; q.arme = 40; q.attaquant = 2; q.armePartenaire = 40; VERIF(!RelaisAuPartenaire(1, q));  // les billes sans +0x43c
+			q.octet43c = true; VERIF(!RelaisAuPartenaire(1, q)); q.depuisPartenaire = 0.1f; VERIF(RelaisAuPartenaire(1, q));
+			// PedReset (006162d0, de 0x616373 à 0x61638c) : le partenaire lâché s'il tient ce piéton, puis ce piéton.
+			CScriptPed a, b, c; a.cibleDePrise = 1; b.cibleDePrise = 0; a.genrePrise = b.genrePrise = 2; c.cibleDePrise = 5;
+			VERIF(RemiseDuPieton(0, a, &b) && a.cibleDePrise == -1 && b.cibleDePrise == -1 && a.genrePrise == 0 && b.genrePrise == 0);
+			VERIF(!RemiseDuPieton(0, a, &b));
+			a.cibleDePrise = 2; VERIF(RemiseDuPieton(0, a, &c) && a.cibleDePrise == -1 && c.cibleDePrise == 5);
+			printf("  0047b810 (le relais) : au partenaire sauf s'il frappe lui-même ; billes et banane jugées par l'arme de son dernier coup\n");
 		}
 		// Les inclusions : GlobalActions inclut Grapples.act sous « actions », comme les scripts le désignent.
 		VERIF(g.Trouver("/Global/Actions/Grapples/Front/Grapples/GrappleAttempt/GrappleSuccess/GIVE") != nil);

@@ -4,6 +4,7 @@
 // zone demandée par un script (fondu immédiat), une autre zone par une porte (14 images d'attente).
 //   build/tests/test_zones
 #include "../src/core/AreaManager.h"
+#include "../src/core/PavesDeZones.h"
 #include <cstdio>
 #include <cstring>
 
@@ -124,6 +125,37 @@ main(void)
 		VERIF(e.paires.size() == 2 && e.paires[1].bits == 0);
 		for(uint32 i = 0; i < 500; i++) e.Poser(1000 + i, CEtatPortes::OUVERTE, true);
 		VERIF(e.paires.size() == CEtatPortes::MAX);
+	}
+	// Le pool 0xcf306c (src/core/PavesDeZones.h) : FUN_0056eca0, FUN_0056f6f0 et FUN_005701e0.
+	{
+		static uint8 entrees[500 * 0x30], drapeaux[500];
+		CPool p; memset(&p, 0, sizeof(p));
+		p.m_entries = entrees; p.m_flags = drapeaux; p.m_size = 500; p.m_entrySize = 0x30;
+		for(int i = 0; i < 500; i++) drapeaux[i] = 0x80;
+		VERIF(AjouterPave(p, "generic") == 0 && drapeaux[0] == 1);
+		CPaveDeZone *g = (CPaveDeZone *)entrees;
+		VERIF(g->nom == ActionHash("generic") && g->zones[0] == 0xffffffffu && g->xMin == 1000000.0f && g->yMax == -1000000.0f && g->champ26 == (int16)0x8000);
+		int32 z = -7;
+		const float pt[2] = {10.0f, 20.0f};
+		g->zones[0] = 0x10; g->zones[1] = 0; g->charge = 1; g->xMin = g->yMin = 0.0f; g->xMax = g->yMax = 100.0f;
+		VERIF(!ZoneDuPoint(p, pt, &z) && z == -7);          // l'entrée 0 n'est jamais lue
+		VERIF(AjouterPave(p, "a") == 1);
+		CPaveDeZone *a = (CPaveDeZone *)(entrees + 0x30);
+		VERIF(!ZoneDuPoint(p, pt, &z));                     // masques à -1, rectangle vide, octet +0x28 baissé
+		a->zones[0] = 0x10; a->zones[1] = 0; a->xMin = 10.0f; a->xMax = 50.0f; a->yMin = 0.0f; a->yMax = 20.0f;
+		VERIF(!ZoneDuPoint(p, pt, &z));                     // octet +0x28 baissé
+		a->charge = 1;
+		VERIF(ZoneDuPoint(p, pt, &z) && z == 4);            // bords compris
+		a->zones[0] = 0x30; VERIF(ZoneDuPoint(p, pt, &z) && z == 5);   // deux bits d'un même groupe : le plus haut
+		a->zones[0] = 0x11; VERIF(!ZoneDuPoint(p, pt, &z)); // deux groupes
+		a->zones[0] = 0; a->zones[1] = 0x100; VERIF(ZoneDuPoint(p, pt, &z) && z == 8);   // le rang dans le second mot
+		const float dehors[2] = {50.5f, 20.0f};
+		VERIF(!ZoneDuPoint(p, dehors, &z));
+		drapeaux[1] |= 0x80; VERIF(!ZoneDuPoint(p, pt, &z)); // entrée libre
+		for(int i = 2; i < 500; i++) drapeaux[i] = 0;
+		p.m_allocPtr = 2; VERIF(AjouterPave(p, "b") == 1); // la seule libre, après un retour à 0
+		drapeaux[1] = 0; VERIF(AjouterPave(p, "c") == -1);
+		printf("  0xcf306c : la zone d'un point par le seul groupe de bits de son pavé, bords compris\n");
 	}
 	printf("test_zones : %s\n", echecs ? "ECHEC" : "ok");
 	return echecs ? 1 : 0;
