@@ -5,6 +5,7 @@
 //   build/tests/test_armes
 #include "../src/peds/Armes.h"
 #include "../src/objects/Projectiles.h"
+#include "../src/peds/Sonde.h"
 #include "../src/core/Manette.h"
 #include <cmath>
 #include <vector>
@@ -753,6 +754,46 @@ main(void)
 				moi.o108 = 2; { V::ContactBalaye k; c.o108 = 1; c.oc4 = 1; VERIF(!relance(&k) && m.j.empty()); c.oc4 = 0; VERIF(relance(&k) && m.j == "T++-"); }
 				// l'entité qui balaie elle-même
 				{ V::ContactBalaye k; m.code++; m.j.clear(); VERIF(!V::BalayerListe(&c, 42, &m.noeuds[2], &k, false, m) && m.j.empty()); }
+			}
+			{
+				// la sonde des entités proches d'un piéton (FUN_0047ab70) sur un monde d'essai
+				typedef CSondePieton S;
+				struct Ent : V::EntiteBalayee { float fraction = 0.5f; int touche = 1; bool sphere = true; };
+				struct Monde {
+					std::vector<Ent *> proches; std::string j; bool bit = true; int arg5Vu = -1, arg1Vu = -1; float rayonVu = 0.0f;
+					int NombreProches(Ent *){ return (int)proches.size(); }
+					Ent *Proche(Ent *, int i){ return proches[i]; }
+					bool BitDuModele(Ent *){ return bit; }
+					bool Sphere(Ent *e, const float *c, float r){ rayonVu = r; return e->sphere && c[1] == 2; }
+					int Tester(Ent *, int a1, Ent *e, V::ContactBalaye *c, bool a5){
+						j += "T"; arg1Vu = a1; arg5Vu = a5;
+						VERIF(c->entite == nullptr && c->fraction == 3.4028234663852886e+38f && c->point[0] == 0.0f && c->normale[2] == 0.0f);
+						c->fraction = e->fraction; return e->touche; }
+					void Lier(const void *){ j += "+"; } void Delier(const void *){ j += "-"; }
+				};
+				auto entite = [](){ Ent e; e.o108 = 1; e.o20 = 1; e.o1c = 1; return e; };
+				Monde m; Ent moi = entite(), a = entite(), b = entite(), c = entite(), d = entite();
+				a.fraction = 0.6f; b.fraction = 0.25f; c.fraction = 0.25f; d.fraction = 0.1f; d.touche = 0;
+				m.proches = {&a, nullptr, &b, &c, &d};
+				float centre[3] = {1, 2, 3};
+				V::ContactBalaye meilleur; meilleur.fraction = 0.0f; meilleur.point[0] = 9.0f;
+				// la fraction du meilleur repart de FLT_MAX ; a (0,6) puis b (0,25) gagnent, c à égalité ne gagne pas, d rend 0 ; le local
+				// n'est jamais lié (pas de « + » avant la copie, rien à délier : sa référence reste nulle) ; le point du meilleur, copié
+				VERIF(S::SondeProches(&moi, 42, centre, 1.5f, &meilleur, true, m));
+				VERIF(m.j == "T+T-+TT" && meilleur.entite == &b && meilleur.fraction == 0.25f && meilleur.point[0] == 0.0f);
+				VERIF(m.arg1Vu == 42 && m.arg5Vu == 1 && m.rayonVu == 1.5f && a.o10a == 0 && b.o10a == 0);   // aucun code de balayage
+				// rien ne touche : faux, la fraction remise à FLT_MAX quand même
+				{ Monde m2; m2.proches = {&d}; V::ContactBalaye k; k.fraction = 0.0f; VERIF(!S::SondeProches(&moi, 1, centre, 1.0f, &k, false, m2) && k.fraction == 3.4028234663852886e+38f && m2.arg5Vu == 0); }
+				// le filtre d'entrée, puis la sphère (00465a50)
+				auto seul = [&](Ent &e){ Monde m2; m2.proches = {&e}; V::ContactBalaye k; return S::SondeProches(&moi, 1, centre, 1.0f, &k, false, m2); };
+				{ Ent e = entite(); VERIF(seul(e)); e.o20 = 0; VERIF(!seul(e)); e.o20 = 1; e.o1c = 0; VERIF(!seul(e)); e.o60 = 1; VERIF(seul(e));
+				  e.of4 = 1; VERIF(!seul(e)); e.of4 = 0; e.o100 = 1; e.o1c = 0; e.o60 = 0; VERIF(!seul(e)); e.o60 = 1; e.sphere = false; VERIF(!seul(e)); }
+				{ Monde m2; m2.bit = false; m2.proches = {&a}; V::ContactBalaye k; VERIF(!S::SondeProches(&moi, 1, centre, 1.0f, &k, false, m2) && m2.j.empty()); }
+				// un contact que la méthode +0xa4 a lié est délié à la fin
+				{ struct M2 : Monde { int Tester(Ent *, int, Ent *e, V::ContactBalaye *c, bool){ j += "T"; c->entite = e; c->fraction = 0.9f; return 1; } };
+				  M2 m2; m2.proches = {&a}; V::ContactBalaye k; k.fraction = 0.5f;
+				  VERIF(S::SondeProches(&moi, 1, centre, 1.0f, &k, false, m2) && m2.j == "T+-" && k.entite == &a); }
+				printf("  la sonde des proches (FUN_0047ab70) : le plus proche des quatre à %.2f, le local jamais lié, aucun code de balayage\n", meilleur.fraction);
 			}
 			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai
