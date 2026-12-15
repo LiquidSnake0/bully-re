@@ -10457,6 +10457,42 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 						continue;
 					}
 				}
+				// FUN_005f9e70 avant la méthode du coup (lue de 0x5fa2a5 à 0x5fa3db) : le nœud +0x60 de la piste (le chemin +0x68)
+				// résolu et la cible un piéton : pour une prise (l'octet 533), les deux partenaires de prise (+0x155c) doivent être
+				// libres tous deux, ou déjà l'un de l'autre (0x5fa2d4 à 0x5fa2f8) ; sinon le coup ne porte pas (0x5fa399, la fin).
+				// Ils sont posés (FUN_00474360 des deux côtés), la méthode +0x4c du nœud descend (l'argument +0x20c de la piste ;
+				// l'outil : le juge de l'attaquant, supposé), puis ils sont remis à nul ; rien ne descend : le coup ne porte pas.
+				// Ensuite (0x5fa349), si l'attaquant a déjà la cible pour partenaire, l'entrée de contact est effacée et le coup
+				// ne porte pas.
+				const CActionNode *nSur = k.surCoup.empty() ? nil : arbres.Relatif(k.porteur, k.surCoup.c_str());
+				const CActionNode *nCoup = k.noeudCoup.empty() ? nil : arbres.Relatif(k.porteur, k.noeudCoup.c_str());
+				CScriptPed *mpp = pietons.Acceder(c.first), *mcp = pietons.Acceder(cible);
+				const CActionNode *choisi = nil;
+				if(nSur && mpp && mcp){
+					if(k.prise){
+						bool libres = mpp->cibleDePrise < 0 && mcp->cibleDePrise < 0;
+						bool mutuels = mpp->cibleDePrise == cible && mcp->cibleDePrise == c.first;
+						if(!libres && !mutuels){
+							printf("%6.2f s  la prise de %d (%s) ne porte pas sur %d : partenaires de prise %d et %d\n", maintenant / 1000.0, c.first,
+							       CheminVu(c.second, k.porteur).c_str(), cible, mpp->cibleDePrise, mcp->cibleDePrise);
+							continue;
+						}
+						mpp->cibleDePrise = cible; mcp->cibleDePrise = c.first;
+					}
+					CJugeOutil ja(c.first, maintenant / 1000.0f);
+					choisi = nSur->genre == 'b' || nSur->monte ? arbres.Choisir(nSur, ja) : nSur;
+					if(k.prise){ mpp->cibleDePrise = -1; mcp->cibleDePrise = -1; }
+					if(choisi == nil){
+						printf("%6.2f s  le coup de %d (%s) ne porte pas sur %d : rien ne descend de %s\n", maintenant / 1000.0, c.first,
+						       CheminVu(c.second, k.porteur).c_str(), cible, arbres.CheminDe(nSur).c_str());
+						continue;
+					}
+				}
+				if(mpp && mcp && mpp->cibleDePrise == cible){
+					printf("%6.2f s  le coup de %d (%s) ne porte pas sur %d : déjà son partenaire de prise\n", maintenant / 1000.0, c.first,
+					       CheminVu(c.second, k.porteur).c_str(), cible);
+					continue;
+				}
 				// FUN_0047b810 : les dégâts de la piste (+0x34) ; un coup du joueur (type 13) sans arme (-1) est multiplié par
 				// PlayerButes +0xac / +0xb0 / +0xb4 selon l'état physique du joueur (DAT_00c1af4c, PlayerGetPhysicalState ;
 				// l'outil : 0) ; puis, sans arme, arrondi au-dessus après le facteur +0x1cd4 de l'attaquant (FUN_0085dbc0)
@@ -10482,6 +10518,19 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				// son emplacement 15 : sans dégâts, le frappé pour attaquant ; il peut relayer à son tour. Supposés : le mot +0x1348
 				// nul (l'outil ne le suit pas), l'octet +0x43c (le 10e argument) baissé : l'outil ne connaît pas ce que la piste
 				// Collision y passe ; sans coup reçu, le mot +0x466 du partenaire à -1.
+				// Le nœud de coup donné (le 7e argument, le nœud +0x70 de la piste, chemin +0x78 ; 0047b810 de 0x47c38f à 0x47c405) :
+				// la méthode +0x4c du nœud sur le contexte +0x300 du composant de la cible, le nœud rendu joué (FUN_005f4490) ou, avec
+				// le 8e argument (l'octet +0x218 de la piste), ses pistes ajoutées (FUN_005f3e20) ; puis FUN_005f3fb0(0, 0) et le
+				// réel +0x434 posé, et la méthode rend : ni relais, ni HitTreeBase.
+				if(nCoup){
+					CJugeOutil jv(cible, maintenant / 1000.0f);
+					const CActionNode *m = nCoup->genre == 'b' || nCoup->monte ? arbres.Choisir(nCoup, jv) : nCoup;
+					if(m && k.ajouterCoup) v.AjouterPistes(arbres, m, maintenant / 1000.0f, &jv);
+					else if(m) v.Jouer(arbres, m, maintenant / 1000.0f, &jv);
+					printf("%6.2f s  le coup de %d porte sur %d (%s) : le nœud de coup donné %s, il joue %s\n", maintenant / 1000.0, c.first, cible,
+					       CheminVu(c.second, k.porteur).c_str(), arbres.CheminDe(nCoup).c_str(), v.joue ? CheminVu(v, v.joue).c_str() : "(rien)");
+				}
+				else{
 				if(globauxCoups.coups){
 					static const int32 billes = modeles.Index("bagmrbls"), banane = modeles.Index("Banana");
 					std::function<void(int, int)> relayer = [&](int frappe, int par){
@@ -10514,6 +10563,7 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				bool pris = base != nil;
 				printf("%6.2f s  le coup de %d porte sur %d (%s)%s%s%s%s\n", maintenant / 1000.0, c.first, cible, CheminVu(c.second, k.porteur).c_str(),
 				       pris ? " : les pistes de " : "", pris ? arbres.CheminDe(base).c_str() : "", v.joue ? ", il joue " : "", v.joue ? CheminVu(v, v.joue).c_str() : "");
+				}
 				if(pietons.CoupRecevable(cible, c.first)) PrevenirCoupRecu(cible, c.first);   // FUN_0047b810 → FUN_005b2190
 				// Une prise qui porte (FUN_005f9e70, lue de 0x5fa28e à 0x5fa340 et de 0x5fa4e3 à 0x5fa56d) : l'octet 533 et une cible
 				// piéton (le genre 3 de +0x108) ; le nœud visé (+0x60) est descendu avec les deux partenaires posés (FUN_00474360 des
@@ -10521,7 +10571,6 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				// pas sur un véhicule (004ce540 : +0x1554, puis l'octet +0x1558 ; sinon l'attaquant doit jouer « Vehicles »,
 				// 0x1b652a8), ils redeviennent partenaires pour de bon et +0x1500 de chacun prend l'octet 534. L'outil : la cible est
 				// un piéton de l'outil, sans véhicule ; il pose les partenaires avant la descente et les garde.
-				const CActionNode *nSur = k.surCoup.empty() ? nil : arbres.Relatif(k.porteur, k.surCoup.c_str());
 				if(k.prise && nSur)
 					if(CScriptPed *mp = pietons.Acceder(c.first))
 						if(CScriptPed *mc = pietons.Acceder(cible)){
@@ -10529,7 +10578,16 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 							mp->genrePrise = mc->genrePrise = k.genrePrise;
 							printf("%6.2f s  la prise de %d porte sur %d : partenaires de prise (+0x155c), +0x1500 = %d\n", maintenant / 1000.0, c.first, cible, (int)k.genrePrise);
 						}
-				if(nSur) c.second.Entrer(arbres, nSur, CJugeOutil(c.first, maintenant / 1000.0f), maintenant / 1000.0f);
+				// Le nœud rendu par la descente de +0x60 (0x5fa661 à 0x5fa6a8, la cible un piéton) : joué tel quel par l'attaquant
+				// (FUN_005f4490, lue de 0x5f4490 à 0x5f44ef : sans descente, mis en attente +0x14 si le contrôleur est occupé, sinon
+				// l'ancien arrêté et ses pistes posées par FUN_005f3e20) ou, avec l'octet +0x217, ses pistes ajoutées (FUN_005f3e20).
+				// L'octet +0x217 est lu (Contact::ajouterSurCoup) mais pas suivi : avec lui, le coup de pied au sol de 1_02 (GroundKick,
+				// 535 = 1, +0x68 « ../../../GroundKickCharged/GKFF ») garde le joueur dans son nœud jusqu'à 67,68 s au lieu de 67,16 s,
+				// et ses jabs de 73,36 s manquent le bully, dans son dos : 1_02 échoue (1_03, 1_05, 1_07 changent aussi).
+				if(choisi){
+					CJugeOutil ja(c.first, maintenant / 1000.0f);
+					c.second.Jouer(arbres, choisi, maintenant / 1000.0f, &ja);
+				}
 			}
 			// Les pistes DamageHandle qui se lancent (FUN_0060fc70) : les dégâts du coup reçu (+0x440) multipliés par la
 			// piste, portés par l'attaquant du relevé (+0x40c), par FUN_0047b7f0 → FUN_0047b6b0 → FUN_004782a0

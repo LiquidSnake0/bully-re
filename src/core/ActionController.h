@@ -65,7 +65,7 @@ public:
 	// piétons proches ; l'outil n'a pas les os : le coup est rendu à l'appelant, qui le porte à la cible verrouillée.
 	// +0x2c (44) le drapeau du coup (« GROUNDHITHEAVY »), passé à la méthode du coup de la cible (slot 15 de CPed,
 	// FUN_0047b810) ; +0x34 (52) les dégâts ; +0x68 (104) un nœud de l'attaquant, joué si le coup porte sur un
-	// piéton (FUN_005f4490), relatif au nœud qui porte la piste (supposé : +0x78, 120, n'est pas suivi).
+	// piéton (FUN_005f4490), relatif au nœud qui porte la piste ; +0x78 (120) le nœud de coup donné à la cible (Contact::noeudCoup).
 	// La phase de l'attaque du piéton (+0x71c) et son échéance (+0x720, en millisecondes du jeu, DAT_00c1a9b4), que la
 	// piste tient : son lancement (FUN_005f9480) pose la phase 1, l'octet +0x4e5 (CollisionStart) et l'échéance au début
 	// de la fenêtre (maintenant + (+0x18) s) ; sa mise à jour (FUN_005f9e70), une fois le temps du nœud à (+0x18), pose
@@ -78,7 +78,10 @@ public:
 	                 bool lancee = false, arretee = false;
 	                 bool agresseur = false;   // l'octet +0x214 (532) : la cible retient l'attaquant (FUN_004973d0)
 	                 bool prise = false;       // l'octet +0x215 (533) : une prise, les deux deviennent partenaires (FUN_005f9e70)
-	                 int32 genrePrise = 0; };  // l'octet +0x216 (534) : copié en +0x1500 des deux partenaires
+	                 int32 genrePrise = 0;     // l'octet +0x216 (534) : copié en +0x1500 des deux partenaires
+	                 std::string noeudCoup;    // +0x70 (le chemin en +0x78, 120) : le nœud de coup donné à la cible (7e argument de 0047b810)
+	                 bool ajouterCoup = false; // l'octet +0x218 (536) : le 8e argument, ses pistes ajoutées (FUN_005f3e20) au lieu d'être joué
+	                 bool ajouterSurCoup = false; };  // l'octet +0x217 (535) : le nœud +0x60 de l'attaquant ajouté (FUN_005f3e20) au lieu d'être joué
 	std::vector<Contact> contacts;
 	int32 phaseAttaque = 0;          // +0x71c du piéton
 	uint32 echeanceAttaque = 0;      // +0x720
