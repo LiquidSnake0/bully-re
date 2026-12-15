@@ -26,6 +26,7 @@
 // de la piste caméra, sous-titres au journal ; --sans-cinematiques les saute (IsCutsceneLoaded faux).
 //   BULLY_DATA=<racine du jeu> [LANCER_JOURNAL=lignes] [LANCER_CONTROLEURS=1] build/outils/lancer_lua [secondes] [script.lua [fonction]] [--mission NOM | --nouvelle-partie] [--sans-cinematiques] [--entrer DECLENCHEUR@s]... [--aller LISTE[,n]@s | --aller x,y,z@s]... [--zone N@s]... [--porte DT_NOM@s]... [--jouer /Global/CHEMIN[:Act/FICHIER.act]@s[,s2…]]... [--demander N@s]... [--sequence @s]... [--suivre PIETON[,d]@s]... [--viser PIETON@s]... [--arme ARME@s]... [--viser-objet NOM@s]... [--tirer @s[,s2…]]... [--ramasser @s[,s2…]]...
 // Par défaut : 10 s de jeu, main.lua, gamemain.
+#include <functional>
 #include "../src/core/FileMgr.h"
 #include "../src/core/CdStream.h"
 #include "../src/core/Horloge.h"
@@ -10474,9 +10475,41 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				// Le contrôleur de la cible (la fin de 0047b810, src/peds/CoupRecu.h) : sans nœud joué, la descente de son arbre ; puis
 				// les pistes de la descente de HitTreeBase (0x1b649b4) rejoignent son nœud joué. Il entre dans HitTree par
 				// l'Opportunity de ces pistes, à moins qu'une parade ne l'emporte (Defence/…/BlockHits, priorité 20 contre 10).
-				// Le relais au partenaire de prise (de 0x47c41d à 0x47c510) n'est pas refait.
 				static CNoeudsGlobaux globauxCoups; static bool globauxCoupsLus = false;
 				if(!globauxCoupsLus){ globauxCoups.Resoudre(arbres); globauxCoupsLus = true; }
+				// Le relais au partenaire de prise (0047b810, de 0x47c41d à 0x47c510 : RelaisAuPartenaire, src/peds/CoupRecu.h),
+				// avant la descente du frappé et seulement avec HitTreeBase (+0x4b8, 0x47c410). Le partenaire reçoit le même coup par
+				// son emplacement 15 : sans dégâts, le frappé pour attaquant ; il peut relayer à son tour. Supposés : le mot +0x1348
+				// nul (l'outil ne le suit pas), l'octet +0x43c (le 10e argument) baissé : l'outil ne connaît pas ce que la piste
+				// Collision y passe ; sans coup reçu, le mot +0x466 du partenaire à -1.
+				if(globauxCoups.coups){
+					static const int32 billes = modeles.Index("bagmrbls"), banane = modeles.Index("Banana");
+					std::function<void(int, int)> relayer = [&](int frappe, int par){
+						const CScriptPed *f = pietons.Acceder(frappe);
+						const CScriptPed *pp = f ? pietons.Acceder(f->cibleDePrise) : nil;
+						if(pp == nil) return;
+						CRelaisCoup rc;
+						rc.partenaire = f->cibleDePrise; rc.partenaireDuPartenaire = pp->cibleDePrise;
+						rc.arme = coups[frappe].arme; rc.billes = billes; rc.banane = banane; rc.attaquant = par;
+						auto cp = coups.find(rc.partenaire);
+						if(cp != coups.end()){ rc.armePartenaire = cp->second.arme; rc.depuisPartenaire = cp->second.instant >= 0.0f ? t - cp->second.instant : -1.0f; }
+						if(!RelaisAuPartenaire(frappe, rc)) return;
+						int q = rc.partenaire;
+						const CoupRecu src = coups[frappe];
+						CoupRecu &rq = coups[q];
+						rq.precedent = rq.instant >= 0.0f ? t - rq.instant : -1.0f;
+						rq.instant = t; rq.drapeau = src.drapeau; rq.jusqua = t + 1.0f; rq.degats = 0.0f; rq.attaquant = frappe;
+						rq.arme = src.arme; rq.genre = src.genre;
+						if(k.agresseur) pietons.Agresse(q, frappe);
+						relayer(q, frappe);
+						CActionController &vq = controleurs[q];
+						const CActionNode *bq = DescendreCoupRecu(arbres, vq, globauxCoups, CJugeOutil(q, t), t);
+						printf("%6.2f s  le coup reçu par %d est relayé à son partenaire de prise %d (sans dégâts)%s%s%s%s\n", maintenant / 1000.0, frappe, q,
+						       bq ? " : les pistes de " : "", bq ? arbres.CheminDe(bq).c_str() : "", vq.joue ? ", il joue " : "", vq.joue ? CheminVu(vq, vq.joue).c_str() : "");
+						if(pietons.CoupRecevable(q, frappe)) PrevenirCoupRecu(q, frappe);
+					};
+					relayer(cible, c.first);
+				}
 				const CActionNode *base = DescendreCoupRecu(arbres, v, globauxCoups, CJugeOutil(cible, maintenant / 1000.0f), maintenant / 1000.0f);
 				bool pris = base != nil;
 				printf("%6.2f s  le coup de %d porte sur %d (%s)%s%s%s%s\n", maintenant / 1000.0, c.first, cible, CheminVu(c.second, k.porteur).c_str(),
