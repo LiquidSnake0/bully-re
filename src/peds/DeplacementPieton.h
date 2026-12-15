@@ -11,6 +11,7 @@
 #include "../common.h"
 #include "../objects/Projectiles.h"
 #include "../anim/MotionTrack.h"
+#include "../collision/Balayes.h"
 #include <cmath>
 
 struct CDeplacementPieton {
@@ -33,7 +34,7 @@ struct CDeplacementPieton {
 	bool fige = false;                // le bit 0x1 de +0x1bd : la vitesse tombe à 0, rien ne bouge
 	bool chute = false;               // les bits 0x1 et 0x2 de l'octet +0x1e24 (FUN_00473200) ; leur écriture n'est pas lue
 	float gravite = 0.0f;             // +0x1d58 : ce que la vitesse en z perd par pas de CTimer (FUN_00473200)
-	float glissement = 0.0f;          // +0x18d8 : le temps du glissement sur une pente (0047a130), remis à 0 dans l'eau (Nage.h)
+	float glissement = 0.0f;          // +0x18d8 : le temps du glissement sur une pente (FUN_0047a130), remis à 0 dans l'eau (Nage.h)
 	bool sol = false;                 // l'octet +0x16cc : le piéton est dans l'eau (TesterEau, FUN_00475650) ; la hauteur +0x16d0
 	                                  // (le niveau de l'eau) le tient (Sol)
 	float hauteurSol = 0.0f;          // +0x16d0 : le niveau de l'eau (0 dans la mer, −1e6 hors de l'eau)
@@ -181,7 +182,7 @@ struct CDeplacementPieton {
 	// - **avec +0x1474** : le déplacement de CPhysical (FUN_00469760) ; puis, avec +0x1484 et une rotation de l'image qui
 	//   n'est pas l'identité (de 0x47d59e à 0x47d610) : le déplacement de l'image mis à zéro, la rotation tourne le piéton
 	//   (TournerParImage), le quaternion revient à l'identité, le cap +0x1700 prend celui de l'avant, et la fin ;
-	// - **sans +0x1474** : la méthode +0x90 du piéton (Chute) et 0047a130 (non lue), puis, avec le bit 0x1
+	// - **sans +0x1474** : la méthode +0x90 du piéton (Chute) et FUN_0047a130 (GlisserSurPente, plus bas, non branchée), puis, avec le bit 0x1
 	//   de +0x1bd, la vitesse à zéro et la sortie. Sans rotation de l'image (de 0x47d6b3 à 0x47d788) : si l'octet +0x1558
 	//   est nul, le cap +0x10 prend +0x1700, **la vitesse en x et y prend celle des animations** (+0x1708, avec +0x1334)
 	//   et la position avance de vitesse × dt en x et en y. Puis, sans le bit 0x2 de +0x1bc et avec +0x1334, la vitesse
@@ -237,6 +238,74 @@ struct CDeplacementPieton {
 			pos.z = vitesse.z * dt + pos.z;
 		}
 		Sol(dt);
+		return true;
+	}
+
+	// FUN_00472bf0(sortie, v) (cdecl, lue à l'assembleur de 0x472bf0 à 0x472c15, 38 octets) : les trois mots de v copiés dans la
+	// sortie, puis la sortie normée (FUN_00414cc0, CCollisionBalayee::Normaliser ; le facteur rendu sur la pile x87 est jeté) ;
+	// elle rend la sortie.
+	static float *Normalisee(float *sortie, const float *v) {
+		sortie[0] = v[0]; sortie[1] = v[1]; sortie[2] = v[2];
+		CCollisionBalayee::Normaliser(sortie);
+		return sortie;
+	}
+	// Ce que FUN_0047a130 lit du piéton, sous le nom de son offset.
+	struct EtatPente {
+		bool o1530 = false;         // le mot +0x1530 non nul
+		float normaleZ = 1.0f;      // +0x1744 : le z de la normale du sol
+		bool joueur = false;        // +0x1310 vaut 0xd
+		bool o130c = false, o130d = false;   // les octets +0x130c et +0x130d
+		bool entiteSol = false;     // +0x1758 : l'entité du sol, non nulle
+		bool eau = false;           // l'octet +0x16cc (l'eau, TesterEau)
+		uint32 c2b10c = 0;          // le mot 0xc2b10c (comparé sans signe)
+		float composant1c = 0.0f;   // le réel +0x1c du composant +0x2e0
+	};
+	// FUN_0047a130(dt) (méthode du piéton, lue à l'assembleur de 0x47a130 à 0x47a363, 570 octets, ret 4 ; appelée par 0047d510
+	// sans +0x1474) : le glissement sur une pente, le temps +0x18d8 (`glissement`).
+	// - Le mot +0x1530 non nul : +0x18d8 à 0 et la fin.
+	// - Le seuil : le réel 0xc2b1a8 (`seuilJoueur`) quand +0x1310 vaut 0xd et que l'octet +0x130c est levé, sinon 0xc2b1a4 (`seuil`) ;
+	//   deux globales du .bss, posées ailleurs (non cherché).
+	// - Sur une pente : l'entité du sol +0x1758 non nulle, le seuil strictement au-dessus du z de la normale +0x1744 (fld z, fld seuil,
+	//   fcompp, test ah,0x41, jne : l'égalité et le non-ordonné n'en sont pas) et l'octet +0x16cc baissé. Alors l'essai se fait
+	//   quand l'octet +0x130c est levé et que, soit le piéton n'est pas celui de +0x1310 = 0xd, soit le mot 0xc2b10c est non nul
+	//   (ja), soit le réel +0x1c du composant +0x2e0 est sous le double 0x900128 (0,1 ; fcomp, test ah,1, je : le non-ordonné
+	//   essaie) ; ou, l'octet +0x130c baissé, quand l'octet +0x130d est levé. Sans essai : +0x18d8 à 0. L'essai : l'avant du
+	//   piéton (FUN_00415350) normé (FUN_00472bf0), chaque composante fois le double 0x8ff1f8 (0,5) arrondie en float, puis
+	//   00479e70(position (la matrice +0x30, sinon +4), ce vecteur, &octet) (`lignes`, non lue : trois lignes dans le monde par
+	//   00461d50). L'octet levé : +0x18d8 = (float)(dt + +0x18d8), ramené au réel 0x900c14 (3,0) s'il le dépasse strictement (fcom,
+	//   test ah,5, jp) ; baissé : +0x18d8 à 0.
+	// - Hors d'une pente : +0x18d8 décroît, (float)(t − (t / 3,0 (le double 0x900988) + 1,0 (le double 0x8ff1d8)) × dt), ramené à 0
+	//   s'il passe dessous.
+	// - Puis, +0x18d8 strictement positif (fldz, fcomp, test ah,5, jp) : une LocomotionSlideTrack sur la pile (0061a720, la table
+	//   0x90ce38, 006085e0), installée sur le contexte +0x300 du composant (0061a940) et mise à jour une fois avec dt (00615410), puis
+	//   défaite (007ffc70, 00608600) : `glisser(dt)`, non lue. Rend vrai quand elle est jouée.
+	template<class L, class G>
+	static bool GlisserSurPente(float &glissement, float dt, const EtatPente &e, float seuil, float seuilJoueur, const float *avant,
+	                            const float *pos, L &&lignes, G &&glisser) {
+		if(e.o1530){ glissement = 0.0f; return false; }
+		float s = e.joueur && e.o130c ? seuilJoueur : seuil;
+		if(e.entiteSol && s > e.normaleZ && !e.eau){
+			bool essai;
+			if(e.o130c) essai = !e.joueur || e.c2b10c > 0 || !((double)e.composant1c >= 0.10000000149011612);
+			else essai = e.o130d;
+			bool touche = false;
+			if(essai){
+				float n[3], d[3];
+				Normalisee(n, avant);
+				for(int i = 0; i < 3; i++) d[i] = (float)((double)n[i] * 0.5);
+				touche = lignes(pos, d);
+			}
+			if(touche){
+				glissement = (float)((double)dt + (double)glissement);
+				if(3.0f < glissement) glissement = 3.0f;
+			}else glissement = 0.0f;
+		}else{
+			double g = glissement;
+			glissement = (float)(g - (g / 3.0 + 1.0) * (double)dt);
+			if(glissement < 0.0f) glissement = 0.0f;
+		}
+		if(!(0.0f < glissement)) return false;
+		glisser(dt);
 		return true;
 	}
 };

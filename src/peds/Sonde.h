@@ -56,7 +56,7 @@ struct CSondePieton {
 	// filtre). Pour chaque entité, dans l'ordre :
 	// - un piéton (+0x108 & 7 == 3) est passé si c'est lui-même, si l'octet 0xc2b10b vaut 1 ou si arg5 n'est pas nul ; une autre
 	//   entité est passée si sa méthode +0x10 rend vrai et que l'octet +0x1c98 du piéton (mort) n'est pas nul ;
-	// - passée si son genre vaut 7, si +0xc4 n'est pas nul (un projectile), ou, de genre 6 ou 4, si FUN_005ebb10(entité) sur
+	// - passée si son genre vaut 7, si +0xc4 n'est pas nul (un projectile), ou, de genre 6 ou 4, si 005ebb10(entité) sur
 	//   0xd13730 rend faux ;
 	// - passée si son +0x10a vaut déjà le code ; sinon elle le reçoit (après les filtres du genre, au contraire de 0046c4b0) ;
 	// - le filtre d'entrée (+0x20, +0x1c ou +0x60, le bit du modèle, +0xf4 nul) ; puis FUN_00465bc0(centre, rayon), la sphère qui
@@ -71,7 +71,7 @@ struct CSondePieton {
 	//   (FUN_0045f0a0), et la fonction rendra vrai. Le local est défait (FUN_004153b0) ; il n'est pas lié à l'entité.
 	// `m` porte, en plus de ceux de SondeProches : HorsSecteurs(moi) (+0x1e25), Mort(moi) (+0x1c98), Code(), NombreSecteurs(moi),
 	// Liste(moi, s, rang) (le premier nœud, nul si vide), Entite(piscine, indice), Noeud(suivant), SansPietons() (0xc2b10b),
-	// Methode10(e), Recherche(e) (FUN_005ebb10, non lue), Spheres(e, centre, rayon), IgnorePieton(moi, e), ProjectileIgnore(moi, e),
+	// Methode10(e), Recherche(e) (005ebb10, non lue), Spheres(e, centre, rayon), IgnorePieton(moi, e), ProjectileIgnore(moi, e),
 	// SansCibleTenue(moi) (+0x13b4 nul), Cible(moi) (FUN_004d5980), IgnoreSonGenre2(moi, e), IgnoreGenre2Lie(moi, e), BallonActif(),
 	// Octet20a(e).
 	template<class E, class A, class M>

@@ -971,6 +971,45 @@ DeplacementDuPieton(void)
 	printf("déplacement du piéton : 5 cm d'animation en 1/30 s donnent %.2f m/s, au cap π/2 vers (%.3f ; %.3f)\n", p.vitesseAnim.y, q.pos.x, q.pos.y);
 }
 
+// Le glissement sur une pente (FUN_0047a130) et la normale copiée (FUN_00472bf0), sans le jeu.
+static void GlissementSurPente(void)
+{
+	typedef CDeplacementPieton D;
+	float v[3] = {3.0f, 0.0f, 4.0f}, n[3];
+	VERIF(D::Normalisee(n, v) == n && std::fabs(n[0] - 0.6f) < 1e-6f && n[1] == 0.0f && std::fabs(n[2] - 0.8f) < 1e-6f && v[0] == 3.0f);
+	D::EtatPente e; e.entiteSol = true; e.normaleZ = 0.5f; e.o130d = true;
+	float avant[3] = {0.0f, 2.0f, 0.0f}, pos[3] = {1, 2, 3}, vu[3] = {0, 0, 0};
+	int lignes = 0, glisses = 0; bool rend = true;
+	auto L = [&](const float *p, const float *d){ lignes++; vu[0] = d[0]; vu[1] = d[1]; vu[2] = d[2]; return rend && p[2] == 3.0f; };
+	auto G = [&](float){ glisses++; };
+	float g = 0.0f;
+	// sur la pente (seuil 0,7 au-dessus de 0,5) : l'avant normé fois 0,5, le temps monte de dt
+	VERIF(D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && g == 0.25f && lignes == 1 && glisses == 1 && vu[1] == 0.5f && vu[0] == 0.0f);
+	for(int i = 0; i < 20; i++) D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G);
+	VERIF(g == 3.0f);                                                           // ramené à 3,0
+	// les lignes ne touchent pas : à 0, rien de joué
+	rend = false; glisses = 0; VERIF(!D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && g == 0.0f && glisses == 0); rend = true;
+	// hors d'une pente : t − (t / 3 + 1) × dt, jamais sous 0 ; l'égalité du seuil n'est pas une pente
+	g = 3.0f; e.normaleZ = 0.7f; lignes = 0;
+	VERIF(D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && g == (float)(3.0 - (1.0 + 1.0) * 0.25) && lignes == 0);
+	VERIF(!D::GlisserSurPente(g, 2.0f, e, 0.7f, 0.9f, avant, pos, L, G) && g == 0.0f);
+	e.normaleZ = 0.5f; e.entiteSol = false; g = 1.5f; D::GlisserSurPente(g, 0.0f, e, 0.7f, 0.9f, avant, pos, L, G); VERIF(g == 1.5f && lignes == 0);
+	e.entiteSol = true; e.eau = true; g = 0.0f; VERIF(!D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && lignes == 0); e.eau = false;
+	// +0x1530 : à 0 d'emblée
+	e.o1530 = true; g = 2.0f; VERIF(!D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && g == 0.0f && lignes == 0); e.o1530 = false;
+	// sans +0x130c ni +0x130d : pas d'essai, à 0
+	e.o130d = false; g = 2.0f; VERIF(!D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && g == 0.0f && lignes == 0);
+	// +0x130c levé : un piéton essaie ; le joueur prend son seuil (0,9) et n'essaie que si 0xc2b10c est non nul ou le réel +0x1c sous 0,1
+	e.o130c = true; g = 0.0f; VERIF(D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && lignes == 1);
+	e.joueur = true; e.normaleZ = 0.8f; e.composant1c = 0.5f; g = 0.0f;
+	VERIF(!D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && lignes == 1);         // 0,9 > 0,8 : pente, mais pas d'essai
+	e.c2b10c = 1; VERIF(D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && lignes == 2); e.c2b10c = 0;
+	e.composant1c = 0.05f; g = 0.0f; VERIF(D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && lignes == 3);
+	e.composant1c = std::nanf(""); g = 0.0f; VERIF(D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && lignes == 4);   // non ordonné : essaie
+	e.o130c = false; e.o130d = true; g = 0.0f; VERIF(!D::GlisserSurPente(g, 0.25f, e, 0.7f, 0.9f, avant, pos, L, G) && lignes == 4);  // seuil 0,7 sous 0,8
+	printf("  glissement sur une pente (FUN_0047a130) : %d essais des lignes, le temps ramené à 3,0, la décrue t − (t / 3 + 1) × dt\n", lignes);
+}
+
 int
 main(void)
 {
@@ -993,6 +1032,7 @@ main(void)
 	Melanges();
 	EvaluationsDesPlaces();
 	DeplacementDuPieton();
+	GlissementSurPente();
 	printf("test_animtrack : %d échec(s)\n", echecs);
 	return echecs ? 1 : 0;
 }
