@@ -293,6 +293,19 @@ Synchros(void)
 	// La source part de sa première marque (0,2 s) et sa dernière (0,1 s) est à 0,9 de son tour ; la cible a sa dernière à 0,25.
 	const float s1[4] = { 0.2f, 0.4f, 0.6f, 0.1f }, c1[4] = { 0.0f, 0.1f, 0.2f, 0.5f };
 	VERIF(Pres(CMotionTrack::Synchro(0.5f, 1.0f, s1, 2.0f, c1), 0.3f / 0.9f * 0.25f * 2.0f));
+	// la phase par quatre tronçons (FUN_0072eec0) et son interpolation (FUN_0072ee60)
+	VERIF(CMotionTrack::Interpoler(0.5f, 0.0f, 1.0f, 2.0f, 4.0f) == 3.0f && CMotionTrack::Interpoler(2.0f, 1.0f, 3.0f, 0.0f, -1.0f) == -0.5f);
+	VERIF(Pres(CMotionTrack::PhaseQuatre(0.1f, 0.0f, 0.2f, 0.5f, 0.75f, 0.3f, 0.6f, 0.8f), 0.15f));      // sous q1 : 0,1 / 0,2 × 0,3
+	VERIF(Pres(CMotionTrack::PhaseQuatre(0.35f, 0.0f, 0.2f, 0.5f, 0.75f, 0.3f, 0.6f, 0.8f), 0.45f));     // entre q1 et q2
+	VERIF(Pres(CMotionTrack::PhaseQuatre(0.625f, 0.0f, 0.2f, 0.5f, 0.75f, 0.3f, 0.6f, 0.8f), 0.7f));     // entre q2 et q3
+	VERIF(Pres(CMotionTrack::PhaseQuatre(0.875f, 0.0f, 0.2f, 0.5f, 0.75f, 0.3f, 0.6f, 0.8f), 0.9f));     // après q3
+	VERIF(Pres(CMotionTrack::PhaseQuatre(0.2f, 0.0f, 0.2f, 0.5f, 0.75f, 0.3f, 0.6f, 0.8f), 0.3f));       // l'égalité reste au tronçon d'avant
+	VERIF(Pres(CMotionTrack::PhaseQuatre(0.875f, 0.25f, 0.2f, 0.5f, 0.75f, 0.3f, 0.6f, 0.8f), 0.15f));   // b ajouté, 1 retiré au-dessus de 1
+	VERIF(CMotionTrack::PhaseQuatre(0.75f, 0.2f, 0.2f, 0.5f, 0.75f, 0.3f, 0.6f, 0.8f) == 1.0f);           // 0,8 + 0,2 : 1 reste 1
+	VERIF(Pres(CMotionTrack::Synchro(0.3f, 1.0f, m, 2.0f, m2, true), 0.6f));                            // marques aux mêmes parts : la même phase
+	VERIF(Pres(CMotionTrack::Synchro(0.5f, 1.0f, s1, 2.0f, c1, true), (0.05f + 0.5f * 0.05f) * 2.0f));   // p = 0,3 entre q1 = 0,2 et q2 = 0,4
+	printf("  la phase par quatre tronçons (FUN_0072eec0) : 0,35 → %.2f, 0,625 → %.2f\n", CMotionTrack::PhaseQuatre(0.35f, 0.0f, 0.2f, 0.5f, 0.75f, 0.3f, 0.6f, 0.8f),
+	       CMotionTrack::PhaseQuatre(0.625f, 0.0f, 0.2f, 0.5f, 0.75f, 0.3f, 0.6f, 0.8f));
 	VERIF(Pres(CMotionTrack::Synchro(0.15f, 1.0f, s1, 2.0f, c1), 1.25f));       // après la dernière marque : 0,25 + 0,5 × 0,75
 	// La première marque de la cible décale le tout, et le tour se referme passé 1.
 	const float c2[4] = { 1.0f, 0.1f, 0.2f, 0.5f };
