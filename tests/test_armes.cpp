@@ -862,6 +862,54 @@ main(void)
 				printf("  la sonde des secteurs (FUN_0047af60) : les listes de rang 1 à 3, le plus proche à %.2f, le non-ordonné pris\n", meilleur.fraction);
 			}
 			{
+				// la sonde d'un piéton (FUN_0047fdb0) : ses deux chemins, sur un monde d'essai
+				typedef CSondePieton S;
+				struct Ent : V::EntiteBalayee { float fraction = 0.5f; };
+				struct Monde {
+					std::vector<Ent *> proches; Ent *secteur = nullptr; uint32 noeud = 0; uint16 code = 5; bool vides = false, parListes = false;
+					float fr[2][4] = {{0.7f, -1.0f, 0.3f, 0.2f}, {0.9f, 0.4f, -1.0f, -1.0f}};
+					std::string j;
+					uint16 Code(){ return code; } void PoserCode(uint16 c){ code = c; } void ViderCodes(){ vides = true; }
+					bool ParListes(Ent *){ return parListes; }
+					int NombreProches(Ent *){ return (int)proches.size(); } Ent *Proche(Ent *, int i){ return proches[i]; }
+					bool BitDuModele(Ent *){ return true; } bool Sphere(Ent *, const float *, float){ return true; }
+					bool HorsSecteurs(Ent *){ return false; } bool Mort(Ent *){ return false; } int NombreSecteurs(Ent *){ return 2; }
+					const uint32 *Liste(Ent *, int s, int r){ j += (char)('a' + s * 4 + r); return (parListes || (s == 0 && r == 1 && secteur)) ? &noeud : nullptr; }
+					Ent *Entite(int, int){ return secteur; } const uint32 *Noeud(uint32){ return nullptr; }
+					bool SansPietons(){ return false; } bool Methode10(Ent *){ return false; } bool Recherche(Ent *){ return true; }
+					bool Spheres(Ent *, const float *, float){ return true; }
+					bool IgnorePieton(Ent *, Ent *){ return false; } bool ProjectileIgnore(Ent *, Ent *){ return false; }
+					bool SansCibleTenue(Ent *){ return true; } Ent *Cible(Ent *){ return nullptr; }
+					bool IgnoreSonGenre2(Ent *, Ent *){ return false; } bool IgnoreGenre2Lie(Ent *, Ent *){ return false; }
+					bool BallonActif(){ return false; } uint8 Octet20a(Ent *){ return 0; }
+					int Tester(Ent *, int, Ent *e, V::ContactBalaye *c, bool a5){ j += a5 ? "T" : "t"; c->fraction = e->fraction; return 1; }
+					bool BalayerListe(Ent *, int, const uint32 *, V::ContactBalaye *c){
+						int s = (int)(j.size() > 0 ? j.back() - 'a' : 0) / 4, r = (j.back() - 'a') % 4; j += "B";
+						if(fr[s][r] < 0.0f) return false;
+						if(fr[s][r] < c->fraction) c->fraction = fr[s][r];
+						return true; }
+					void Lier(const void *){ j += "+"; } void Delier(const void *){ j += "-"; }
+				};
+				auto entite = [](int genre){ Ent e; e.o108 = (uint8)(0x40 | genre); e.o20 = 1; e.o1c = 1; return e; };
+				Ent moi = entite(3), a = entite(1), b = entite(1); a.fraction = 0.6f; b.fraction = 0.3f;
+				float centre[3] = {1, 2, 3};
+				// +0x15f8 nul : les proches (a, 0,6) puis les secteurs (b, 0,3, au rang 1 du secteur 0), chacun avec 1 ; le meilleur
+				// (0,5 au départ, jamais remis à FLT_MAX) garde 0,3
+				{ Monde m; m.proches = {&a}; m.secteur = &b; V::ContactBalaye k; k.fraction = 0.5f;
+				  VERIF(S::Sonder(&moi, 7, centre, 1.0f, &k, false, m) && k.fraction == 0.3f && m.code == 6 && !m.vides);
+				  VERIF(m.j == "T+bT-+cdfgh+-" && k.entite == &b && b.o10a == 6); }
+				// le 5e argument : les secteurs ne sont pas sondés ; 0,6 au-dessus de 0,5 : touché mais pas copié ; le code à 0xffff repart à 1
+				{ Monde m; m.proches = {&a}; m.secteur = &b; m.code = 0xffff; V::ContactBalaye k; k.fraction = 0.5f;
+				  VERIF(S::Sonder(&moi, 7, centre, 1.0f, &k, true, m) && k.fraction == 0.5f && k.entite == nullptr && m.j == "T+-" && m.code == 1 && m.vides); }
+				{ Monde m; V::ContactBalaye k; VERIF(!S::Sonder(&moi, 7, centre, 1.0f, &k, false, m) && m.j == "bcdfgh"); }   // rien
+				// +0x15f8 levé : les listes 0 à 3 de chaque secteur (0 et 1 avec le 5e argument), le local remis à FLT_MAX par secteur
+				{ Monde m; m.parListes = true; V::ContactBalaye k;
+				  VERIF(S::Sonder(&moi, 7, centre, 1.0f, &k, false, m) && m.j == "aBbBcBdBeBfBgBhB" && k.fraction == 0.2f); }
+				{ Monde m; m.parListes = true; V::ContactBalaye k; k.fraction = 0.5f;
+				  VERIF(S::Sonder(&moi, 7, centre, 1.0f, &k, true, m) && m.j == "aBbBeBfB" && k.fraction == 0.4f); }
+				printf("  la sonde d'un piéton (FUN_0047fdb0) : les proches puis les secteurs (0,30), ou les listes 0 à 3 par secteur (0,20)\n");
+			}
+			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai
 				struct Ent : V::EntiteBalayee { uint32 oa4 = 0; float d = 5.0f; bool touche = true; uint8 surface = 0; const void *lie = nullptr; };
 				struct Lancer {

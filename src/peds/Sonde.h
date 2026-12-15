@@ -116,4 +116,48 @@ struct CSondePieton {
 			}
 		return touche;
 	}
+
+	// FUN_0047fdb0(arg1, centre, rayon, meilleur, arg5) (méthode du piéton, lue à l'assembleur de 0x47fdb0 à 0x47ff72, 453 octets,
+	// ret 0x14 ; 00481f20 l'appelle en 0x48294e, la sonde du sol) :
+	// - un contact local mis à zéro à la main (0x47fdbc à 0x47fdef : six réels nuls, la référence +0xc nulle, la fraction au réel
+	//   0x9009b8) ; l'octet rendu à 0 ;
+	// - le code de balayage (le mot 0xc1ae88) monte de 1, ou, quand il vaut 0xffff (cmp, jae), FUN_0045d6f0 puis 1
+	//   (CVolProjectile::CodeDeBalayage) ;
+	// - l'octet +0x15f8 du piéton nul : FUN_0047ab70(arg1, centre, rayon, &local, 1) (SondeProches) puis, si l'octet du 5e argument
+	//   est nul, FUN_0047af60(arg1, centre, rayon, &local, 1) (SondeSecteurs) ; après chacune qui rend vrai, l'octet rendu passe à 1
+	//   et, la fraction du meilleur strictement au-dessus de celle du local (fcompp, test ah,0x41, jne), le meilleur copie le local
+	//   (FUN_0046a920) ; le meilleur n'est pas remis à FLT_MAX : c'est à l'appelante ;
+	// - l'octet +0x15f8 levé : pour chaque secteur de la liste +0x178 (le secteur en +8 du nœud, le suivant en +0x10), la fraction
+	//   du local remise au réel 0x9009b8, puis les listes de rang 0 et 1 du secteur, et aussi 2 et 3 si l'octet du 5e argument est
+	//   nul (« sete cl ; lea ecx,[ecx+ecx*1+2] » en 0x47fec5), chacune par FUN_0046c4b0(arg1, &liste, &local, 1)
+	//   (CVolProjectile::BalayerListe, son 4e argument à 1 : les piétons passés) ; même règle après chaque liste qui rend vrai ;
+	// - la référence du local, non nulle, déliée (00465690) ; rend l'octet.
+	// `m` porte, en plus de ceux des deux parcours : Code(), PoserCode(code), ViderCodes() (FUN_0045d6f0), ParListes(moi) (+0x15f8),
+	// Liste(moi, s, rang) (ici aussi le rang 0) et BalayerListe(moi, arg1, nœud, &local) (FUN_0046c4b0 avec 1).
+	template<class E, class A, class M>
+	static bool Sonder(E *moi, A arg1, const float *centre, float rayon, Contact *meilleur, bool arg5, M &m) {
+		Contact local;
+		bool touche = false;
+		auto lier = [&](const void *x){ m.Lier(x); };
+		auto delier = [&](const void *x){ m.Delier(x); };
+		bool remis = false;
+		uint16 code = CVolProjectile::CodeDeBalayage(m.Code(), &remis);
+		if(remis) m.ViderCodes();
+		m.PoserCode(code);
+		auto garder = [&]{ touche = true; if(local.fraction < meilleur->fraction) meilleur->Copier(local, delier, lier); };
+		if(!m.ParListes(moi)){
+			if(SondeProches(moi, arg1, centre, rayon, &local, true, m)) garder();
+			if(!arg5 && SondeSecteurs(moi, arg1, centre, rayon, &local, true, m)) garder();
+		}else{
+			int listes = arg5 ? 2 : 4;
+			int ns = m.NombreSecteurs(moi);
+			for(int s = 0; s < ns; s++){
+				local.fraction = 3.4028234663852886e+38f;
+				for(int rang = 0; rang < listes; rang++)
+					if(m.BalayerListe(moi, arg1, m.Liste(moi, s, rang), &local)) garder();
+			}
+		}
+		local.Defaire(delier);
+		return touche;
+	}
 };
