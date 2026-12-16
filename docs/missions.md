@@ -1113,3 +1113,30 @@ des nœuds exécutés (la commande gardée de 1_02 n'aboutit plus : le bully se 
 Collision (GroundKick garde le joueur, ses jabs de 73,36 s manquent le bully dans son dos) ; voir docs/suite.md, point 0 b.
 Les temps : `1_01` à 10,46 s, `1_02` à 114,94 s, `1_03` à 146,32 s (aux briques 148,17 s), `1_04` à 61,25 s, `1_05` à
 180,44 s, `1_06_01` à 61,81 s et `1_07` à 152,13 s, toutes réussies, le joueur ne mourant dans aucune.
+
+Le 16.12 (séance 1), **`1_02` passe par la vraie prise** et sa commande change (docs/suite.md, point 0 b ; a460551) :
+
+    G=/Global/Actions/Grapples/Front/Grapples
+    build/outils/lancer_lua 160 --mission 1_02 --sans-cinematiques --porte DT_ischool_FrontDoorL@3 --entrer _GARYTRIGGER@6 --entrer _1_02_RUSSELTEASE@22.3 \
+      --jouer /Global/HitTree/Standing/BlockHits@42 --jouer /Global/GlobalLoco/Locomotion/Combat/0_BLOCK_0:Act/Globals/GlobalLoco.act@45 \
+      --demander 0@46 --sequence @48 --sequence @51 --sequence @53 --suivre 1,0.8@53 --viser 1@53.9 --tenir 3,0.1@54 \
+      --tenir 2,0.1@54.6 --tenir 2,0.1@55.5 --tenir 2,0.1@56.4 --tenir 3,0.1@57.3 --tenir 3,0.1@61 --tenir 3,0.1@61.7 --tenir 3,0.1@62.5 \
+      --tenir 2,0.1@65.5 --frapper 1@70-98 \
+      --jouer /Global/Player/Social_Actions/HarassMoves/Humiliations/Humiliate_Init:Act/Player.act@84
+
+Le bouton 3 est la prise et, dans la prise, la poussée ; le bouton 2 le coup dans la prise et le coup de pied au sol. Ce que
+le journal montre : la Collision de GrappleAttempt porte à 54,12 s, le bully joue GrappleSuccess/RCV/Front à 54,15 s
+(« JointDriver de 0 : le « dummy » de 1 tenu par celui de 0 »), le joueur entre dans Hold_Idle à 54,42 s ; les trois coups
+(la séquence 6, 6, 6 réussie à 56,53 s) ; la poussée à 57,32 s (le bully joue DirectionalPush/PushFwd/RCV à 57,35 s et reste
+couché à partir de 58,51 s) ; le bouton 3 de 61,02 s devant le bully couché (il joue BellyUpGetUp à 61,61 s : sans ce bouton
+il ne se relève pas dans l'outil, docs/suite.md) ; la seconde prise à 61,81 s, la poussée à 62,50 s (PushFwd/RCV à 62,53 s),
+le script tient le bully au sol (/Global/1_02/On_Ground) ; le coup de pied au sol à 65,50 s, qui porte à 65,70 s (le bully
+joue GroundAndWallHits/On_Ground/BellyUp/RollAway, le joueur reste dans GroundKick jusqu'à 66,30 s) ; dix-neuf coups légers
+de 70,03 à 80,82 s, le bully à 5 points à 80,98 s ; l'humiliation à 84,02 s ; le bully meurt à 94,28 s ; **`1_02` se termine
+réussie à 118,93 s**. Restent posés à la main : les `--sequence` de 48, 51 et 53 s, la parade de 42 et 45 s, l'humiliation.
+Ne sont plus dans la commande : les `--jouer` de GrappleSuccess/GIVE (deux), HitC/Charge, PushFwd et
+GroundAttacks/Strikes/HeavyAttacks, et les `--sequence` de 56, 62, 63 et 66 s. Les autres commandes ne changent pas ; leurs
+temps bougent par les stat à octet +9 maintenant jugées pour les piétons de l'IA (ed23dfa), les PlayOnTarget des nœuds
+exécutés et l'octet +0x217 de la Collision (a460551). Les temps : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s
+(aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à 182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, toutes réussies,
+le joueur ne mourant dans aucune.

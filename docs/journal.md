@@ -2364,3 +2364,43 @@ pièces suivantes (0047ef50, 3 672 octets ; 00479e70 ; 006bd660) demandant chacu
   180,44 s, `1_06_01` à 61,81 s et `1_07` à 152,13 s, réussies à chaque commit, 0 mort du joueur ; inchangés.
 - **Bilan** : 1 431 fonctions recréées (9,4 % du code), 2 351 comprises (13,8 %).
 
+## 16.12.2026, séance 1 (de 19 h 45 à 20 h 30)
+
+Le chantier : le point 0 de « Suite, dans l'ordre » de `docs/suite.md`, et d'abord son point b, la prise de 1_02, bloquée
+depuis cinq séances. **Elle passe** : 1_02 se joue par la vraie prise, au bouton, et sa commande ne pose plus aucun nœud de
+prise. Cinq commits de moteur et celui-ci (le message de lancement en permettait neuf) : je m'arrête là parce que mon contexte
+est lourd (la lecture de quatre pièces à l'assembleur et une dizaine d'essais de 1_02), la pièce suivante (0047ef50,
+3 672 octets) demandant une longue lecture.
+
+- **D'où venait le nœud** : « …/GrappleOpps/#1fa5b359/#524e0ab8 » est GrappleOpps/Default/DirectionalPush de Grapples.cat
+  (« Default » et « DirectionalPush » hachés : tools/cat.py écrit les noms qu'il résout, la recherche par le hachage ne
+  pouvait rien trouver). Une sonde posée un moment dans l'outil (le chemin rangé, la clé, le fichier) l'a montré.
+- **La garde « Controller »** (ed23dfa) : FUN_00600b00, FUN_00600a50 et 0x5ffff0 ; WeightedRandom, Random et stat sont fausses
+  pour un piéton tenu par la manette. Le joueur ne descend plus dans GrappleOpps/Default : il tient sa prise (Hold_Idle).
+- **La piste JointDriver** (150d4d1) : FUN_0060b1c0, FUN_0060b2d0, src/anim/JointDriver.h ; le partenaire tenu par son
+  « dummy » à la place lue dans MOT_CTRL.agr ; test_animtrack.
+- **La condition TargetRelativePedCollisionSpheres** (bb86c92) : FUN_005ff1d0, FUN_004744e0, FUN_00432830, FUN_00432e60,
+  src/peds/SpheresPieton.h ; test_armes.
+- **1_02 par la vraie prise** (a460551) : les PlayOnTarget des nœuds exécutés et l'octet +0x217 de la Collision, lus le 15.12,
+  gardés ; la commande refaite par les boutons.
+- **La condition AIIsPlaying** (77b25b3) : FUN_005ff7c0, CActionBank::IAJoue ; test_actionbank.
+- **Mes erreurs** : (1) le premier jet de l'en-tête de JointDriver.h et un commentaire de l'outil écrivaient 00612b00 et
+  005fa730 avec « FUN_ » ou « 0x » alors qu'elles ne sont pas recréées : le compte des comprises montait d'une de trop,
+  corrigé avant chaque commit ; (2) le premier journal de TenirArticulations disait « tenu par le sien » et donnait un mauvais
+  numéro quand le piéton contraint est celui qui porte la piste (GRAP_BREAK), corrigé avant le commit ; (3) le premier jet
+  du message de bb86c92 disait #4d8c55e6 présente dans les huit journaux et le réel 0xcf311c écrit par aucune instruction :
+  les deux étaient faux (les missions ne jugent pas cette condition ; 0xcf311c est écrit en 0x571500), retirés avant le
+  commit ; (4) dans le message de a460551, « ces deux pièces la font échouer » (l'ancienne commande de 1_02) n'est mesuré
+  que pour les PlayOnTarget des nœuds exécutés seuls ; l'octet +0x217 seul l'avait été le 15.12, les deux ensemble avec
+  l'ancienne commande ne l'ont pas été ; (5) le premier essai par les boutons relançait `essai02v.sh` sans réexporter ses
+  boutons : un essai perdu.
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque commit : 1 431, 1 433, 1 435, 1 435, 1 436.
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; l'index lu par Python ; `verif.sh` et
+  `essai02.sh` copiés du dossier de la séance 2026-12-15b (la commande de 1_02 de `verif.sh` y est refaite), `essai02v.sh`
+  (l'essai par les boutons) et `voir.sh` écrits dans le dossier de la séance ; une sonde de MOT_CTRL.agr compilée dans ce
+  dossier ; bully.exe lu par Python pour les chaînes et les constantes. Pour vérifier bb86c92 seul, les fichiers du commit
+  suivant ont été copiés dans le dossier de la séance puis remis (aucun stash). REA amont : pas demandé.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 118,93 s (114,94 s : la garde, puis la nouvelle commande), `1_03` à 146,12 s
+  (146,32 s ; aux briques 147,97 s, 148,17 s), `1_04` à 60,92 s (61,25 s), `1_05` à 182,00 s (180,44 s), `1_06_01` à 61,81 s
+  et `1_07` à 150,97 s (152,13 s), réussies à chaque commit, 0 mort du joueur.
+- **Bilan** : 1 436 fonctions recréées (9,4 % du code), 2 356 comprises (13,8 %).

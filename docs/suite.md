@@ -147,40 +147,53 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             0. **le prochain chantier : la prise de 1_02 (b), deux pièces lues et essayées le 15.12 (séance 2), puis la méthode
-                +0xa4 de CPed, 0047ef50 (d)**, puis les points suivants. **Faits le 15.12 (séance 2)** (voir « Fait ») : la piste
-                Collision avant la méthode du coup (b, 6cd65dc), la sonde 0047fdb0 et ses deux parcours (d, 8196e49, f3236e7,
-                5e6899d), le glissement sur une pente (point 4, ebb842f), la phase à quatre tronçons (point 2 de la piste
-                Locomotion, 32985d8). Faits le 15.12 (séance 1) : le relais au partenaire de prise (a), le lâcher de prise de
-                PedReset, le pool 0xcf306c de 005701e0 (c), la copie d'une pose et 006b4350 (point 1 c). Faits le 12.12 (séance 3) :
-                le coup reçu par HitTreeBase et la parade cassée, MissionCanLaunch, le piéton sans sol de 004812d0, le saut
-                (00476c20). Dans l'ordre :
-                b. **la prise de 1_02 par sa Collision, à finir**. La commande d'essai : `essai02.sh` du dossier de la séance
-                   2026-12-15a (`--suivre 1,0.8@53 --viser 1@53.9 --tenir 3,0.1@54` et `--tenir 3,0.1@60` à la place des deux
-                   `--jouer …/GrappleSuccess/GIVE`). **Fait le 15.12 (séance 2, 6cd65dc)** : FUN_005f9e70 avant la méthode du coup
-                   (0x5fa2a5 à 0x5fa3db) et le nœud de coup donné +0x70 (le chemin +0x78, 120 ; 0047b810 de 0x47c38f à 0x47c405 le
-                   joue sur la cible, ni relais ni HitTreeBase). Dans l'essai, le bully joue …/GrappleAttempt/RcvWait à 54,12 s,
-                   son PedReset ne lâche plus la prise ; l'essai échoue à 85,47 s (74,84 s avant). **Essayé le 15.12, non gardé**
-                   (1_02 échoue avec la commande gardée) : **les PlayOnTarget des nœuds exécutés**. GrappleSuccess/GIVE n'a pas de
-                   PlayOnTarget à lui : il exécute « ./TargetOrientation » (#41ba5867), dont les fils REAR (« si
-                   TargetRelativeOrientation ») et Front portent « PlayOnTarget ../../../RCV/Rear » et « ../../../RCV/Front »
-                   (Grapples.cat, `tools/cat.py Grapples.cat --pistes`). CActionController::Pistes ne garde d'un nœud exécuté que
-                   les Opportunity, Collision, DamageHandle… : ses PlayOnTarget et ExecuteOnTarget sont perdus. Le changement essayé :
-                   dans Pistes, à `prof > 0`, une SurCible avec `porteur = &n` (le chemin résolu depuis le nœud qui la porte, dans
-                   la boucle de FUN_005f7c70 d'Avancer). Mesuré : dans l'essai, le bully joue …/GrappleSuccess/RCV/Front à 54,15 s
-                   puis …/GrappleMoves/DirectionalPush/#35683219/RCV à 54,32 s (un PlayOnTarget du nœud que GrappleOpps exécute) ;
-                   l'essai échoue à 96,36 s. Avec la commande gardée (GIVE joué par la manette, la règle de PlayOnTarget qui prend
-                   la cible verrouillée), le bully joue RCV/Front, tombe (OnGroundBounce 54,98 s) et se relève à chaque prise, puis
-                   après PushFwd/RCV (BellyUpGetUp 65,21 s) : 1_02 n'aboutit pas (aucune ligne de fin à 160 s). **Ce qui bloque
-                   encore**, dans l'essai comme dans la commande gardée : le joueur quitte …/GrappleOpps/#1fa5b359/#524e0ab8 pour
-                   TrainingPlayer/Default 0,76 s après y être entré (54,28 → 55,04 s, de même à 57,72 et 60,29 s), et son PedReset
-                   lâche le partenaire (55,08 s) ; ce nœud n'est trouvé dans aucun des 479 arbres lus par cat.py (#524e0ab8 n'y
-                   est pas ; le GrappleOpps de Grapples.cat, #75d83197, a pour fils Player, Gary, Authority, Grappler…) : à lire
-                   d'abord, par le nom que l'outil donne (`arbres.CheminDe` avec la clé du contrôleur), ce qu'il joue et pourquoi
-                   il finit ; puis l'octet +0x217 (535) de la Collision, lu mais non suivi (GroundKick de 1_02 a 535 = 1 : suivi,
-                   le joueur reste dans GroundKick jusqu'à 67,68 s, ses jabs de 73,36 s manquent le bully dans son dos et 1_02
-                   échoue ; 1_03, 1_05, 1_07 bougent). Lu et écarté le 15.12 (séance 1) : l'ordre des scripts et des piétons dans
-                   une image (0042fd60 : les scripts avant les piétons ; l'inversion casse 1_02).
+             0. **le prochain chantier : la méthode +0xa4 de CPed, 0047ef50 (d), pour brancher la sonde**, puis les points
+                suivants. **Faits le 16.12 (séance 1)** (voir « Fait ») : la prise de 1_02 par les boutons (b : ed23dfa, 150d4d1,
+                bb86c92, a460551) et la condition AIIsPlaying (77b25b3). Faits le 15.12 (séance 2) : la piste Collision avant la
+                méthode du coup (6cd65dc), la sonde 0047fdb0 et ses deux parcours (d, 8196e49, f3236e7, 5e6899d), le glissement
+                sur une pente (point 4, ebb842f), la phase à quatre tronçons (point 2 de la piste Locomotion, 32985d8). Faits le
+                15.12 (séance 1) : le relais au partenaire de prise (a), le lâcher de prise de PedReset, le pool 0xcf306c de
+                005701e0 (c), la copie d'une pose et 006b4350 (point 1 c). Faits le 12.12 (séance 3) : le coup reçu par
+                HitTreeBase et la parade cassée, MissionCanLaunch, le piéton sans sol de 004812d0, le saut (00476c20). Dans l'ordre :
+                b. **la prise de 1_02 : faite le 16.12** (voir « Fait »). 1_02 passe par la vraie prise, au bouton 3, et la
+                   commande ne pose plus aucun nœud de prise (docs/missions.md, « Suite », le 16.12). Ce qui bloquait depuis cinq
+                   séances : le nœud « …/GrappleOpps/#1fa5b359/#524e0ab8 » est GrappleOpps/Default/DirectionalPush de
+                   Grapples.cat (#1fa5b359 = « Default », #524e0ab8 = « DirectionalPush » : tools/cat.py écrit les noms qu'il
+                   résout, une recherche par le hachage ne trouve donc rien ; `tools/cat.py Grapples.cat --pistes --mots` montre
+                   les mots des conditions). Sa banque porte « WeightedRandom[1 ; 1] OR ActionRequest[3,1] » et la WeightedRandom
+                   a l'octet +0xc : fausse pour un piéton dont l'IA joue « Controller » (le joueur). **Ce qui reste, dans l'ordre** :
+                   - **le bully couché ne se relève pas seul** : après PushFwd/RCV il reste dans /Global/HitTree/Standing/PostHit/
+                     BellyUp/On_Ground (mesuré : de 58,51 s à la fin d'un essai, 112,93 s). La commande de 1_02 appuie le bouton 3
+                     devant lui à 61 s (…/TrainingPlayer/Attacks/GroundAttacks/GroundAttacks/#70ae2e02/#12b9c758, la cible joue
+                     GroundMount/Mounts/RCV/BellyUp), après quoi il joue BellyUpGetUp. À lire : ce qui le relève dans le jeu (un
+                     On_Ground de HitTree.cat porte une Opportunity « si ActionNodePlayTimePast » vers BellyUpGetUp, une
+                     OpportunityStruggle (80=31, 84=5, non suivie par l'outil) et un spawn Reversals/AnyStruggle/WaitForInput) ;
+                     ActionNodePlayTimePast est jugée par l'outil (FUN_005fbfc0), sa valeur ici n'a pas été regardée ;
+                   - **JointDriver** (src/anim/JointDriver.h) : le choix des entités (FUN_0060b1c0) et la fin (FUN_0060b2d0)
+                     sont recréés, le lancement 00612b00 est lu (son déroulé est écrit en tête du fichier) ; la place du
+                     « dummy » tenu est supposée (JointDriverPlaceDummy). Non lus : le JointConstraint (table 0x94d28c, créé par
+                     00733170, son squelette MODELS\MOT_CTRL.MXD par 007330d0, sa mise à jour par 007323e0 → 00731690),
+                     006c1f10 (le lien du « ROOT » à l'articulation de référence), 0072ed00 → 0072e9c0 (l'attache à
+                     l'articulation contrainte), les fondus +0x34 et +0x38 (00607640 pour un réel négatif), l'octet +0x1624 du
+                     piéton contraint (lu par 00474820 seulement), le mot +0xe4. Non suivis par l'outil : les mains (88=1,
+                     92='GrappleAnchor'), les JointDriverParametric (GrappleLoco/Turn : MOTIONCONTROLLERS\CCW) ;
+                   - **la garde de l'octet +0xd de WeightedRandom** (0x600b36 : la cible de 00496fb0, un piéton, et 00486760
+                     sur son +0x668 ; posée sur 293 des 2 272 WeightedRandom) : non lue ;
+                   - **FUN_004744e0** : les quatre modèles sans sphères (les mots 0xbf42dc, 0xbf42d4, 0xbf42d0, 0xbf42cc) et le
+                     mot +0xa4 du piéton ne sont pas suivis ; le réel 0xcf311c est écrit en 0x571500 avec le réel 0x90d0a8
+                     (0,35), lu après le commit ; les replis de la cible de FUN_005ff1d0 (FUN_004d7630, +0x544) non plus ;
+                   - **ce qui reste posé à la main dans la commande de 1_02** : les `--sequence` de 48, 51 et 53 s (les leçons
+                     d'avant la prise), la parade (`--jouer` de 42 et 45 s), l'humiliation (`--jouer …/Humiliate_Init@84`), et
+                     `--frapper` (un coup léger toutes les 0,6 s) ;
+                   - **les conditions que 1_02 juge encore -1** (la fin de son journal, « conditions pas encore lues ») :
+                     TargetFriendsAttacker (00601010, 309 octets ; 5 800 jugements), SpecialPoints (005fdab0, 33 octets, lue :
+                     005fbb50, un saut vers 005fb850, avec le +0x18c8 du piéton et les mots +4 et +8 de la condition ; 005fb850
+                     non lue, +0x18c8 non suivi ; 4 847), FactionScan (775), IsPlayerFacingMirror (00606890, 271 octets ; 604),
+                     AcquirePunishableTarget (57), TargetProjectile (19), PlayerInTriggerVolume (005ff940, 96 octets ; 10),
+                     IsUsingDoor (00606b00, 54 octets, lue : le +0x1dd4 du piéton, une entité de genre 6 dont le +0x184 n'est pas
+                     nul ; l'outil n'a pas ce +0x1dd4 ; 1), DamageFromBurningFire (1).
+                   Lu et écarté le 15.12 (séance 1) : l'ordre des scripts et des piétons dans une image (0042fd60 : les scripts
+                   avant les piétons ; l'inversion casse 1_02).
                 a. **le relais au partenaire de prise : fait le 15.12** (58d707d, `RelaisAuPartenaire`, src/peds/CoupRecu.h ; les
                    dix-huit arguments de 0047b810 comptés). Supposés : le mot +0x1348 du partenaire nul (PedReset le remet à 0 ; ses
                    autres écritures, 0x416e89, 0x417455, 0x484ea0, 0x61642c, 0x6ac96d, 0x6acd25, non lues), l'octet +0x43c (le 10e
@@ -532,6 +545,22 @@ chantier. Un point fini passe en bas, avec son commit.
      cookies du compte, rien à voir avec la rétro-ingénierie).
 
 ## Fait
+
+- La prise de 1_02 par les boutons : la garde « Controller », la piste JointDriver, la condition des sphères, les PlayOnTarget
+  des nœuds exécutés et l'octet +0x217 ; la condition AIIsPlaying (16.12, séance 1 ; ed23dfa, 150d4d1, bb86c92, a460551,
+  77b25b3). **La garde** (outils/lancer_lua.cpp, IATenueParLaManette, GardeManette) : WeightedRandom (FUN_00600b00, l'octet
+  +0xc), Random (FUN_00600a50, l'octet +0xc) et stat (0x5ffff0, l'octet +9) sont fausses quand le contrôleur de l'IA du
+  piéton joue le nœud du nom DAT_01b65288, « Controller » (0x617b66) : /Global/PlayerAI/Default/Controller pour le joueur ;
+  une stat à octet +9 est maintenant jugée pour les piétons de l'IA. **JointDriver** (src/anim/JointDriver.h) :
+  FUN_0060b1c0 (l'entité de référence par +0x58, l'entité contrainte par +0x60) et FUN_0060b2d0 ; 00612b00 lu ; les
+  animations de MOT_CTRL.agr ont deux os (07Y180ROT : le second à (0 ; 0,7 ; 0), un demi-tour) ; l'outil tient le « dummy »
+  du partenaire à cette place (TenirArticulations, AnimationMotCtrl). **Les sphères** (src/peds/SpheresPieton.h) :
+  FUN_005ff1d0 (TargetRelativePedCollisionSpheres), FUN_004744e0, FUN_00432830, FUN_00432e60 ; le coup de pied au sol part
+  par le bouton 2. **Les PlayOnTarget et ExecuteOnTarget des nœuds exécutés** (SurCible::porteur) et **l'octet +0x217 de la
+  Collision** (le nœud +0x60 ajouté au lieu d'être joué), lus le 15.12 et gardés maintenant. **La commande de 1_02** : la
+  prise, trois coups, la poussée, la seconde prise, la poussée et le coup au sol par `--tenir` (docs/missions.md).
+  **AIIsPlaying** : FUN_005ff7c0 (CActionBank::IAJoue), FUN_005f46a0 relue avec ses trois arguments. 1 436 fonctions.
+
 
 - La piste Collision avant la méthode du coup, la sonde d'un piéton, le glissement sur une pente, la phase à quatre tronçons
   (15.12, séance 2 ; 6cd65dc, 8196e49, f3236e7, 5e6899d, ebb842f, 32985d8). **La Collision** (outils/lancer_lua.cpp) :
