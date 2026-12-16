@@ -110,6 +110,7 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
 	const CActionTreeFile *f = b.Fichier(n);
 	if(f == nil || prof > 4) return;
 	static const uint32 kSequence = ActionHash("Sequence");
+	static const uint32 kArticulation = ActionHash("JointDriver");
 	if(prof > 0)
 		for(COpportunite &o : COpportunite::DuNoeud(b, n)){
 			if(sansLancees && Lancee(f, o.dp, entree)) continue;
@@ -179,6 +180,10 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
 			regards.push_back({a, Reel(p, 16, -1.0f), (int32)p.Mot(32), Reel(p, 40, 0.0f)});
 		}else if(p.type == kPoursuite){
 			poursuites.push_back({a, Reel(p, 16, -1.0f), (int32)p.Mot(28), Reel(p, 40, 0.0f)});
+		}else if(p.type == kArticulation){
+			const CActionAttribut *o1 = p.Champ(92), *o2 = p.Champ(100);
+			articulations.push_back({a, Reel(p, 16, -1.0f), p.Mot(24), (int32)p.Mot(88), (int32)p.Mot(96),
+			                         o1 ? f->ChaineCitee(o1->decalage) : std::string(), o2 ? f->ChaineCitee(o2->decalage) : std::string()});
 		}else if(p.type == kMinuterie){
 			minuteries.push_back({a, Reel(p, 24, 0.0f), false});
 		}else if(p.type == kRemiseAttaque){
@@ -388,6 +393,7 @@ CActionController::Jouer(const CActionBank &b, const CActionNode *n, float t, co
 	departs.clear();
 	regards.clear();
 	poursuites.clear();
+	articulations.clear();
 	renvois.clear();
 	{
 		const PisteAnimation *m = joue ? Animation(t - debut) : nil;
@@ -736,6 +742,9 @@ CActionController::Avancer(const CActionBank &b, const CActionNode *depuisRacine
 		if(!d.fait && Temps(t) >= d.entree){ d.fait = true; remisesLancees++; }
 	regardsActifs.clear();
 	poursuitesActives.clear();
+	articulationsActives.clear();
+	for(const Articulation &r : articulations)   // tant que la piste vit (sa fin : FUN_0060b2d0)
+		if(Temps(t) >= r.entree && (r.vie < 0.0f || Temps(t) <= r.entree + r.vie)) articulationsActives.push_back(r);
 	for(const Regard &r : regards)          // FUN_00620dc0, tant que la piste vit
 		if(Temps(t) >= r.entree && (r.vie < 0.0f || Temps(t) <= r.entree + r.vie)) regardsActifs.push_back(r);
 	for(const Poursuite &r : poursuites)    // FUN_0062a940

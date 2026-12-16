@@ -153,6 +153,11 @@ public:
 	// `regardsActifs` et `poursuitesActives` : celles qui vivent à cette image, rendues par Avancer.
 	struct Regard { float entree, vie; int32 genre; float decalage; };
 	std::vector<Regard> regards, regardsActifs;
+	// Ses pistes JointDriver (JointDriverTrack 0x930f40, src/anim/JointDriver.h), celles des nœuds exécutés comprises : le
+	// haché +0x18 (24) de l'animation de MOT_CTRL.agr, les modes +0x58 (88) et +0x60 (96) des deux entités, les noms
+	// +0x5c (92) et +0x64 (100) de leurs articulations. `articulationsActives` : celles qui vivent à cette image.
+	struct Articulation { float entree, vie; uint32 anim; int32 modeReference, modeContraint; std::string osReference, osContraint; };
+	std::vector<Articulation> articulations, articulationsActives;
 	struct Poursuite { float entree, vie; int32 genre; float arrivee; };
 	// Les pistes Animation et HitAnimation (AnimationTrack : lancement FUN_00612360, lu de 0x612360 à 0x6126c1 : voir
 	// Animation et Couches plus bas ; mise à jour FUN_0060ae00 ; arrêt

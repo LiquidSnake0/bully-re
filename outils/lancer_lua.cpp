@@ -62,6 +62,7 @@
 #include "../src/anim/AgrHxd.h"
 #include "../src/anim/AnimGroups.h"
 #include "../src/anim/AnimTrack.h"
+#include "../src/anim/JointDriver.h"
 #include "../src/core/ConditionListe.h"
 #include "../src/audio/SpeechEvents.h"
 #include "../src/audio/SpeechBank.h"
@@ -418,6 +419,51 @@ GardeManette(int ped, const CActionNode *juge, const char *condition, double t)
 		printf("%6.2f s  %s gardée (le contrôleur de l'IA de %d joue « Controller ») : fausse pour %s\n", t, condition, ped,
 		       juge ? arbres.CheminDe(juge).c_str() : "(une piste)");
 	return true;
+}
+static const AgrAnim *AnimationMotCtrl(uint32 hache, std::string *nom);
+// Les pistes JointDriver vivantes d'un contrôleur (src/anim/JointDriver.h) : FUN_0060b1c0 choisit l'entité de référence et
+// l'entité contrainte ; l'outil ne suit que le « dummy » d'un piéton tenu par le « dummy » d'un autre (les mains, les
+// JointDriverParametric et le mot +0xe4 ne sont pas suivis). Le piéton contraint est posé à la place du second os de
+// l'animation de MOT_CTRL dans le repère du piéton de référence (JointDriverPlaceDummy, supposé : le JointConstraint n'est
+// pas lu), à l'instant de la piste, en boucle sur la durée (supposé) ; les fondus +0x34 et +0x38 ne sont pas suivis : la
+// place est prise d'un coup. Le journal dit chaque prise en main (une piste qui ne tenait pas à l'image d'avant).
+static void
+TenirArticulations(int ped, const CActionController &c, uint32 image, float t)
+{
+	struct Tenue { int32 tenue = 0; CScriptPed *p = nil; };
+	static std::map<std::pair<int, uint32>, uint32> vues;   // (piéton, animation) → la dernière image où elle tenait
+	CScriptPed *p = pietons.Acceder(ped);
+	if(p == nil || c.articulationsActives.empty()) return;
+	for(const CActionController::Articulation &r : c.articulationsActives){
+		Tenue moi, lui;
+		moi.p = p; lui.p = pietons.Acceder(p->cibleDePrise);
+		CJointDriver<Tenue> d;
+		d.modeReference = r.modeReference; d.modeContraint = r.modeContraint;
+		if(!d.Choisir(&moi, lui.p ? &lui : nil) || d.reference == nil || d.contraint == nil || d.reference == d.contraint) continue;
+		if(strcasecmp(r.osReference.c_str(), "dummy") != 0 || strcasecmp(r.osContraint.c_str(), "dummy") != 0) continue;
+		std::string nom;
+		const AgrAnim *a = AnimationMotCtrl(r.anim, &nom);
+		if(a == nil) continue;
+		float ta = c.Temps(t) - r.entree;
+		if(ta < 0.0f) ta = 0.0f;
+		if(a->duree > 0.0f) ta = fmodf(ta, a->duree);
+		CVector os; float q[4];
+		if(!AgrPositionOs(*a, 1, ta, &os) || !AgrRotation(*a, 1, ta, q)) continue;
+		CScriptPed *ref = d.reference->p, *tenu = d.contraint->p;
+		float x, y, cap;
+		JointDriverPlaceDummy(ref->pos.x, ref->pos.y, ref->cap, os.x, os.y, q, &x, &y, &cap);
+		auto cle = std::make_pair(ped, r.anim);
+		auto v = vues.find(cle);
+		if(v == vues.end() || v->second + 1 < image){
+			float ecart = remainderf(cap - tenu->cap, 360.0f);
+			int nTenu = d.contraint == &moi ? ped : p->cibleDePrise, nRef = d.reference == &moi ? ped : p->cibleDePrise;
+			printf("%6.2f s  JointDriver de %d : le « dummy » de %d tenu par celui de %d (%s, le second os à (%.2f ; %.2f), tourné de %.0f°) : déplacé de %.2f m, tourné de %.1f°\n",
+			       t, ped, nTenu, nRef, nom.c_str(), os.x, os.y, 2.0f * atan2f(q[3], q[0]) * 180.0f / 3.14159265f,
+			       sqrtf((x - tenu->pos.x) * (x - tenu->pos.x) + (y - tenu->pos.y) * (y - tenu->pos.y)), ecart);
+		}
+		vues[cle] = image;
+		tenu->pos.x = x; tenu->pos.y = y; tenu->cap = cap;
+	}
 }
 static int journalIA = 80;   // les passages du contrôleur de l'IA journalisés (les premiers)
 // Les groupes d'animations (src/anim/AnimGroups.h) : les .agr de Stream/World.img, que les scripts chargent
@@ -7351,6 +7397,37 @@ AnimationParHache(uint32 hache)
 	return r;
 }
 
+// Une animation de MOT_CTRL (les « motion controllers » des pistes JointDriver, src/anim/JointDriver.h) par son haché :
+// Anim/MOT_CTRL.HXD donne son groupe et son rang, le .agr du groupe (Anim/MOT_CTRL.agr) est décodé et étiré comme ceux des
+// piétons. Lus une fois. nil : un haché inconnu ou une animation qui ne se décode pas.
+static const AgrAnim *
+AnimationMotCtrl(uint32 hache, std::string *nom)
+{
+	static CHxdFile hxd;
+	static std::map<int32, std::vector<AgrAnim>> groupes;
+	static bool lu = false;
+	if(!lu){
+		lu = true;
+		std::vector<uint8> h(1 << 20);
+		int32 k = CFileMgr::LoadFile("Anim\\MOT_CTRL.HXD", h.data(), (int32)h.size(), "rb");
+		if(k <= 0 || !hxd.Load(h.data(), (uint32)k)) printf("Anim/MOT_CTRL.HXD ne se lit pas : les pistes JointDriver ne tiennent rien\n");
+	}
+	const CHxdAnim *e = nil;
+	for(const CHxdAnim &a : hxd.anims) if((a.hachage & 0x7fffffff) == (hache & 0x7fffffff)){ e = &a; break; }
+	if(e == nil || e->groupe >= hxd.groupes.size()) return nil;
+	int32 g = (int32)e->groupe, rang = hxd.IndiceDe(e);
+	auto it = groupes.find(g);
+	if(it == groupes.end()){
+		std::vector<AgrAnim> v;
+		std::vector<uint8> buf(8 << 20);
+		int32 k = CFileMgr::LoadFile(("Anim\\" + hxd.groupes[g].nom + ".agr").c_str(), buf.data(), (int32)buf.size(), "rb");
+		if(k > 0 && AgrLireGroupe(buf.data(), (uint32)k, v)) HxdEtirer(v, hxd, hxd.groupes[g].nom.c_str());
+		it = groupes.emplace(g, std::move(v)).first;
+	}
+	if(nom) *nom = e->nom;
+	return rang >= 0 && rang < (int32)it->second.size() && it->second[rang].decodee ? &it->second[rang] : nil;
+}
+
 // L'instant joué d'une piste Animation au temps tn de son nœud : la mise à jour de la piste (FUN_0060ae00, docs/cat.md) le fait
 // partir de la position 40 et avancer à la vitesse 48, multipliée par la stat 0x14 du piéton sur 100 (`stat`, lue à l'assembleur
 // dans FUN_0060ae00, de 0x60ae5e à 0x60ae9c : GameGetPedStat(0x14), FUN_00476f10, en entier, divisé par le double 100 de
@@ -10444,6 +10521,9 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 		// Les contrôleurs de l'IA d'abord (FUN_00484490) : l'intention qu'ils posent se lit dans l'arbre d'actions à la
 		// même image.
 		for(auto &c : controleursIA) AvancerIA(c.first, c.second, (uint32)images);
+		// Les pistes JointDriver qui vivaient à l'image d'avant tiennent encore leur piéton : ce que l'IA vient de lui faire
+		// faire ne le déplace pas, et les conditions de cette image le voient à sa place.
+		for(auto &c : controleurs) TenirArticulations(c.first, c.second, (uint32)images, maintenant / 1000.0f);
 		// Les contrôleurs d'actions avancent (src/core/ActionController.h) ; on journalise ceux du joueur.
 		for(auto &c : controleurs){
 			const CActionNode *avant = c.second.joue;
@@ -10721,6 +10801,7 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 					p->cap = atan2f(q.y - p->pos.y, q.x - p->pos.x) * 180.0f / 3.14159265f + r.decalage;
 				}
 			}
+			TenirArticulations(c.first, c.second, (uint32)images, maintenant / 1000.0f);
 			AppliquerObjectifs(c.first, c.second);
 			// SetHealth (FUN_00627500) : poser (FUN_00478190, pas sous la santé minimale), rendre (FUN_00474b70, jusqu'au
 			// maximum), ôter (FUN_004782a0, sans les invulnérabilités, ni sous 0 ni sous la santé minimale).
