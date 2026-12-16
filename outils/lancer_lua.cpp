@@ -392,6 +392,33 @@ CheminVu(const CActionController &c, const CActionNode *n)
 	arbres.cle = avant;
 	return r;
 }
+// La garde des conditions à tirage (WeightedRandom FUN_00600b00 en 0x600b08, Random FUN_00600a50 en 0x600a53, stat
+// 0x5ffff0 en 0x5ffff4) : FUN_005f46a0(DAT_01b65288, 1, 1) sur le contrôleur de l'IA du piéton (+0x290 du composant
+// +0x2e0). DAT_01b65288 est le nom haché « Controller » (0x617b66 : 005fa730 avec la chaîne 0x932a30) : le nœud que
+// joue l'IA d'un piéton tenu par la manette (/Global/PlayerAI/Default/Controller), ou un de ses parents.
+static bool
+IATenueParLaManette(int ped)
+{
+	static const uint32 kControleur = ActionHash("Controller") & 0x7fffffff;
+	auto it = controleursIA.find(ped);
+	if(it == controleursIA.end() || it->second.joue == nil) return false;
+	uint32 avant = arbres.cle;
+	if(it->second.Cle() != 0xffffffffu) arbres.cle = it->second.Cle();
+	bool r = arbres.JoueHachage(it->second.joue, kControleur);
+	arbres.cle = avant;
+	return r;
+}
+// La garde levée et suivie : faux. Le journal dit la première fois qu'elle écarte chaque nœud jugé.
+static bool
+GardeManette(int ped, const CActionNode *juge, const char *condition, double t)
+{
+	if(!IATenueParLaManette(ped)) return false;
+	static std::set<std::pair<const CActionNode *, std::string>> vus;
+	if(vus.insert({juge, condition}).second)
+		printf("%6.2f s  %s gardée (le contrôleur de l'IA de %d joue « Controller ») : fausse pour %s\n", t, condition, ped,
+		       juge ? arbres.CheminDe(juge).c_str() : "(une piste)");
+	return true;
+}
 static int journalIA = 80;   // les passages du contrôleur de l'IA journalisés (les premiers)
 // Les groupes d'animations (src/anim/AnimGroups.h) : les .agr de Stream/World.img, que les scripts chargent
 // (LoadAnimationGroup) et que la condition AnimationGroupLoaded demande ; une demande est servie à l'image suivante.
@@ -1113,14 +1140,16 @@ struct CJugeOutil : CJugeAction {
 			return moi->sante / moi->santeMax < moi->stats[0x3f] / 100.0f;
 		}
 		// stat (0x5ffff0, hors de l'index, lue à l'assembleur de 0x5ffff0 à 0x6000b3) : si l'octet +9, faux quand le
-		// contrôleur de l'IA du piéton (+0x290 du composant +0x2e0) joue le nœud de DAT_01b65288 (FUN_005f46a0 ; non suivi :
-		// l'octet est nul dans les arbres relevés) ; puis la colonne +0xc (FUN_00476f10, GameGetPedStat), un entier passé en
+		// contrôleur de l'IA du piéton (+0x290 du composant +0x2e0) joue le nœud de DAT_01b65288 (FUN_005f46a0 ; suivi :
+		// GardeManette, l'octet est posé sur 19 des 170 stat des 479 arbres) ; puis la colonne +0xc (FUN_00476f10, GameGetPedStat), un entier passé en
 		// flottant. L'octet +8 nul : vrai si elle vaut au moins +4. L'octet +8 posé, un tirage : avec l'octet +0x10, le
 		// dé +0x14 du contexte (+0x28 + 4 × (+0x14)) × 100 ; sinon rand() du CRT (0x85c6ca) / 32767 × 100 (les
 		// doubles 0x900ce8 et 0x900130), et vrai si la colonne le dépasse strictement (fcompp, test ah, 0x41) : la colonne
 		// est une chance en pour cent.
 		if(type == kStat){
-			if((mots[1] & 0xff00) != 0 || moi == nil || mots[2] >= 64) return -1;
+			// L'octet +9 (0x5ffff4) : faux pour un piéton tenu par la manette (IATenueParLaManette).
+			if((mots[1] & 0xff00) != 0 && GardeManette(ped, noeud, "stat", t)) return 0;
+			if(moi == nil || mots[2] >= 64) return -1;
 			float v = (float)(int32)moi->stats[mots[2]];
 			if((mots[1] & 0xff) == 0) return v >= seuil;
 			float x = (mots[3] & 0xff) ? De(mots[4]) * 100.0f : (float)((double)RandCrt(graineIA) / 32767.0 * 100.0);
@@ -1253,18 +1282,22 @@ struct CJugeOutil : CJugeAction {
 		if(type == kIntervalle) return TirageOpportunite(mots[0], (uint16)ped, imageCourante);
 		// Random (ConditionRandom, FUN_00600a50) : l'octet +0xd relance le dé +0x10 du contexte (rand() / 32767) ; la valeur
 		// est ce dé avec l'octet +0xe, sinon le tirage de l'image du piéton (+0x1748) ; comparée à +4 par +8 (FUN_005fb750).
-		// La garde de l'octet +0xc (faux quand le contrôleur de l'IA joue le nœud de DAT_01b65288) n'est pas suivie : nulle
-		// dans les arbres relevés.
+		// La garde de l'octet +0xc (0x600a53) : faux pour un piéton tenu par la manette (IATenueParLaManette) ; posée sur 16
+		// des 247 Random des 479 arbres.
 		if(type == kHasard){
+			if((mots[2] & 0xff) && GardeManette(ped, noeud, "Random", t)) return 0;
 			uint32 i = mots[3];
 			if((mots[2] >> 8) & 0xff) De(i) = (float)RandCrt(graineIA) / 32767.0f;
 			float v = ((mots[2] >> 16) & 0xff) ? De(i) : moi ? moi->hasardImage : 0.0f;
 			return ComparerCondition(v, seuil, mots[1]);
 		}
 		// WeightedRandom (FUN_00600b00) : faux si le seuil +8 est sous le tirage du contexte (+0x24, 0 au départ) ; sinon le
-		// tirage est renouvelé (rand() / 32767) et la condition vraie. Les gardes des octets +0xc (le nœud de DAT_01b65288)
-		// et +0xd (FUN_00486760 sur la cible) ne sont pas suivies.
+		// tirage est renouvelé (rand() / 32767) et la condition vraie. La garde de l'octet +0xc (0x600b08) : faux pour un
+		// piéton tenu par la manette (IATenueParLaManette) ; posée sur 381 des 2 272 WeightedRandom des 479 arbres, dont
+		// celle de GrappleOpps/Default de Grapples.cat (seuil 1, toujours vraie sans la garde). La garde de l'octet +0xd
+		// (0x600b36 : la cible de 00496fb0, un piéton, et 00486760 sur son +0x668) n'est pas suivie.
 		if(type == kPondere){
+			if((mots[2] & 0xff) && GardeManette(ped, noeud, "WeightedRandom", t)) return 0;
 			float s8; memcpy(&s8, &mots[1], 4);
 			if(s8 < Tirage()) return 0;
 			Tirage() = (float)RandCrt(graineIA) / 32767.0f;
