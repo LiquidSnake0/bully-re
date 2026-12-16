@@ -57,6 +57,17 @@ public:
 	// regarde aussi les contrôleurs secondaires (+0x2c), que l'outil n'a pas.
 	bool JoueNom(const CActionNode *courant, const char *nom) const;
 	bool JoueHachage(const CActionNode *courant, uint32 h) const;   // la même chose, le nom déjà haché (TargetPlaying)
+	// FUN_005ff7c0, la condition AIIsPlaying (table 0x936980 ; lue à l'assembleur de 0x5ff7c0 à 0x5ff7e3, 38 octets) :
+	// FUN_005f46a0(le nom haché +4 de la condition, son octet +8, 1) sur le contrôleur de l'IA du piéton (+0x290 du composant
+	// +0x2e0). FUN_005f46a0 (relue de 0x5f46a0 à 0x5f4764) : faux sans nœud joué (+0x10) ; vrai si le nom du nœud joué
+	// (l'emplacement +8 de sa table) est celui demandé ; avec le 2e argument, vrai si un de ses parents le porte
+	// (FUN_005f4f30, par la clé du contexte) ; avec le 3e, la même question aux contrôleurs secondaires (+0x2c), que l'outil
+	// ne suit pas pour l'IA. `courant` : le nœud que joue le contrôleur de l'IA, la clé courante posée par l'appelant.
+	bool IAJoue(const CActionNode *courant, uint32 nom, bool parents) const {
+		if(courant == nil) return false;
+		if(Nom(*courant) == nom) return true;
+		return parents && JoueHachage(courant, nom);
+	}
 	// La descente du contrôleur dans un arbre posé par PedSetActionTree (FUN_005dc040, puis l'emplacement +0x4c de
 	// chaque nœud) : une banque (FUN_005f5490) teste ses conditions (FUN_005fb9b0, s'il en a : emplacement +0x50),
 	// puis rend le premier de ses enfants, dans l'ordre, dont la descente aboutit ; un nœud jouable ou une feuille

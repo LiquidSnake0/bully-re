@@ -2,6 +2,7 @@
 #include "../src/anim/AnimTrack.h"
 #include "../src/anim/MotionTrack.h"
 #include "../src/anim/Agr.h"
+#include "../src/anim/JointDriver.h"
 #include "../src/peds/DeplacementPieton.h"
 #include <cmath>
 #include <cstdio>
@@ -1023,6 +1024,67 @@ static void GlissementSurPente(void)
 	printf("  glissement sur une pente (FUN_0047a130) : %d essais des lignes, le temps ramené à 3,0, la décrue t − (t / 3 + 1) × dt\n", lignes);
 }
 
+// La piste JointDriver : le choix des deux entités (FUN_0060b1c0), la fin (FUN_0060b2d0) et la place d'un « dummy » tenu.
+struct EntiteEssai { int32 tenue = 0; };
+static void
+Articulations(void)
+{
+	EntiteEssai moi, lui, objet;
+	CJointDriver<EntiteEssai> d;
+	// Sans piéton : faux, rien n'est touché.
+	d.reference = &objet; d.contraint = &objet;
+	VERIF(!d.Choisir(nil, &lui) && d.reference == &objet && d.contraint == &objet);
+	// 88=0, 96=1 (le « dummy » du partenaire tenu par celui du piéton) : la référence est le piéton, levée ; le contraint,
+	// le partenaire.
+	d = CJointDriver<EntiteEssai>(); d.modeReference = 0; d.modeContraint = 1;
+	VERIF(d.Choisir(&moi, &lui) && d.reference == &moi && d.contraint == &lui && moi.tenue == 1 && lui.tenue == 0 && !d.tenueAvant);
+	d.Rendre(&moi, &lui);
+	VERIF(moi.tenue == 0);
+	// Sans partenaire, le choix réussit encore (la référence est le piéton) mais rien n'est contraint.
+	d = CJointDriver<EntiteEssai>(); d.modeReference = 0; d.modeContraint = 1;
+	VERIF(d.Choisir(&moi, nil) && d.reference == &moi && d.contraint == nil);
+	d.Rendre(&moi, nil);
+	// 88=1, 96=0 (une main du piéton sur le « GrappleAnchor » du partenaire) : sans partenaire, échec, mais le piéton
+	// reste l'entité contrainte ; avec lui, la référence est le partenaire.
+	d = CJointDriver<EntiteEssai>(); d.modeReference = 1; d.modeContraint = 0;
+	VERIF(!d.Choisir(&moi, nil) && d.reference == nil && d.contraint == &moi && moi.tenue == 0);
+	lui.tenue = 1;   // déjà levé par une autre piste : la fin le laisse levé
+	VERIF(d.Choisir(&moi, &lui) && d.reference == &lui && d.contraint == &moi && d.tenueAvant);
+	d.Rendre(&moi, &lui);
+	VERIF(lui.tenue == 1);
+	lui.tenue = 0;
+	// 2 : l'entité tenue ; 3 : celle de l'arme ; 4 : aucune, réussi ; 5 : échec. Le contraint 2 : aucun.
+	d = CJointDriver<EntiteEssai>(); d.modeReference = 2; d.modeContraint = 2;
+	VERIF(!d.Choisir(&moi, &lui) && d.contraint == nil);
+	VERIF(d.Choisir(&moi, &lui, &objet) && d.reference == &objet && objet.tenue == 1 && d.contraint == nil);
+	d.Rendre(&moi, &lui, &objet);
+	VERIF(objet.tenue == 0);
+	d.modeReference = 3;
+	VERIF(!d.Choisir(&moi, &lui, &objet) && d.Choisir(&moi, &lui, nil, &objet) && d.reference == &objet);
+	d.Rendre(&moi, &lui, nil, &objet);
+	d.modeReference = 4; d.modeContraint = 0;
+	VERIF(d.Choisir(&moi, &lui) && d.reference == nil && d.contraint == &moi);
+	d.modeReference = 5;
+	VERIF(!d.Choisir(&moi, &lui) && d.reference == nil && d.contraint == &moi);
+	VERIF(moi.tenue == 0 && lui.tenue == 0 && objet.tenue == 0);
+
+	// La place : le second os de 07Y180ROT (MOT_CTRL.agr n° 103 : (0 ; 0,7 ; 0), le quaternion (0, 0, 0, 1)) pose le
+	// partenaire à 0,7 m devant le piéton, face à lui.
+	const float demiTour[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+	float x, y, cap;
+	JointDriverPlaceDummy(10.0f, 20.0f, 0.0f, 0.0f, 0.7f, demiTour, &x, &y, &cap);
+	VERIF(Pres(x, 10.7f) && Pres(y, 20.0f) && Pres(cap, 180.0f));
+	JointDriverPlaceDummy(10.0f, 20.0f, 90.0f, 0.0f, 0.7f, demiTour, &x, &y, &cap);
+	VERIF(std::fabs(x - 10.0f) < 1e-4f && Pres(y, 20.7f) && Pres(cap, -90.0f));
+	// GPUSH (n° 27) : (0,02 ; 0,65 ; 0) : 2 cm à droite (cap 0 : la droite est −y).
+	JointDriverPlaceDummy(0.0f, 0.0f, 0.0f, 0.02f, 0.65f, demiTour, &x, &y, &cap);
+	VERIF(Pres(x, 0.65f) && Pres(y, -0.02f));
+	const float sansTour[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+	JointDriverPlaceDummy(0.0f, 0.0f, 45.0f, 0.0f, 1.0f, sansTour, &x, &y, &cap);
+	VERIF(std::fabs(x - 0.70710678f) < 1e-5f && std::fabs(y - 0.70710678f) < 1e-5f && Pres(cap, 45.0f));
+	printf("JointDriver : 88=0 et 96=1 tiennent le partenaire par le piéton ; 07Y180ROT le pose à 0,7 m devant, cap %.0f pour un cap 90\n", -90.0f);
+}
+
 int
 main(void)
 {
@@ -1046,6 +1108,7 @@ main(void)
 	EvaluationsDesPlaces();
 	DeplacementDuPieton();
 	GlissementSurPente();
+	Articulations();
 	printf("test_animtrack : %d échec(s)\n", echecs);
 	return echecs ? 1 : 0;
 }

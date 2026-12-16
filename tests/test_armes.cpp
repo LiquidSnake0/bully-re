@@ -6,6 +6,7 @@
 #include "../src/peds/Armes.h"
 #include "../src/objects/Projectiles.h"
 #include "../src/peds/Sonde.h"
+#include "../src/peds/SpheresPieton.h"
 #include "../src/core/Manette.h"
 #include <cmath>
 #include <vector>
@@ -1237,6 +1238,57 @@ main(void)
 		m.Poser(9, pt, nz);   // l'anneau : la place 0 cède
 		VERIF(m.indice == 1 && m.Compter(7, partout) == 0 && m.Compter(9, partout) == 1 && m.Compter(8, partout) == 31);
 		VERIF(K::MarqueDuBatiment(1.0f) == 0 && K::MarqueDuBatiment(-0.3f) == 0 && K::MarqueDuBatiment(0.29f) == 1 && K::MarqueDuBatiment(0.0f) == 1);
+	}
+	{
+		// Les sphères d'un piéton (FUN_004744e0) et la condition TargetRelativePedCollisionSpheres (FUN_005ff1d0).
+		const float pos[3] = {10.0f, 20.0f, 1.0f};
+		const int32 rangs[6] = {4, 7, 9, 12, 15, 20};
+		const float rayons[6] = {0.3f, 0.25f, 0.2f, 0.2f, 0.15f, 0.15f};
+		const float unique[3][3] = {{0.0f, 0.0f, 0.5f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.5f}};
+		auto os = [](int32 rang, float *o){ o[0] = (float)rang; o[1] = 0.0f; o[2] = 1.0f; };
+		float c[3], r = 0.0f;
+		VERIF(SphereDuPieton(false, 2, false, pos, rangs, rayons, os, unique, 0.4f, c, &r) && c[0] == 9.0f && r == 0.2f);   // l'os de la fiche
+		VERIF(SphereDuPieton(true, 2, false, pos, rangs, rayons, os, unique, 0.4f, c, &r) && c[0] == 10.0f && c[1] == 20.0f && r == 0.4f);   // un modèle sans sphères
+		VERIF(SphereDuPieton(false, 6, false, pos, rangs, rayons, os, unique, 0.4f, c, &r) && c[0] == 10.0f && r == 0.4f);   // au-delà de la sixième
+		VERIF(!SphereDuPieton(false, 0, true, pos, rangs, rayons, os, unique, 0.4f, c, &r) && !SphereDuPieton(false, 3, true, pos, rangs, rayons, os, unique, 0.4f, c, &r)
+		      && !SphereDuPieton(false, 5, true, pos, rangs, rayons, os, unique, 0.4f, c, &r));
+		VERIF(SphereDuPieton(false, 1, true, pos, rangs, rayons, os, unique, 0.4f, c, &r) && c[2] == 2.0f && r == 0.4f);
+		VERIF(SphereDuPieton(false, 2, true, pos, rangs, rayons, os, unique, 0.4f, c, &r) && c[2] == 2.5f);
+		VERIF(SphereDuPieton(false, 4, true, pos, rangs, rayons, os, unique, 0.4f, c, &r) && c[2] == 1.5f);
+
+		// L'écart de deux angles : b − a, ramené entre −π et π.
+		const float pi = 3.14159265f;
+		VERIF(fabsf(EcartDesAngles(0.5f, 1.0f) - 0.5f) < 1e-6f && fabsf(EcartDesAngles(1.0f, 0.5f) + 0.5f) < 1e-6f);
+		VERIF(fabsf(EcartDesAngles(0.1f, 6.2f) - (6.2f - 0.1f - 2.0f * pi)) < 1e-5f);        // 6,1 : au-dessus de π, moins 2π
+		VERIF(fabsf(EcartDesAngles(6.2f, 0.1f) - (0.1f - 6.2f + 2.0f * pi)) < 1e-5f);        // −6,1 : sous −π, plus 2π
+		VERIF(fabsf(EcartDesAngles(-0.5f, 0.0f) - 0.5f) < 1e-5f && fabsf(EcartDesAngles(7.0f, 0.0f) + (7.0f - 2.0f * pi)) < 1e-5f);
+		VERIF(fabsf(RamenerAutourDePi(1.0f) - 1.0f) < 1e-6f && fabsf(RamenerAutourDePi(0.0f)) < 1e-6f && fabsf(RamenerAutourDePi(pi) - pi) < 1e-6f);
+		VERIF(fabsf(RamenerAutourDePi(7.0f) - (7.0f - 2.0f * pi)) < 1e-5f);
+
+		// Le piéton en (0, 0, 0), l'avant vers +x, la droite vers −y. La cible couchée devant lui : son centre à 2 m, sa tête
+		// (la sphère 5) à 0,9 m. Seuil 1 m, direction 0 à π/2 près (les mots du coup au sol de TrainingPlayer.cat).
+		const float moi[3] = {0.0f, 0.0f, 0.0f}, avant[3] = {1.0f, 0.0f, 0.0f}, droite[3] = {0.0f, -1.0f, 0.0f};
+		float cible[3] = {2.0f, 0.0f, 0.0f};
+		int vues = 0;
+		auto couchee = [&](int32 i, float *ce, float *ra){ vues++; ce[0] = 2.0f - 0.22f * (float)i; ce[1] = 0.0f; ce[2] = 0.2f; *ra = 0.15f; return true; };
+		VERIF(PresDesSpheresDeLaCible(moi, avant, droite, cible, couchee, 1.0f, 0.0f, pi / 2.0f));
+		VERIF(vues == 5);   // la sphère 4, à 1,12 m (moins de 1 + 0,15), décide : la 5 n'est pas lue
+		// La même, derrière lui : la sphère est assez proche mais la direction est à π : faux, et les sphères suivantes ne sont pas lues.
+		const float arriere[3] = {-1.0f, 0.0f, 0.0f}, gauche[3] = {0.0f, 1.0f, 0.0f};
+		vues = 0;
+		VERIF(!PresDesSpheresDeLaCible(moi, arriere, gauche, cible, couchee, 1.0f, 0.0f, pi / 2.0f) && vues == 5);
+		// À gauche (la droite · d strictement négative) : l'angle devient 2π moins lui, l'écart à 0 reste π/2 : vrai à π/2 près, faux à 1 près.
+		const float versY[3] = {0.0f, -1.0f, 0.0f}, droiteY[3] = {-1.0f, 0.0f, 0.0f};
+		VERIF(PresDesSpheresDeLaCible(moi, versY, droiteY, cible, couchee, 1.0f, 0.0f, 1.5709f));
+		VERIF(!PresDesSpheresDeLaCible(moi, versY, droiteY, cible, couchee, 1.0f, 0.0f, 1.0f));
+		// Trop loin : aucune sphère à moins du seuil plus son rayon. Une sphère absente est passée.
+		VERIF(!PresDesSpheresDeLaCible(moi, avant, droite, cible, couchee, 0.5f, 0.0f, pi / 2.0f));
+		auto uneSeule = [&](int32 i, float *ce, float *ra){ if(i != 5) return false; ce[0] = 0.9f; ce[1] = 0.0f; ce[2] = 0.0f; *ra = 0.15f; return true; };
+		VERIF(PresDesSpheresDeLaCible(moi, avant, droite, cible, uneSeule, 1.0f, 0.0f, pi / 2.0f));
+		// La distance est stricte : une sphère juste à seuil + rayon ne compte pas.
+		auto juste = [&](int32 i, float *ce, float *ra){ if(i != 0) return false; ce[0] = 1.5f; ce[1] = 0.0f; ce[2] = 0.0f; *ra = 0.5f; return true; };
+		VERIF(!PresDesSpheresDeLaCible(moi, avant, droite, cible, juste, 1.0f, 0.0f, pi / 2.0f));
+		printf("TargetRelativePedCollisionSpheres : la première sphère à moins du seuil plus son rayon décide, par la direction de la cible\n");
 	}
 	printf(echecs ? "test_armes : %d échec(s)\n" : "test_armes : tout passe\n", echecs);
 	return echecs != 0;

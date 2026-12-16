@@ -62,6 +62,8 @@
 #include "../src/anim/AgrHxd.h"
 #include "../src/anim/AnimGroups.h"
 #include "../src/anim/AnimTrack.h"
+#include "../src/anim/JointDriver.h"
+#include "../src/peds/SpheresPieton.h"
 #include "../src/core/ConditionListe.h"
 #include "../src/audio/SpeechEvents.h"
 #include "../src/audio/SpeechBank.h"
@@ -392,6 +394,93 @@ CheminVu(const CActionController &c, const CActionNode *n)
 	arbres.cle = avant;
 	return r;
 }
+// La garde des conditions à tirage (WeightedRandom FUN_00600b00 en 0x600b08, Random FUN_00600a50 en 0x600a53, stat
+// 0x5ffff0 en 0x5ffff4) : FUN_005f46a0(DAT_01b65288, 1, 1) sur le contrôleur de l'IA du piéton (+0x290 du composant
+// +0x2e0). DAT_01b65288 est le nom haché « Controller » (0x617b66 : 005fa730 avec la chaîne 0x932a30) : le nœud que
+// joue l'IA d'un piéton tenu par la manette (/Global/PlayerAI/Default/Controller), ou un de ses parents.
+static bool
+IATenueParLaManette(int ped)
+{
+	static const uint32 kControleur = ActionHash("Controller") & 0x7fffffff;
+	auto it = controleursIA.find(ped);
+	if(it == controleursIA.end() || it->second.joue == nil) return false;
+	uint32 avant = arbres.cle;
+	if(it->second.Cle() != 0xffffffffu) arbres.cle = it->second.Cle();
+	bool r = arbres.JoueHachage(it->second.joue, kControleur);
+	arbres.cle = avant;
+	return r;
+}
+// AIIsPlaying (FUN_005ff7c0, CActionBank::IAJoue) : le nœud que joue le contrôleur de l'IA du piéton porte le nom haché +4,
+// ou, avec l'octet +8, un de ses parents. Sans contrôleur de l'IA ou sans nœud joué : faux.
+static bool
+IAJoueNom(int ped, uint32 nom, bool parents)
+{
+	auto it = controleursIA.find(ped);
+	if(it == controleursIA.end() || it->second.joue == nil) return false;
+	uint32 avant = arbres.cle;
+	if(it->second.Cle() != 0xffffffffu) arbres.cle = it->second.Cle();
+	bool r = arbres.IAJoue(it->second.joue, nom & 0x7fffffff, parents);
+	arbres.cle = avant;
+	return r;
+}
+// La garde levée et suivie : faux. Le journal dit la première fois qu'elle écarte chaque nœud jugé.
+static bool
+GardeManette(int ped, const CActionNode *juge, const char *condition, double t)
+{
+	if(!IATenueParLaManette(ped)) return false;
+	static std::set<std::pair<const CActionNode *, std::string>> vus;
+	if(vus.insert({juge, condition}).second)
+		printf("%6.2f s  %s gardée (le contrôleur de l'IA de %d joue « Controller ») : fausse pour %s\n", t, condition, ped,
+		       juge ? arbres.CheminDe(juge).c_str() : "(une piste)");
+	return true;
+}
+static const AgrAnim *AnimationMotCtrl(uint32 hache, std::string *nom);
+// Les pistes JointDriver vivantes d'un contrôleur (src/anim/JointDriver.h) : FUN_0060b1c0 choisit l'entité de référence et
+// l'entité contrainte ; l'outil ne suit que le « dummy » d'un piéton tenu par le « dummy » d'un autre (les mains, les
+// JointDriverParametric et le mot +0xe4 ne sont pas suivis). Le piéton contraint est posé à la place du second os de
+// l'animation de MOT_CTRL dans le repère du piéton de référence (JointDriverPlaceDummy, supposé : le JointConstraint n'est
+// pas lu), à l'instant de la piste, en boucle sur la durée (supposé) ; les fondus +0x34 et +0x38 ne sont pas suivis : la
+// place est prise d'un coup. Le journal dit chaque prise en main (une piste qui ne tenait pas à l'image d'avant).
+static void
+TenirArticulations(int ped, const CActionController &c, uint32 image, float t)
+{
+	struct Tenue { int32 tenue = 0; CScriptPed *p = nil; };
+	static std::map<std::pair<int, uint32>, uint32> vues;   // (piéton, animation) → la dernière image où elle tenait
+	CScriptPed *p = pietons.Acceder(ped);
+	if(p == nil || c.articulationsActives.empty()) return;
+	for(const CActionController::Articulation &r : c.articulationsActives){
+		Tenue moi, lui;
+		moi.p = p; lui.p = pietons.Acceder(p->cibleDePrise);
+		CJointDriver<Tenue> d;
+		d.modeReference = r.modeReference; d.modeContraint = r.modeContraint;
+		if(!d.Choisir(&moi, lui.p ? &lui : nil) || d.reference == nil || d.contraint == nil || d.reference == d.contraint) continue;
+		if(strcasecmp(r.osReference.c_str(), "dummy") != 0 || strcasecmp(r.osContraint.c_str(), "dummy") != 0) continue;
+		std::string nom;
+		const AgrAnim *a = AnimationMotCtrl(r.anim, &nom);
+		if(a == nil) continue;
+		float ta = c.Temps(t) - r.entree;
+		if(ta < 0.0f) ta = 0.0f;
+		if(a->duree > 0.0f) ta = fmodf(ta, a->duree);
+		CVector os; float q[4];
+		if(!AgrPositionOs(*a, 1, ta, &os) || !AgrRotation(*a, 1, ta, q)) continue;
+		CScriptPed *ref = d.reference->p, *tenu = d.contraint->p;
+		float x, y, cap;
+		JointDriverPlaceDummy(ref->pos.x, ref->pos.y, ref->cap, os.x, os.y, q, &x, &y, &cap);
+		auto cle = std::make_pair(ped, r.anim);
+		auto v = vues.find(cle);
+		if(v == vues.end() || v->second + 1 < image){
+			float ecart = remainderf(cap - tenu->cap, 360.0f);
+			int nTenu = d.contraint == &moi ? ped : p->cibleDePrise, nRef = d.reference == &moi ? ped : p->cibleDePrise;
+			printf("%6.2f s  JointDriver de %d : le « dummy » de %d tenu par celui de %d (%s, le second os à (%.2f ; %.2f), tourné de %.0f°) : déplacé de %.2f m, tourné de %.1f°\n",
+			       t, ped, nTenu, nRef, nom.c_str(), os.x, os.y, 2.0f * atan2f(q[3], q[0]) * 180.0f / 3.14159265f,
+			       sqrtf((x - tenu->pos.x) * (x - tenu->pos.x) + (y - tenu->pos.y) * (y - tenu->pos.y)), ecart);
+		}
+		vues[cle] = image;
+		tenu->pos.x = x; tenu->pos.y = y; tenu->cap = cap;
+	}
+}
+static int TesterPieton(const CScriptPed &p, int indice, int32 modeleProjectile, const CVector &a, const CVector &b, CVolProjectile::ContactBalaye *contact,
+                        float (*centresDesOs)[4] = nil, float *rayonsDesOs = nil);
 static int journalIA = 80;   // les passages du contrôleur de l'IA journalisés (les premiers)
 // Les groupes d'animations (src/anim/AnimGroups.h) : les .agr de Stream/World.img, que les scripts chargent
 // (LoadAnimationGroup) et que la condition AnimationGroupLoaded demande ; une demande est servie à l'image suivante.
@@ -1064,6 +1153,33 @@ struct CJugeOutil : CJugeAction {
 				   && ((mots[2] & 0xff) == 0 || r.ped == ped) && r.image < imageCourante) return 1;
 			return 0;
 		}
+		// TargetRelativePedCollisionSpheres (FUN_005ff1d0, PresDesSpheresDeLaCible de src/peds/SpheresPieton.h) : une des six
+		// sphères de la cible à moins de +4 mètres plus son rayon, et la cible dans la direction +8 à +0xc près. La cible est
+		// celle de genre 0 (FUN_00477ab0 : la cible verrouillée) ; ses replis (FUN_004d7630, le +0x544 du piéton) ne sont pas
+		// suivis. Les sphères sont les six os de la fiche, posés par l'animation que joue la cible (TesterPieton), avec les
+		// rayons de la fiche (FUN_004744e0 ; les quatre modèles sans sphères et le mot +0xa4 ne sont pas suivis). Dans l'outil,
+		// l'avant est (cos cap, sin cap) et la droite (sin cap, −cos cap). Sans squelette : non jugée.
+		static const uint32 kIAJoue = ActionHash("AIIsPlaying");
+		if(type == kIAJoue) return IAJoueNom(ped, mots[0], (mots[1] & 0xff) != 0);
+		static const uint32 kSpheresCible = ActionHash("TargetRelativePedCollisionSpheres");
+		if(type == kSpheresCible){
+			if(moi == nil) return 0;
+			int h = moi->verrou;
+			const CScriptPed *c = pietons.Acceder(h);
+			if(c == nil || c == moi) return 0;
+			float centres[6][4], rayons[6];
+			if(TesterPieton(*c, h, 0, c->pos, c->pos, nil, centres, rayons) < 0) return -1;
+			float seuil4, vise, tolerance;
+			memcpy(&seuil4, &mots[0], 4); memcpy(&vise, &mots[1], 4); memcpy(&tolerance, &mots[2], 4);
+			float a = moi->cap * 3.14159265f / 180.0f;
+			const float pos[3] = {moi->pos.x, moi->pos.y, moi->pos.z}, avant[3] = {cosf(a), sinf(a), 0.0f}, droite[3] = {sinf(a), -cosf(a), 0.0f};
+			const float autre[3] = {c->pos.x, c->pos.y, c->pos.z};
+			const int32 rangs[6] = {0, 1, 2, 3, 4, 5};
+			return PresDesSpheresDeLaCible(pos, avant, droite, autre, [&](int32 i, float *centre, float *rayon){
+				return SphereDuPieton(false, i, false, autre, rangs, rayons, [&](int32 rang, float *o){ o[0] = centres[rang][0]; o[1] = centres[rang][1]; o[2] = centres[rang][2]; },
+				                      nil, 0.0f, centre, rayon);
+			}, seuil4, vise, tolerance) ? 1 : 0;
+		}
 		// TargetRelativePosition (FUN_005feed0) : la cible de genre +0x14 (FUN_00477ab0 : 0 la cible verrouillée, 1 le
 		// partenaire de prise +0x155c ; les autres genres ne sont pas suivis) à au plus +4 mètres, et dans la direction
 		// +8 (radians, depuis l'avant du piéton, vers sa droite) à +0xc près ; l'octet +0x10 en fait aussi des partenaires
@@ -1113,14 +1229,16 @@ struct CJugeOutil : CJugeAction {
 			return moi->sante / moi->santeMax < moi->stats[0x3f] / 100.0f;
 		}
 		// stat (0x5ffff0, hors de l'index, lue à l'assembleur de 0x5ffff0 à 0x6000b3) : si l'octet +9, faux quand le
-		// contrôleur de l'IA du piéton (+0x290 du composant +0x2e0) joue le nœud de DAT_01b65288 (FUN_005f46a0 ; non suivi :
-		// l'octet est nul dans les arbres relevés) ; puis la colonne +0xc (FUN_00476f10, GameGetPedStat), un entier passé en
+		// contrôleur de l'IA du piéton (+0x290 du composant +0x2e0) joue le nœud de DAT_01b65288 (FUN_005f46a0 ; suivi :
+		// GardeManette, l'octet est posé sur 19 des 170 stat des 479 arbres) ; puis la colonne +0xc (FUN_00476f10, GameGetPedStat), un entier passé en
 		// flottant. L'octet +8 nul : vrai si elle vaut au moins +4. L'octet +8 posé, un tirage : avec l'octet +0x10, le
 		// dé +0x14 du contexte (+0x28 + 4 × (+0x14)) × 100 ; sinon rand() du CRT (0x85c6ca) / 32767 × 100 (les
 		// doubles 0x900ce8 et 0x900130), et vrai si la colonne le dépasse strictement (fcompp, test ah, 0x41) : la colonne
 		// est une chance en pour cent.
 		if(type == kStat){
-			if((mots[1] & 0xff00) != 0 || moi == nil || mots[2] >= 64) return -1;
+			// L'octet +9 (0x5ffff4) : faux pour un piéton tenu par la manette (IATenueParLaManette).
+			if((mots[1] & 0xff00) != 0 && GardeManette(ped, noeud, "stat", t)) return 0;
+			if(moi == nil || mots[2] >= 64) return -1;
 			float v = (float)(int32)moi->stats[mots[2]];
 			if((mots[1] & 0xff) == 0) return v >= seuil;
 			float x = (mots[3] & 0xff) ? De(mots[4]) * 100.0f : (float)((double)RandCrt(graineIA) / 32767.0 * 100.0);
@@ -1253,18 +1371,22 @@ struct CJugeOutil : CJugeAction {
 		if(type == kIntervalle) return TirageOpportunite(mots[0], (uint16)ped, imageCourante);
 		// Random (ConditionRandom, FUN_00600a50) : l'octet +0xd relance le dé +0x10 du contexte (rand() / 32767) ; la valeur
 		// est ce dé avec l'octet +0xe, sinon le tirage de l'image du piéton (+0x1748) ; comparée à +4 par +8 (FUN_005fb750).
-		// La garde de l'octet +0xc (faux quand le contrôleur de l'IA joue le nœud de DAT_01b65288) n'est pas suivie : nulle
-		// dans les arbres relevés.
+		// La garde de l'octet +0xc (0x600a53) : faux pour un piéton tenu par la manette (IATenueParLaManette) ; posée sur 16
+		// des 247 Random des 479 arbres.
 		if(type == kHasard){
+			if((mots[2] & 0xff) && GardeManette(ped, noeud, "Random", t)) return 0;
 			uint32 i = mots[3];
 			if((mots[2] >> 8) & 0xff) De(i) = (float)RandCrt(graineIA) / 32767.0f;
 			float v = ((mots[2] >> 16) & 0xff) ? De(i) : moi ? moi->hasardImage : 0.0f;
 			return ComparerCondition(v, seuil, mots[1]);
 		}
 		// WeightedRandom (FUN_00600b00) : faux si le seuil +8 est sous le tirage du contexte (+0x24, 0 au départ) ; sinon le
-		// tirage est renouvelé (rand() / 32767) et la condition vraie. Les gardes des octets +0xc (le nœud de DAT_01b65288)
-		// et +0xd (FUN_00486760 sur la cible) ne sont pas suivies.
+		// tirage est renouvelé (rand() / 32767) et la condition vraie. La garde de l'octet +0xc (0x600b08) : faux pour un
+		// piéton tenu par la manette (IATenueParLaManette) ; posée sur 381 des 2 272 WeightedRandom des 479 arbres, dont
+		// celle de GrappleOpps/Default de Grapples.cat (seuil 1, toujours vraie sans la garde). La garde de l'octet +0xd
+		// (0x600b36 : la cible de 00496fb0, un piéton, et 00486760 sur son +0x668) n'est pas suivie.
 		if(type == kPondere){
+			if((mots[2] & 0xff) && GardeManette(ped, noeud, "WeightedRandom", t)) return 0;
 			float s8; memcpy(&s8, &mots[1], 4);
 			if(s8 < Tirage()) return 0;
 			Tirage() = (float)RandCrt(graineIA) / 32767.0f;
@@ -7318,6 +7440,37 @@ AnimationParHache(uint32 hache)
 	return r;
 }
 
+// Une animation de MOT_CTRL (les « motion controllers » des pistes JointDriver, src/anim/JointDriver.h) par son haché :
+// Anim/MOT_CTRL.HXD donne son groupe et son rang, le .agr du groupe (Anim/MOT_CTRL.agr) est décodé et étiré comme ceux des
+// piétons. Lus une fois. nil : un haché inconnu ou une animation qui ne se décode pas.
+static const AgrAnim *
+AnimationMotCtrl(uint32 hache, std::string *nom)
+{
+	static CHxdFile hxd;
+	static std::map<int32, std::vector<AgrAnim>> groupes;
+	static bool lu = false;
+	if(!lu){
+		lu = true;
+		std::vector<uint8> h(1 << 20);
+		int32 k = CFileMgr::LoadFile("Anim\\MOT_CTRL.HXD", h.data(), (int32)h.size(), "rb");
+		if(k <= 0 || !hxd.Load(h.data(), (uint32)k)) printf("Anim/MOT_CTRL.HXD ne se lit pas : les pistes JointDriver ne tiennent rien\n");
+	}
+	const CHxdAnim *e = nil;
+	for(const CHxdAnim &a : hxd.anims) if((a.hachage & 0x7fffffff) == (hache & 0x7fffffff)){ e = &a; break; }
+	if(e == nil || e->groupe >= hxd.groupes.size()) return nil;
+	int32 g = (int32)e->groupe, rang = hxd.IndiceDe(e);
+	auto it = groupes.find(g);
+	if(it == groupes.end()){
+		std::vector<AgrAnim> v;
+		std::vector<uint8> buf(8 << 20);
+		int32 k = CFileMgr::LoadFile(("Anim\\" + hxd.groupes[g].nom + ".agr").c_str(), buf.data(), (int32)buf.size(), "rb");
+		if(k > 0 && AgrLireGroupe(buf.data(), (uint32)k, v)) HxdEtirer(v, hxd, hxd.groupes[g].nom.c_str());
+		it = groupes.emplace(g, std::move(v)).first;
+	}
+	if(nom) *nom = e->nom;
+	return rang >= 0 && rang < (int32)it->second.size() && it->second[rang].decodee ? &it->second[rang] : nil;
+}
+
 // L'instant joué d'une piste Animation au temps tn de son nœud : la mise à jour de la piste (FUN_0060ae00, docs/cat.md) le fait
 // partir de la position 40 et avancer à la vitesse 48, multipliée par la stat 0x14 du piéton sur 100 (`stat`, lue à l'assembleur
 // dans FUN_0060ae00, de 0x60ae5e à 0x60ae9c : GameGetPedStat(0x14), FUN_00476f10, en entier, divisé par le double 100 de
@@ -7950,7 +8103,8 @@ PoserOs(const CSqueletteOutil &s, const std::vector<CPoseFond> &fond, CVector ou
 // modèle du projectile, de `a` à `b`, et la matrice du piéton. Le cap de l'outil (en degrés, 0 vers +x) donne l'avant du piéton,
 // (cos, sin, 0), et sa droite, (sin, −cos, 0). Rend −1 sans squelette, sinon 0 ou 1.
 static int
-TesterPieton(const CScriptPed &p, int indice, int32 modeleProjectile, const CVector &a, const CVector &b, CVolProjectile::ContactBalaye *contact)
+TesterPieton(const CScriptPed &p, int indice, int32 modeleProjectile, const CVector &a, const CVector &b, CVolProjectile::ContactBalaye *contact,
+             float (*centresDesOs)[4], float *rayonsDesOs)
 {
 	typedef CCollisionBalayee CB;
 	CSqueletteOutil *s = SqueletteDuModele(p.modele);
@@ -8027,10 +8181,18 @@ TesterPieton(const CScriptPed &p, int indice, int32 modeleProjectile, const CVec
 	bool pose = joue && pj.a.anim && PoserOs(*s, fond, poses, &couches);
 	const CVector *osPoses = pose ? poses : s->os;
 	CModelePieton ped;
+	int nOs = 0;
 	ped.Construire(&m4.m[12], CModelePieton::Cap(m4.m), s->fiche, [&](int32 rang, float *o){
 		const CVector &l = osPoses[rang];
 		CB::Point(o, m4.m, &l.x);
+		if(centresDesOs && nOs < 6){ centresDesOs[nOs][0] = o[0]; centresDesOs[nOs][1] = o[1]; centresDesOs[nOs][2] = o[2]; nOs++; }
 	});
+	// Pour FUN_004744e0 : les six os dans le monde, dans l'ordre de la fiche, et ses six rayons (les mots +0x1d64 et +0x1d7c
+	// du piéton, supposés ceux de sa fiche FightCollisionButes) ; rien d'autre n'est testé.
+	if(centresDesOs){
+		if(rayonsDesOs) for(int k = 0; k < 6; k++) rayonsDesOs[k] = s->fiche.rayon[k];
+		return nOs == 6 ? 1 : -1;
+	}
 	if(!s->dit){
 		s->dit = true;
 		const CModelePieton::Fiche &f = s->fiche;
@@ -10411,6 +10573,9 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 		// Les contrôleurs de l'IA d'abord (FUN_00484490) : l'intention qu'ils posent se lit dans l'arbre d'actions à la
 		// même image.
 		for(auto &c : controleursIA) AvancerIA(c.first, c.second, (uint32)images);
+		// Les pistes JointDriver qui vivaient à l'image d'avant tiennent encore leur piéton : ce que l'IA vient de lui faire
+		// faire ne le déplace pas, et les conditions de cette image le voient à sa place.
+		for(auto &c : controleurs) TenirArticulations(c.first, c.second, (uint32)images, maintenant / 1000.0f);
 		// Les contrôleurs d'actions avancent (src/core/ActionController.h) ; on journalise ceux du joueur.
 		for(auto &c : controleurs){
 			const CActionNode *avant = c.second.joue;
@@ -10581,12 +10746,13 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				// Le nœud rendu par la descente de +0x60 (0x5fa661 à 0x5fa6a8, la cible un piéton) : joué tel quel par l'attaquant
 				// (FUN_005f4490, lue de 0x5f4490 à 0x5f44ef : sans descente, mis en attente +0x14 si le contrôleur est occupé, sinon
 				// l'ancien arrêté et ses pistes posées par FUN_005f3e20) ou, avec l'octet +0x217, ses pistes ajoutées (FUN_005f3e20).
-				// L'octet +0x217 est lu (Contact::ajouterSurCoup) mais pas suivi : avec lui, le coup de pied au sol de 1_02 (GroundKick,
-				// 535 = 1, +0x68 « ../../../GroundKickCharged/GKFF ») garde le joueur dans son nœud jusqu'à 67,68 s au lieu de 67,16 s,
-				// et ses jabs de 73,36 s manquent le bully, dans son dos : 1_02 échoue (1_03, 1_05, 1_07 changent aussi).
+				// L'octet +0x217 (Contact::ajouterSurCoup) est suivi : le coup de pied au sol de 1_02 (GroundKick, 535 = 1, +0x68
+				// « ../../../GroundKickCharged/GKFF ») garde le joueur dans son nœud, que le script de 1_02 relit 100 ms après le
+				// bouton (F_MonitorTraining1, stade 7 : PedIsPlaying(gPlayer, …/GroundAttacks/Strikes/HeavyAttacks, true)).
 				if(choisi){
 					CJugeOutil ja(c.first, maintenant / 1000.0f);
-					c.second.Jouer(arbres, choisi, maintenant / 1000.0f, &ja);
+					if(k.ajouterSurCoup) c.second.AjouterPistes(arbres, choisi, maintenant / 1000.0f, &ja);
+					else c.second.Jouer(arbres, choisi, maintenant / 1000.0f, &ja);
 				}
 			}
 			// Les pistes DamageHandle qui se lancent (FUN_0060fc70) : les dégâts du coup reçu (+0x440) multipliés par la
@@ -10688,6 +10854,7 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 					p->cap = atan2f(q.y - p->pos.y, q.x - p->pos.x) * 180.0f / 3.14159265f + r.decalage;
 				}
 			}
+			TenirArticulations(c.first, c.second, (uint32)images, maintenant / 1000.0f);
 			AppliquerObjectifs(c.first, c.second);
 			// SetHealth (FUN_00627500) : poser (FUN_00478190, pas sous la santé minimale), rendre (FUN_00474b70, jusqu'au
 			// maximum), ôter (FUN_004782a0, sans les invulnérabilités, ni sous 0 ni sous la santé minimale).
