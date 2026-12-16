@@ -63,6 +63,7 @@
 #include "../src/anim/AnimGroups.h"
 #include "../src/anim/AnimTrack.h"
 #include "../src/anim/JointDriver.h"
+#include "../src/peds/SpheresPieton.h"
 #include "../src/core/ConditionListe.h"
 #include "../src/audio/SpeechEvents.h"
 #include "../src/audio/SpeechBank.h"
@@ -465,6 +466,8 @@ TenirArticulations(int ped, const CActionController &c, uint32 image, float t)
 		tenu->pos.x = x; tenu->pos.y = y; tenu->cap = cap;
 	}
 }
+static int TesterPieton(const CScriptPed &p, int indice, int32 modeleProjectile, const CVector &a, const CVector &b, CVolProjectile::ContactBalaye *contact,
+                        float (*centresDesOs)[4] = nil, float *rayonsDesOs = nil);
 static int journalIA = 80;   // les passages du contrôleur de l'IA journalisés (les premiers)
 // Les groupes d'animations (src/anim/AnimGroups.h) : les .agr de Stream/World.img, que les scripts chargent
 // (LoadAnimationGroup) et que la condition AnimationGroupLoaded demande ; une demande est servie à l'image suivante.
@@ -1136,6 +1139,31 @@ struct CJugeOutil : CJugeAction {
 				if(r.evenement == (int)mots[0] && (mots[1] == 0xffffffffu || r.ligne == (int)mots[1])
 				   && ((mots[2] & 0xff) == 0 || r.ped == ped) && r.image < imageCourante) return 1;
 			return 0;
+		}
+		// TargetRelativePedCollisionSpheres (FUN_005ff1d0, PresDesSpheresDeLaCible de src/peds/SpheresPieton.h) : une des six
+		// sphères de la cible à moins de +4 mètres plus son rayon, et la cible dans la direction +8 à +0xc près. La cible est
+		// celle de genre 0 (FUN_00477ab0 : la cible verrouillée) ; ses replis (FUN_004d7630, le +0x544 du piéton) ne sont pas
+		// suivis. Les sphères sont les six os de la fiche, posés par l'animation que joue la cible (TesterPieton), avec les
+		// rayons de la fiche (FUN_004744e0 ; les quatre modèles sans sphères et le mot +0xa4 ne sont pas suivis). Dans l'outil,
+		// l'avant est (cos cap, sin cap) et la droite (sin cap, −cos cap). Sans squelette : non jugée.
+		static const uint32 kSpheresCible = ActionHash("TargetRelativePedCollisionSpheres");
+		if(type == kSpheresCible){
+			if(moi == nil) return 0;
+			int h = moi->verrou;
+			const CScriptPed *c = pietons.Acceder(h);
+			if(c == nil || c == moi) return 0;
+			float centres[6][4], rayons[6];
+			if(TesterPieton(*c, h, 0, c->pos, c->pos, nil, centres, rayons) < 0) return -1;
+			float seuil4, vise, tolerance;
+			memcpy(&seuil4, &mots[0], 4); memcpy(&vise, &mots[1], 4); memcpy(&tolerance, &mots[2], 4);
+			float a = moi->cap * 3.14159265f / 180.0f;
+			const float pos[3] = {moi->pos.x, moi->pos.y, moi->pos.z}, avant[3] = {cosf(a), sinf(a), 0.0f}, droite[3] = {sinf(a), -cosf(a), 0.0f};
+			const float autre[3] = {c->pos.x, c->pos.y, c->pos.z};
+			const int32 rangs[6] = {0, 1, 2, 3, 4, 5};
+			return PresDesSpheresDeLaCible(pos, avant, droite, autre, [&](int32 i, float *centre, float *rayon){
+				return SphereDuPieton(false, i, false, autre, rangs, rayons, [&](int32 rang, float *o){ o[0] = centres[rang][0]; o[1] = centres[rang][1]; o[2] = centres[rang][2]; },
+				                      nil, 0.0f, centre, rayon);
+			}, seuil4, vise, tolerance) ? 1 : 0;
 		}
 		// TargetRelativePosition (FUN_005feed0) : la cible de genre +0x14 (FUN_00477ab0 : 0 la cible verrouillée, 1 le
 		// partenaire de prise +0x155c ; les autres genres ne sont pas suivis) à au plus +4 mètres, et dans la direction
@@ -8060,7 +8088,8 @@ PoserOs(const CSqueletteOutil &s, const std::vector<CPoseFond> &fond, CVector ou
 // modèle du projectile, de `a` à `b`, et la matrice du piéton. Le cap de l'outil (en degrés, 0 vers +x) donne l'avant du piéton,
 // (cos, sin, 0), et sa droite, (sin, −cos, 0). Rend −1 sans squelette, sinon 0 ou 1.
 static int
-TesterPieton(const CScriptPed &p, int indice, int32 modeleProjectile, const CVector &a, const CVector &b, CVolProjectile::ContactBalaye *contact)
+TesterPieton(const CScriptPed &p, int indice, int32 modeleProjectile, const CVector &a, const CVector &b, CVolProjectile::ContactBalaye *contact,
+             float (*centresDesOs)[4], float *rayonsDesOs)
 {
 	typedef CCollisionBalayee CB;
 	CSqueletteOutil *s = SqueletteDuModele(p.modele);
@@ -8137,10 +8166,18 @@ TesterPieton(const CScriptPed &p, int indice, int32 modeleProjectile, const CVec
 	bool pose = joue && pj.a.anim && PoserOs(*s, fond, poses, &couches);
 	const CVector *osPoses = pose ? poses : s->os;
 	CModelePieton ped;
+	int nOs = 0;
 	ped.Construire(&m4.m[12], CModelePieton::Cap(m4.m), s->fiche, [&](int32 rang, float *o){
 		const CVector &l = osPoses[rang];
 		CB::Point(o, m4.m, &l.x);
+		if(centresDesOs && nOs < 6){ centresDesOs[nOs][0] = o[0]; centresDesOs[nOs][1] = o[1]; centresDesOs[nOs][2] = o[2]; nOs++; }
 	});
+	// Pour FUN_004744e0 : les six os dans le monde, dans l'ordre de la fiche, et ses six rayons (les mots +0x1d64 et +0x1d7c
+	// du piéton, supposés ceux de sa fiche FightCollisionButes) ; rien d'autre n'est testé.
+	if(centresDesOs){
+		if(rayonsDesOs) for(int k = 0; k < 6; k++) rayonsDesOs[k] = s->fiche.rayon[k];
+		return nOs == 6 ? 1 : -1;
+	}
 	if(!s->dit){
 		s->dit = true;
 		const CModelePieton::Fiche &f = s->fiche;
