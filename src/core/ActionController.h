@@ -46,6 +46,7 @@ public:
 	                  bool executer = false;   // ExecuteOnTarget
 	                  bool ajouter = false;    // PlayOnTarget, l'octet 40 (+0x28) : les pistes ajoutées à la cible
 	                  bool cri = false;        // PlayOnTarget, l'octet 41 (+0x29), passé à FUN_004742f0
+	                  const CActionNode *porteur = nil;   // le nœud exécuté qui porte la piste (nil : le nœud joué)
 	};
 	void SansCible(const CActionNode *n) { for(SurCible &c : surCible) if(c.fait && c.executer && c.noeud == n) c.fait = false; }
 	std::vector<SurCible> surCible;

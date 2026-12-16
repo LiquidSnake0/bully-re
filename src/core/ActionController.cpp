@@ -111,6 +111,7 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
 	if(f == nil || prof > 4) return;
 	static const uint32 kSequence = ActionHash("Sequence");
 	static const uint32 kArticulation = ActionHash("JointDriver");
+	static const uint32 kSurCibleExec = ActionHash("PlayOnTarget"), kExecuterSurCibleExec = ActionHash("ExecuteOnTarget");
 	if(prof > 0)
 		for(COpportunite &o : COpportunite::DuNoeud(b, n)){
 			if(sansLancees && Lancee(f, o.dp, entree)) continue;
@@ -273,6 +274,21 @@ CActionController::Pistes(const CActionBank &b, const CActionNode &n, float entr
 			prisesCible.push_back({a, c1 ? f->ChaineCitee(c1->decalage) : std::string(), c2 ? f->ChaineCitee(c2->decalage) : std::string(),
 			                       oct(e1), oct(e2), false});
 			prisesCible.back().porteur = &n;
+		}else if((p.type == kSurCibleExec || p.type == kExecuterSurCibleExec) && prof > 0){
+			// Les PlayOnTarget et ExecuteOnTarget d'un nœud exécuté ou ajouté (FUN_005f3e20, FUN_005f4580 : la piste reçoit son
+			// nœud +0x1c et résout ses chemins +0x14) : lancés à leur entrée comme ceux du nœud joué (FUN_005f7c70,
+			// FUN_006615f0), leur chemin relatif au nœud qui les porte (GrappleSuccess/GIVE : « Execute ./TargetOrientation »,
+			// puis Front ou REAR et leur PlayOnTarget « ../../../RCV/… » ; GrappleOpps/Player/DirectionalPush : « Execute
+			// ../../../../GrappleMoves/DirectionalPush », puis PushFwd et son PlayOnTarget « ./RCV »).
+			const CActionAttribut *at = p.Champ(32);
+			if(at){
+				SurCible c{a, f->ChaineCitee(at->decalage), false};
+				c.executer = p.type == kExecuterSurCibleExec;
+				c.ajouter = !c.executer && Octet(p, 40);
+				c.cri = !c.executer && Octet(p, 41);
+				c.porteur = &n;
+				surCible.push_back(c);
+			}
 		}else if(p.type == kSequence && prof > 0){
 			// La Sequence d'un nœud exécuté (HitBaseStanding : ../../PostHit/Standing) s'arrête avec le nœud joué
 			// (FUN_005f7030) : son chemin, relatif au nœud exécuté, devient absolu pour Avancer.
@@ -810,7 +826,7 @@ CActionController::Avancer(const CActionBank &b, const CActionNode *depuisRacine
 	for(SurCible &c : surCible)   // FUN_005f7c70 (PlayOnTarget) et FUN_006615f0 (ExecuteOnTarget), à l'entrée
 		if(!c.fait && Temps(t) >= c.entree){
 			c.fait = true;
-			c.noeud = b.Relatif(joue, c.chemin.c_str());
+			c.noeud = b.Relatif(c.porteur ? c.porteur : joue, c.chemin.c_str());
 			if(c.noeud) pourCible.push_back(c);
 		}
 	// Play (FUN_005f7be0), dans l'ordre des pistes : le nœud visé descendu est joué (le nœud joué change) ou, à l'octet 40, ses

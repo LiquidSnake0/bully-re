@@ -10731,12 +10731,13 @@ static std::vector<std::pair<uint32, int32>> dons;   // --donner ARME@s
 				// Le nœud rendu par la descente de +0x60 (0x5fa661 à 0x5fa6a8, la cible un piéton) : joué tel quel par l'attaquant
 				// (FUN_005f4490, lue de 0x5f4490 à 0x5f44ef : sans descente, mis en attente +0x14 si le contrôleur est occupé, sinon
 				// l'ancien arrêté et ses pistes posées par FUN_005f3e20) ou, avec l'octet +0x217, ses pistes ajoutées (FUN_005f3e20).
-				// L'octet +0x217 est lu (Contact::ajouterSurCoup) mais pas suivi : avec lui, le coup de pied au sol de 1_02 (GroundKick,
-				// 535 = 1, +0x68 « ../../../GroundKickCharged/GKFF ») garde le joueur dans son nœud jusqu'à 67,68 s au lieu de 67,16 s,
-				// et ses jabs de 73,36 s manquent le bully, dans son dos : 1_02 échoue (1_03, 1_05, 1_07 changent aussi).
+				// L'octet +0x217 (Contact::ajouterSurCoup) est suivi : le coup de pied au sol de 1_02 (GroundKick, 535 = 1, +0x68
+				// « ../../../GroundKickCharged/GKFF ») garde le joueur dans son nœud, que le script de 1_02 relit 100 ms après le
+				// bouton (F_MonitorTraining1, stade 7 : PedIsPlaying(gPlayer, …/GroundAttacks/Strikes/HeavyAttacks, true)).
 				if(choisi){
 					CJugeOutil ja(c.first, maintenant / 1000.0f);
-					c.second.Jouer(arbres, choisi, maintenant / 1000.0f, &ja);
+					if(k.ajouterSurCoup) c.second.AjouterPistes(arbres, choisi, maintenant / 1000.0f, &ja);
+					else c.second.Jouer(arbres, choisi, maintenant / 1000.0f, &ja);
 				}
 			}
 			// Les pistes DamageHandle qui se lancent (FUN_0060fc70) : les dégâts du coup reçu (+0x440) multipliés par la
