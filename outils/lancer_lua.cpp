@@ -410,6 +410,19 @@ IATenueParLaManette(int ped)
 	arbres.cle = avant;
 	return r;
 }
+// AIIsPlaying (FUN_005ff7c0, CActionBank::IAJoue) : le nœud que joue le contrôleur de l'IA du piéton porte le nom haché +4,
+// ou, avec l'octet +8, un de ses parents. Sans contrôleur de l'IA ou sans nœud joué : faux.
+static bool
+IAJoueNom(int ped, uint32 nom, bool parents)
+{
+	auto it = controleursIA.find(ped);
+	if(it == controleursIA.end() || it->second.joue == nil) return false;
+	uint32 avant = arbres.cle;
+	if(it->second.Cle() != 0xffffffffu) arbres.cle = it->second.Cle();
+	bool r = arbres.IAJoue(it->second.joue, nom & 0x7fffffff, parents);
+	arbres.cle = avant;
+	return r;
+}
 // La garde levée et suivie : faux. Le journal dit la première fois qu'elle écarte chaque nœud jugé.
 static bool
 GardeManette(int ped, const CActionNode *juge, const char *condition, double t)
@@ -1146,6 +1159,8 @@ struct CJugeOutil : CJugeAction {
 		// suivis. Les sphères sont les six os de la fiche, posés par l'animation que joue la cible (TesterPieton), avec les
 		// rayons de la fiche (FUN_004744e0 ; les quatre modèles sans sphères et le mot +0xa4 ne sont pas suivis). Dans l'outil,
 		// l'avant est (cos cap, sin cap) et la droite (sin cap, −cos cap). Sans squelette : non jugée.
+		static const uint32 kIAJoue = ActionHash("AIIsPlaying");
+		if(type == kIAJoue) return IAJoueNom(ped, mots[0], (mots[1] & 0xff) != 0);
 		static const uint32 kSpheresCible = ActionHash("TargetRelativePedCollisionSpheres");
 		if(type == kSpheresCible){
 			if(moi == nil) return 0;

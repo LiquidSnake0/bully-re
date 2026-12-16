@@ -1178,6 +1178,18 @@ main(void)
 		c.joue = joue;
 		printf("pistes Animation : la couche 0 par la dernière lancée, les rangs 1 à 6 par-dessus, la couche 0 quittée gardée, même après un nœud sans piste, les couches en sortie à l'arrêt de leur piste et du nœud\n");
 	}
+	{
+		// AIIsPlaying (FUN_005ff7c0) sur le nœud que joue l'IA du joueur, /Global/PlayerAI/Default/Controller.
+		CActionBank ia;
+		VERIF(ia.Charger("Act/AI/PlayerAI.act"));
+		const CActionNode *n = ia.Trouver("/Global/PlayerAI/Default/Controller");
+		VERIF(n != nil && n->genre == 'l');
+		VERIF(ia.IAJoue(n, ActionHash("Controller"), false) && ia.IAJoue(n, ActionHash("Controller"), true));
+		VERIF(!ia.IAJoue(n, ActionHash("Default"), false) && ia.IAJoue(n, ActionHash("Default"), true));
+		VERIF(!ia.IAJoue(n, ActionHash("PlayerAI"), false) && ia.IAJoue(n, ActionHash("PlayerAI"), true));
+		VERIF(!ia.IAJoue(n, ActionHash("Objectives"), true) && !ia.IAJoue(nil, ActionHash("Controller"), true));
+		printf("AIIsPlaying : /Global/PlayerAI/Default/Controller porte « Controller », et « Default » ou « PlayerAI » par ses parents seulement\n");
+	}
 	printf("test_actionbank : %s\n", echecs ? "ECHEC" : "ok");
 	return echecs ? 1 : 0;
 }
