@@ -39,13 +39,27 @@ struct CContactPieton {
 		uint32 o13f4 = 0;               // +0x13f4
 		uint32 o1554 = 0;               // +0x1554 (la prise, voir CoupRecu.h)
 		bool o130c = false, o130d = false;   // +0x130c et +0x130d, lus par le glissement sur une pente (FUN_0047a130)
+		uint32 o131c = 0;               // +0x131c
+		float o1604 = 0.0f, o1608 = 0.0f;   // +0x1604, +0x1608 : le z du centre et le rayon de la première sphère du modèle 0xcf3128
+		float o160c[3] = {0, 0, 0};     // +0x160c, +0x1610, +0x1614 : un point du piéton (+0x1614 est aussi le z de la seconde sphère)
+		float o1618 = 0.0f;             // +0x1618 : le rayon de la seconde sphère
+		bool o18a5 = false;             // +0x18a5 : +0x1898 a déjà une normale
+		float o1898[3] = {0, 0, 0};     // +0x1898, +0x189c, +0x18a0 : la normale gardée de ce test
+		uint32 o1470 = 0;               // +0x1470
+		int16 modele1d0 = -1;           // le modèle (+0x10e) de l'entité +0x1d0
 	};
 	// Ce qu'elle lit des globales.
 	struct Globales {
 		bool c2b109 = false;            // l'octet 0xc2b109
 		bool c2b10b = false;            // l'octet 0xc2b10b (la sonde des secteurs passe alors les piétons)
 		float c2b1a4 = 0.0f;            // le réel 0xc2b1a4 (le seuil du glissement sur une pente)
+		float c2b1a0 = 0.0f;            // le réel 0xc2b1a0
+		uint32 c2b10c = 0;              // le mot 0xc2b10c (lu par le glissement sur une pente)
+		int32 bf4330 = -2;              // le mot 0xbf4330 (un numéro de modèle ; son nom n'est pas cherché)
 	};
+	// FUN_00473cc0 (méthode du piéton, lue à l'assembleur de 0x473cc0 à 0x473ce6, 39 octets) : vrai si son +0x1470 n'est pas nul, ou
+	// si le modèle (le mot court signé +0x10e) de l'entité +0x1d0 vaut le mot 0xbf4330 (le pointeur +0x1d0 est lu sans test du nul).
+	static bool Methode473cc0(const Etat &moi, const Globales &g) { return moi.o1470 != 0 || moi.modele1d0 == g.bf4330; }
 	// L'octet du test général (son 14e argument, `a14` de CCollisionBalayee::TestGeneral) : +0 l'octet de la face, +1 et +2 posés à
 	// partir du second contact, +2 à chaque contact pris, +4 la normale (trois réels).
 	struct Octets {
@@ -62,7 +76,7 @@ struct CContactPieton {
 	// - Le modèle de l'entité : le mot 0xcf3124 quand le +0x13f4 du piéton est nul et que l'entité est un piéton dont le +0x1310
 	//   vaut 0xd (le joueur) ; sinon son modèle de collision (FUN_0051ae00).
 	// - L'octet 0xc2b10b levé : un piéton ou une entité de genre 7 rend 0 tout de suite ; les autres passent par `sansPietons`
-	//   (0x47f043 à 0x47f383) qui rend le mot rendu.
+	//   (0x47f043 à 0x47f383, SansPietons plus bas) qui rend le mot rendu.
 	// - Sinon : a8 du test (une seule sphère) quand arg5 est levé ou que le piéton n'est pas le joueur ; le modèle du piéton, le mot
 	//   0xcf3124 avec `joueurContrePieton`, sinon le mot +0xc de la fiche de son modèle (le mot court signé +0x10e, table
 	//   0xc67738). Un véhicule (genre 2) au +0x46c de 1 : 004c0d70 (lue : l'octet +0x1e des données de collision de son modèle
@@ -82,7 +96,7 @@ struct CContactPieton {
 	//   n'est pas le joueur, 0x47fad5), vrai pour aller à la fin.
 	// `fin(touche)` est le morceau de 0x47fb72 à 0x47fd93, qui ne fait rien avec arg5.
 	template<class E, class M>
-	static int Tester(Etat &moi, const Globales &g, const float *arg1, E *e, Contact *contact, bool arg5, M &m) {
+	static int Tester(Etat &moi, Globales &g, const float *arg1, E *e, Contact *contact, bool arg5, M &m) {
 		int rendu = 0;
 		moi.o24 = 1;
 		Matrice mp, me;
@@ -96,7 +110,7 @@ struct CContactPieton {
 		bool modeleJoueurB = moi.o13f4 == 0 && genre == 3 && e->type == 0xd;
 		if(g.c2b10b){
 			if(genre == 3 || genre == 7) return rendu;
-			return m.SansPietons(arg1, e, modeleJoueurB);
+			return SansPietons(moi, g, arg1, mp.m, me.m, e, modeleJoueurB, m);
 		}
 		bool a8 = arg5 || !joueur;
 		if(genre == 2 && e->o46c == 1) m.OctetVehicule(e);
@@ -121,6 +135,62 @@ struct CContactPieton {
 			}else if(!m.Reponse(e, contact)) return rendu;
 		}
 		m.Fin(touche);
+		return rendu;
+	}
+
+	// Le morceau de l'octet 0xc2b10b (lu à l'assembleur de 0x47f043 à 0x47f383) : un seul test, d'un modèle à deux sphères le long
+	// de l'axe z du piéton, et le piéton reposé. Rend 1 quand il a touché sur une normale presque à plat, sinon 0.
+	// - Le centre : le point +0x160c du piéton posé par arg1 (FUN_0045d3b0), son z remplacé par celui de arg1 moins le double
+	//   0x90ced8 (0,025). Une matrice locale : la matrice redressée du piéton copiée (FUN_004128c0), sa position mise au centre.
+	// - Le modèle 0xcf3128 (ses données +0x38, leur tableau de sphères) : la sphère 0 centrée en (0, 0, +0x1604), de rayon
+	//   +0x1608 ; la sphère 1 en (0, 0, +0x1614), de rayon +0x1618 (seuls ces réels sont écrits).
+	// - Un contact local (les réels de +0x0 et +0x10 nuls, la référence nulle, la fraction au réel 0x9009b8) ; le test général
+	//   FUN_0056c770 : arg1, la matrice locale, le modèle 0xcf3128, la matrice de l'entité deux fois, le modèle de l'entité de
+	//   l'entrée, le contact local, quatre faux, a12 = 1, 0xf, pas d'octets, a15 = 0.
+	// - Touché et le réel 0xc2b1a0 strictement au-dessus de |z| de la normale (fcompp, test ah,0x41 : l'égalité et le non-ordonné
+	//   n'en sont pas) : le mot rendu à 1 ; D = centre − position de arg1 (FUN_00414a20) ; f = 0,05 (le réel 0x9068b8) si +0x131c
+	//   n'est pas nul, sinon 0 ; t = (1 − f) − la fraction, arrondi en float ; la position du piéton devient position de arg1 −
+	//   D × t (FUN_00412200, FUN_00414a20 ; posée par 0041ecd0, lue : elle passe ses trois réels à 0041c390 ; `m.PoserPosition`). La normale : sans
+	//   +0x18a5, +0x1898 la prend ; avec, +0x1898 = (+0x1898 + normale) × 0,5 (le réel 0x9055a0 ; FUN_00412850, FUN_00412200),
+	//   normée (FUN_00414cc0). +0x18a5 à 1. Puis, pour le joueur (+0x1310 = 0xd) au +0x131c non nul, si FUN_00473cc0 rend faux,
+	//   le mot 0xc2b10c reçoit 1.
+	// - La référence du contact local, non nulle, est déliée (00465690 ; les deux branches de la comparaison au mot 0xc2a8e8 font le
+	//   même appel).
+	// `m` porte : SpheresCf3128() (le tableau des sphères du modèle, CCollisionBalayee::SphereCol), TestDeuxSpheres(...) (le test
+	// général sur ce modèle), PoserPosition(p), Delier(e).
+	template<class E, class M>
+	static int SansPietons(Etat &moi, Globales &g, const float *arg1, const float *mp, const float *me, E *e, bool modeleJoueurB, M &m) {
+		int rendu = 0;
+		float c[3];
+		CCollisionBalayee::Point(c, arg1, moi.o160c);
+		c[2] = (float)((double)arg1[14] - 0.02500000037252903);
+		const float pos1[3] = {arg1[12], arg1[13], arg1[14]};
+		Matrice mc;
+		CopierMatrice(mc.m, mp);
+		mc.m[12] = c[0]; mc.m[13] = c[1]; mc.m[14] = c[2];
+		auto *s = m.SpheresCf3128();
+		s[0].centre[0] = 0.0f; s[0].centre[1] = 0.0f; s[0].centre[2] = moi.o1604; s[0].rayon = moi.o1608;
+		s[1].centre[0] = 0.0f; s[1].centre[1] = 0.0f; s[1].centre[2] = moi.o160c[2]; s[1].rayon = moi.o1618;
+		Contact local;
+		bool touche = m.TestDeuxSpheres(arg1, mc.m, me, me, modeleJoueurB, &local, false, false, false, false, true, (uint8)0xf, (uint8 *)nullptr,
+		                                false) != 0;
+		if(touche && g.c2b1a0 > std::fabs(local.normale[2])){
+			rendu = 1;
+			float d[3], p[3];
+			for(int i = 0; i < 3; i++) d[i] = (float)(c[i] - pos1[i]);
+			float f = moi.o131c != 0 ? 0.05000000074505806f : 0.0f;
+			float t = (float)((1.0 - (double)f) - (double)local.fraction);
+			for(int i = 0; i < 3; i++) p[i] = (float)(pos1[i] - (float)((double)d[i] * t));
+			m.PoserPosition(p);
+			if(!moi.o18a5) for(int i = 0; i < 3; i++) moi.o1898[i] = local.normale[i];
+			else {
+				for(int i = 0; i < 3; i++) moi.o1898[i] = (float)((double)(float)(moi.o1898[i] + local.normale[i]) * 0.5f);
+				CCollisionBalayee::Normaliser(moi.o1898);
+			}
+			moi.o18a5 = true;
+			if(moi.type == 0xd && moi.o131c != 0 && !Methode473cc0(moi, g)) g.c2b10c = 1;
+		}
+		if(local.entite) m.Delier(local.entite);
 		return rendu;
 	}
 };

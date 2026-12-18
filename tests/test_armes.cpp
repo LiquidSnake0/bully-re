@@ -922,7 +922,16 @@ main(void)
 					         mp[0] = 0.8f; mp[1] = 0.6f; mp[4] = -0.6f; mp[5] = 0.8f; mp[6] = 0.1f; mp[10] = 1; mp[12] = 5; mp[13] = 6; mp[14] = 7;
 					         me[0] = me[5] = me[10] = 1; me[12] = 9; }
 					const float *MatricePieton(){ return mp; } const float *MatriceEntite(Ent *){ return me; }
-					int SansPietons(const float *, Ent *, bool mjb2){ j += "S"; mjb = mjb2; return 7; }
+					CCollisionBalayee::SphereCol sph[2] = {}; float nS[3] = {0.6f, 0.0f, -0.8f}, frS = 0.25f, posee[3] = {0, 0, 0}; const float *mcS = nullptr; bool toucheS = true;
+					CCollisionBalayee::SphereCol *SpheresCf3128(){ return sph; }
+					int TestDeuxSpheres(const float *, const float *mc, const float *m4, const float *m5, bool mjb_, P::Contact *c, bool a8_, bool a9,
+					                    bool a10, bool a11, bool a12, uint8 code_, uint8 *oct, bool a15){
+						j += "S"; mcS = mc; mjb = mjb_; code = code_;
+						VERIF(m4 == m5 && m4[12] == 9.0f && !a8_ && !a9 && !a10 && !a11 && a12 && oct == nullptr && !a15 && c->fraction == 3.4028234663852886e+38f);
+						if(!toucheS) return 0;
+						for(int i = 0; i < 3; i++) c->normale[i] = nS[i];
+						c->fraction = frS; c->entite = this; return 1; }
+					void PoserPosition(const float *p){ j += "p"; for(int i = 0; i < 3; i++) posee[i] = p[i]; }
 					void OctetVehicule(Ent *){ j += "V"; } bool Methode14(Ent *e){ return e->m14; }
 					int TestGeneral(const float *, const float *m2_, bool jcp_, const float *m4_, const float *m5, bool mjb_, P::Contact *c, bool a8_,
 					                bool a9, bool a10, bool a11, bool a12, uint8 code_, uint8 *oct, bool a15){
@@ -962,8 +971,26 @@ main(void)
 				  m.nz = 0.2f; m.o1 = 0; m.o2 = 0; essai(m, moi, e, true); VERIF(!moi.o130d && !moi.o130c); }
 				// l'octet 0xc2b10b : un piéton ou le genre 7 rendent 0 sans rien tester, les autres passent par l'autre test
 				{ Monde m; P::Etat moi; g.c2b10b = true; Ent e; e.o108 = 3; VERIF(essai(m, moi, e, false) == 0 && m.j.empty() && moi.o24 == 1);
-				  e.o108 = 7; VERIF(essai(m, moi, e, false) == 0 && m.j.empty()); e.o108 = 1; VERIF(essai(m, moi, e, false) == 7 && m.j == "S"); g.c2b10b = false; }
-				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d)\n");
+				  e.o108 = 7; VERIF(essai(m, moi, e, false) == 0 && m.j.empty()); g.c2b10b = false; }
+				// le morceau de l'octet 0xc2b10b : le centre (le point +0x160c par arg1, au z de arg1 moins 0,025), les deux sphères, le piéton
+				// reposé à pos − (centre − pos) × ((1 − f) − fraction), la normale gardée puis moyennée, 0xc2b10c pour le joueur
+				{ Monde m; P::Etat moi; moi.o160c[0] = 1.0f; moi.o160c[1] = 2.0f; moi.o160c[2] = 1.5f; moi.o1604 = 0.4f; moi.o1608 = 0.3f; moi.o1618 = 0.35f;
+				  g.c2b10b = true; g.c2b1a0 = 0.9f; Ent e; float a1[16] = {}; a1[0] = a1[5] = a1[10] = 1.0f; a1[12] = 10.0f; a1[13] = 20.0f; a1[14] = 3.0f;
+				  P::Contact k; VERIF(P::Tester(moi, g, a1, &e, &k, false, m) == 1 && m.j == "Sp-" && m.code == 0xf && k.entite == nullptr);
+				  VERIF(m.mcS[12] == 11.0f && m.mcS[13] == 22.0f && m.mcS[14] == (float)(3.0 - 0.02500000037252903) && m.mcS[10] == 1.0f);
+				  VERIF(m.sph[0].centre[2] == 0.4f && m.sph[0].rayon == 0.3f && m.sph[1].centre[2] == 1.5f && m.sph[1].rayon == 0.35f);
+				  // t = 1 − 0,25 = 0,75 : 10 − 1 × 0,75, 20 − 2 × 0,75, 3 − (−0,025) × 0,75
+				  VERIF(m.posee[0] == 9.25f && m.posee[1] == 18.5f && std::fabs(m.posee[2] - 3.01875f) < 1e-6f && moi.o18a5 && moi.o1898[0] == 0.6f && g.c2b10c == 0);
+				  // la seconde fois : la normale moyennée puis normée ; le joueur au +0x131c levé : f = 0,05 et 0xc2b10c à 1, sauf par FUN_00473cc0
+				  m.nS[0] = 0.0f; m.nS[2] = 0.8f; moi.type = 0xd; moi.o131c = 1; moi.o1470 = 1; m.j.clear();
+				  VERIF(P::Tester(moi, g, a1, &e, &k, false, m) == 1 && std::fabs(moi.o1898[0] - 1.0f) < 1e-6f && moi.o1898[2] == 0.0f && g.c2b10c == 0);
+				  VERIF(m.posee[0] == (float)(10.0f - (float)(1.0 * (float)((1.0 - (double)0.05f) - 0.25)))); 
+				  moi.o1470 = 0; moi.modele1d0 = 7; g.bf4330 = 7; P::Tester(moi, g, a1, &e, &k, false, m); VERIF(g.c2b10c == 0);
+				  g.bf4330 = 8; P::Tester(moi, g, a1, &e, &k, false, m); VERIF(g.c2b10c == 1); g.c2b10c = 0;
+				  // une normale trop droite (|z| au seuil) ou rien : 0, le piéton n'est pas reposé
+				  m.nS[2] = 0.9f; m.j.clear(); VERIF(P::Tester(moi, g, a1, &e, &k, false, m) == 0 && m.j == "S-");
+				  m.toucheS = false; m.j.clear(); VERIF(P::Tester(moi, g, a1, &e, &k, false, m) == 0 && m.j == "S"); g.c2b10b = false; }
+				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d), l'octet 0xc2b10b (le piéton reposé)\n");
 			}
 			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai
