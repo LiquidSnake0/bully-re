@@ -52,6 +52,9 @@ struct CContactPieton {
 		bool o1474 = false;             // +0x1474 : le déplacement de CPhysical (voir DeplacementPieton.h)
 		float vitesse[3] = {0, 0, 0};   // +0x124, +0x128, +0x12c
 		Contact c1864;                  // +0x1864 : un contact (le point en +0x1864, la référence en +0x1870, la normale en +0x1874)
+		uint32 o148c = 0;               // +0x148c
+		const void *o16c8 = nullptr;    // +0x16c8 : une entité
+		float position[3] = {0, 0, 0};  // la position (la ligne +0x30 de la matrice +0x14, sinon +4)
 	};
 	// Ce qu'elle lit des globales.
 	struct Globales {
@@ -75,6 +78,16 @@ struct CContactPieton {
 	// FUN_0045d270 (méthode d'une entité, lue à l'assembleur de 0x45d270 à 0x45d287, 24 octets) : vrai si son +0x28 ou son +0xac
 	// n'est pas nul.
 	static bool Methode45d270(uint32 o28, uint32 oac) { return o28 != 0 || oac != 0; }
+	// FUN_00414340(a, b) (cdecl, lue à l'assembleur de 0x414340 à 0x414356, 23 octets) : b, sauf s'il est strictement sous a (fcom,
+	// test ah,5, jp : l'égalité et le non-ordonné rendent b).
+	static float Max(float a, float b) { return b < a ? a : b; }
+	// FUN_0041a320(x, bas, haut) (cdecl, lue à l'assembleur de 0x41a320 à 0x41a345, 38 octets) : bas s'il est strictement au-dessus
+	// de x ; sinon haut s'il est strictement sous x ; sinon x (le non-ordonné rend x).
+	static float Borner(float x, float bas, float haut) {
+		if(bas > x) return bas;
+		if(haut < x) return haut;
+		return x;
+	}
 	// FUN_00473cc0 (méthode du piéton, lue à l'assembleur de 0x473cc0 à 0x473ce6, 39 octets) : vrai si son +0x1470 n'est pas nul, ou
 	// si le modèle (le mot court signé +0x10e) de l'entité +0x1d0 vaut le mot 0xbf4330 (le pointeur +0x1d0 est lu sans test du nul).
 	static bool Methode473cc0(const Etat &moi, const Globales &g) { return moi.o1470 != 0 || moi.modele1d0 == g.bf4330; }
@@ -212,13 +225,14 @@ struct CContactPieton {
 		return rendu;
 	}
 
-	// La réponse sans arg5 (de 0x47f4e5 à 0x47fb28), dans l'ordre : le contact de côté (ContactDeCote), puis la suite (0x47f6d9 à
-	// 0x47fb28, `m.ReponseSuite`, pas encore recréée). Rend faux quand la méthode rend tout de suite.
+	// La réponse sans arg5 (de 0x47f4e5 à 0x47fb28), dans l'ordre : le contact de côté (ContactDeCote), le déplacement (Deplacement,
+	// 0x47f6d9 à 0x47fa48), puis la suite (0x47fa48 à 0x47fb28, `m.ReponseSuite`, pas encore recréée). Rend faux quand la méthode rend tout de suite.
 	template<class E, class M>
 	static bool Reponse(Etat &moi, Globales &g, const float *arg1, E *e, Contact *contact, M &m) {
 		float n[3] = {contact->normale[0], contact->normale[1], contact->normale[2]};
 		ContactDeCote(moi, g, e, contact, n, m);
-		return m.ReponseSuite(e, contact);
+		Deplacement(moi, arg1, e, contact, m);
+		return m.ReponseSuite(e, contact, n);
 	}
 	// Le contact de côté (lu à l'assembleur de 0x47f4e5 à 0x47f6d9). La normale `n` est celle du contact, gardée à l'entrée.
 	// - Rien si le ballon prisonnier est actif (006838d0), si la méthode +0x7c de l'entité rend vrai, ou si l'entité n'est pas de
@@ -259,5 +273,60 @@ struct CContactPieton {
 			int16 ax = (int16)((int8)(uint8)k * 25);
 			m.Vibrer(0, 0x4b, (uint32)(uint16)ax);
 		}
+	}
+
+	// Le déplacement (lu à l'assembleur de 0x47f6d9 à 0x47fa48). « Tenu » : +0x148c n'est pas nul et l'entité est celle de +0x16c8.
+	// - Sans +0x1474 : 0047a5b0(contact, arg1) (méthode du piéton, 734 octets, non lue ; `m.Methode47a5b0`), et c'est tout.
+	// - Avec +0x1474 et tenu : A = la position de arg1, D = la position du piéton − A (FUN_00414a20) ; r = FUN_00414340(0, la fraction
+	//   du contact moins le double 0x900128 (0,1), arrondie en float) ; la position devient A + D × r (FUN_00412200, FUN_00412850,
+	//   posée par 0041ecd0). Et c'est tout.
+	// - Avec +0x1474, pas tenu : 0047a5b0(contact, arg1) si la fraction est strictement positive (fldz, fcomp, test ah,5, jp) ; puis :
+	//   · P : l'avant du piéton (FUN_00415350) ; si la vitesse +0x124 · avant (FUN_004144f0) est strictement positive (fcomp au réel
+	//     0x8ff1f0, 0, test ah,0x41, jne), P = −avant × le double 0x90d0b0 (1,2000000476837158, chaque produit arrondi en float) ;
+	//     sinon P = avant × le réel 0x900df8 (1,2 ; FUN_00412200). Puis P.z = le z du point du contact − celui du piéton.
+	//   · Avec +0x13a8 et la longueur de x et y de la vitesse (FUN_00424560) au plus le réel 0x90d0ac (0,19 ; test ah,0x41, jp :
+	//     strictement au-dessus ou non-ordonnée, non) : 0046b880(contact, &local, 1,1 (0x90cec8), 1,0, &P) (méthode du piéton,
+	//     646 octets, non lue ; `m.Methode46b880`), et c'est tout.
+	//   · Sinon 0046b880(contact, &local, 0,35 (0x90d0a8), 7,0 (0x900e14), &P) ; puis, si |z| de la normale du contact est
+	//     strictement sous le double 0x900db8 (0,2 ; test ah,5, jp) et que le carré de la vitesse (FUN_0040d9d0) est strictement
+	//     au-dessus du réel 0x90d0a4 (0,0005 ; test ah,0x41, jne) : V = (vx, vy, 0) ; Vn = V normé (FUN_00472bf0) ; s = FUN_0041a320(
+	//     (−Vn) · normale (FUN_004144f0), 0, le réel 0x90d0a0 (0,999)) ; la vitesse devient vitesse − (s × V (FUN_004121d0)) ×
+	//     le réel 0x911e30 (0,3 ; FUN_00412200), FUN_00414a20, posée par FUN_0041a2f0 (les trois mots en +0x124).
+	// `m` porte : Methode47a5b0(contact, arg1), Methode46b880(contact, local, a, b, P), Avant(sortie), PoserPosition(p).
+	template<class E, class M>
+	static void Deplacement(Etat &moi, const float *arg1, E *e, Contact *contact, M &m) {
+		bool tenu = moi.o148c != 0 && moi.o16c8 == (const void *)e;
+		if(!moi.o1474){ m.Methode47a5b0(contact, arg1); return; }
+		if(tenu){
+			const float a[3] = {arg1[12], arg1[13], arg1[14]};
+			float d[3], p[3];
+			for(int i = 0; i < 3; i++) d[i] = (float)(moi.position[i] - a[i]);
+			float r = Max(0.0f, (float)((double)contact->fraction - 0.10000000149011612));
+			for(int i = 0; i < 3; i++) p[i] = (float)(a[i] + (float)((double)d[i] * r));
+			m.PoserPosition(p);
+			return;
+		}
+		if(0.0f < contact->fraction) m.Methode47a5b0(contact, arg1);
+		float p[3] = {0.0f, 0.0f, 0.0f}, avant[3], local = 0.0f;
+		m.Avant(avant);
+		if(CCollisionBalayee::Scalaire(moi.vitesse, avant) > 0.0f)
+			for(int i = 0; i < 3; i++) p[i] = (float)((double)-avant[i] * 1.2000000476837158);
+		else
+			for(int i = 0; i < 3; i++) p[i] = (float)((double)avant[i] * 1.2000000476837158);
+		p[2] = (float)(contact->point[2] - moi.position[2]);
+		if(moi.o13a8 != 0){
+			float v2 = Longueur2D(moi.vitesse);
+			if(v2 < 0.1899999976158142f || v2 == 0.1899999976158142f){ m.Methode46b880(contact, &local, 1.100000023841858f, 1.0f, p); return; }
+		}
+		m.Methode46b880(contact, &local, 0.3499999940395355f, 7.0f, p);
+		if(!(std::fabs(contact->normale[2]) < 0.20000000298023224)) return;
+		if(!(Carre(moi.vitesse) > 0.0005000000237487257f)) return;
+		float v[3] = {moi.vitesse[0], moi.vitesse[1], 0.0f}, vn[3], mvn[3], sv[3];
+		for(int i = 0; i < 3; i++) vn[i] = v[i];
+		CCollisionBalayee::Normaliser(vn);
+		for(int i = 0; i < 3; i++) mvn[i] = -vn[i];
+		float sc = Borner(CCollisionBalayee::Scalaire(mvn, contact->normale), 0.0f, 0.9990000128746033f);
+		for(int i = 0; i < 3; i++) sv[i] = (float)((double)v[i] * sc);
+		for(int i = 0; i < 3; i++) moi.vitesse[i] = (float)(moi.vitesse[i] - (float)((double)sv[i] * 0.30000001192092896f));
 	}
 };
