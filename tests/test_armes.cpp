@@ -8,6 +8,7 @@
 #include "../src/peds/Sonde.h"
 #include "../src/peds/ContactPieton.h"
 #include "../src/entities/Poussee.h"
+#include "../src/peds/PietonTouche.h"
 #include "../src/peds/SpheresPieton.h"
 #include "../src/core/Manette.h"
 #include <cmath>
@@ -1124,6 +1125,37 @@ main(void)
 				{ M m; m.m14 = true; Q::Etat s = etat(); s.centre[0] = 0.1f; s.centre[1] = 0.2f; s.centre[2] = 0.3f; float f[3] = {-1.0f, 0.02f, 0.0f};
 				  Q::Force(s, f, m); VERIF(s.vitesse[0] == 0.5f && s.vitesse[1] == 0.01f && s.centre[0] == 0.1f && s.centre[1] == 0.2f && s.centre[2] == 0.3f); }
 				printf("  la poussée d'un CPhysical par un contact (FUN_0046b880) : l'impulsion, la force (FUN_0046a690), le couple (FUN_0046a800)\n");
+			}
+			{
+				// un piéton touché par un autre (FUN_0047c980) : les drapeaux, 004853e0, le ballon, le stimulus, 0047c6d0, l'événement, le cri
+				typedef CPietonTouche T;
+				struct M { std::string j; bool r48 = false, r4748 = false, chien = false, r4853 = false, ballon = false, cri = false, a = false, femme = false;
+				  int stim = 0; const void *ex = nullptr, *ey = nullptr; std::string nom; const float *pos = nullptr;
+				  bool Composant48f9f0(const void *){ j += "a"; return r48; } bool Methode4748e0(const void *){ j += "b"; return r4748; }
+				  bool Chien(const void *){ j += "c"; return chien; } bool Methode4853e0(const void *){ j += "d"; return r4853; }
+				  bool Ballon(){ j += "B"; return ballon; } int Stimulus(const void *, int t, int n){ j += "s"; return t == 0x12 && n == -1 ? stim : 9; }
+				  void CreerStimulus(int t, const void *, const void *, int z, float u, float v){ j += (t == 0x12 && z == 0 && u == -1.0f && v == -1.0f) ? "S" : "?"; }
+				  void Methode47c6d0(const void *, const void *, bool *c, bool *aa, bool *f){ j += "6"; *c = *c || cri; *aa = *aa || a; *f = *f || femme; }
+				  void Evenement(const void *x, const void *y){ j += "E"; ex = x; ey = y; }
+				  uint32 Son(const char *n){ j += "V"; nom = n; return 77; } void Jouer(uint32 s, const float *p){ j += s == 77 ? "J" : "?"; pos = p; } };
+				int x1 = 0, x2 = 0;
+				T::Globales g; g.bf42dc = 50; g.bf42d8 = 60;
+				T::Pieton moi, o; moi.id = &x1; o.id = &x2; moi.o14d0 = o.o14d0 = 1; moi.modele = 10; o.modele = 11; moi.position[0] = 1.0f; o.position[0] = 2.0f;
+				{ M m; T::Toucher(moi, (const T::Pieton *)nullptr, g, m); VERIF(m.j.empty()); }
+				{ M m; T::Toucher(moi, &o, g, m); VERIF(m.j == "abcc66"); }                    // A sans drapeau : la suite
+				{ M m; T::Pieton p = o; p.o14d0 = 0; T::Toucher(moi, &p, g, m); VERIF(m.j == "abccdB"); }   // sans A : 004853e0 puis le ballon
+				{ M m; m.r4853 = true; T::Pieton p = o; p.o14d0 = 0; T::Toucher(moi, &p, g, m); VERIF(m.j == "abccd66"); }
+				{ M m; T::Pieton p = o; p.modele = 50; T::Toucher(moi, &p, g, m); VERIF(m.j == "abdB"); }   // le rat : pas de test du chien
+				{ M m; T::Pieton p = o; p.o1348 = 1; m.ballon = true; T::Toucher(moi, &p, g, m); VERIF(m.j == "abccdB66"); }
+				{ M m; T::Pieton p = o; p.type = 3; p.o1570 = 2; T::Toucher(moi, &p, g, m); VERIF(m.j == "abccdB"); }   // g
+				{ M m; T::Pieton p = o; p.type = 0xd; p.o1570 = 2; T::Toucher(moi, &p, g, m); VERIF(m.j == "abcc66"); }   // le joueur : pas g
+				{ M m; T::Pieton p = o, q = moi; p.o153c = q.o153c = 1; m.ballon = true; T::Toucher(q, &p, g, m); VERIF(m.j == "abccB66"); }   // k : le ballon seul
+				{ M m; T::Globales h = g; h.c2c1a0 = true; T::Toucher(moi, &o, h, m); VERIF(m.j == "abccsS66"); m.j.clear(); m.stim = 1; T::Toucher(moi, &o, h, m); VERIF(m.j == "abccs66"); }
+				{ M m; m.a = true; T::Toucher(moi, &o, g, m); VERIF(m.j == "abcc66E" && m.ex == &x2 && m.ey == &x1); }
+				{ M m; m.a = true; T::Pieton p = o; p.type = 0xd; T::Toucher(moi, &p, g, m); VERIF(m.ex == &x1 && m.ey == &x2); }
+				{ M m; m.cri = true; T::Toucher(moi, &o, g, m); VERIF(m.j == "abcc66VJ" && m.nom == "MaleHitVox" && m.pos == o.position); }
+				{ M m; m.cri = true; m.femme = true; T::Pieton p = o; p.type = 0xd; T::Toucher(moi, &p, g, m); VERIF(m.nom == "FemaleHitVox" && m.pos == moi.position); }
+				printf("  un piéton touché par un autre (FUN_0047c980) : les drapeaux, 004853e0, le ballon, le stimulus 0x12, 0047c6d0, l'événement, le cri\n");
 			}
 			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai

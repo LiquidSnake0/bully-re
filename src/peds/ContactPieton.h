@@ -4,9 +4,9 @@
 // du balayage d'un CPhysical (CVolProjectile::ContactBalaye, src/objects/Projectiles.h). Elle est lue en entier à l'assembleur
 // (de 0x47ef50 à 0x47fda5) et recréée ici par morceaux, dans l'ordre de l'assembleur : Tester (l'entrée), SansPietons (l'octet
 // 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle passent par `m` : non
-// lues, 0047c980, 00738530, 00569c70, 004ce410, 00429350 (par 004786d0) et la pose de la position (0041c390) ; lue, FUN_0046b880
-// (CPousseePhysique::Pousser, src/entities/Poussee.h : l'état physique du piéton n'est pas dans Etat). Elle n'est pas encore
-// branchée dans l'outil.
+// lues, 00738530, 00569c70, 004ce410, 00429350 (par 004786d0) et la pose de la position (0041c390) ; lues, FUN_0046b880
+// (CPousseePhysique::Pousser, src/entities/Poussee.h : l'état physique du piéton n'est pas dans Etat) et FUN_0047c980
+// (CPietonTouche::Toucher, src/peds/PietonTouche.h). Elle n'est pas encore branchée dans l'outil.
 #pragma once
 #include "../objects/Projectiles.h"
 #include "../collision/Balayes.h"
@@ -134,8 +134,8 @@ struct CContactPieton {
 	//   l'entité rend vrai et que le +0x1554 du piéton est nul, sinon 0xf.
 	// - Le test général (FUN_0056c770) : m1 = arg1, m2 = la matrice redressée du piéton, son modèle, m4 = m5 = la matrice de
 	//   l'entité, son modèle, le contact, a8, trois faux, a12 = 1, le code, les octets, a15 = 1.
-	// - Rien : la fin (0x47fb72) avec `touche` faux. Touché : le mot rendu passe à 1 ; un piéton touché passe par 0047c980
-	//   (non lue, méthode du piéton, avec l'entité ; `m.PietonTouche`) ; la référence +0xc du contact passe à l'entité (si elle
+	// - Rien : la fin (0x47fb72) avec `touche` faux. Touché : le mot rendu passe à 1 ; un piéton touché passe par FUN_0047c980
+	//   (méthode du piéton, avec l'entité ; CPietonTouche::Toucher, src/peds/PietonTouche.h ; `m.PietonTouche`) ; la référence +0xc du contact passe à l'entité (si elle
 	//   change : l'ancienne, non nulle, déliée par 00465690, la nouvelle posée puis liée par 00465680, sans test du nul) ; la paire
 	//   du contact (FUN_0046b720, méthode du piéton, avec l'entité, le contact et 0,0 ; `m.Paire`). La normale du contact (+0x10)
 	//   est gardée.

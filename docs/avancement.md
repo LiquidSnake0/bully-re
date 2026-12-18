@@ -5,15 +5,15 @@ Combien des fonctions de `bully.exe` le dépôt a recréées. Généré par
 
 | | Fonctions | % du nombre | Octets de code | % du code |
 |---|---:|---:|---:|---:|
-| **Recréées** (citées dans `src/`) | 1 452 | 7,0 % | 426 421 | **9,5 %** |
-| Comprises (code, docs, outils, noms) | 2 371 | 11,4 % | 626 629 | 14,0 % |
+| **Recréées** (citées dans `src/`) | 1 453 | 7,0 % | 427 121 | **9,5 %** |
+| Comprises (code, docs, outils, noms) | 2 372 | 11,4 % | 627 329 | 14,0 % |
 | Total de l'exe | 20 819 | 100 % | 4 480 993 | 100 % |
 
 ## Par sous-système (fonctions citées dans `src/`)
 
 | Dossier | Fonctions | Octets |
 |---|---:|---:|
-| `src/peds` | 602 | 155 294 |
+| `src/peds` | 604 | 156 034 |
 | `src/core` | 468 | 139 497 |
 | `src/objects` | 241 | 85 178 |
 | `src/collision` | 63 | 32 051 |
