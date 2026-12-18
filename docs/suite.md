@@ -147,8 +147,10 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             0. **le prochain chantier : la méthode +0xa4 de CPed, 0047ef50 (d), pour brancher la sonde**, puis les points
-                suivants. **Faits le 16.12 (séance 1)** (voir « Fait ») : la prise de 1_02 par les boutons (b : ed23dfa, 150d4d1,
+             0. **le prochain chantier : brancher la sonde d'un piéton dans l'outil (d)**, puis les points suivants. **Fait le
+                18.12 (séance 1)** (voir « Fait ») : la méthode +0xa4 de CPed, FUN_0047ef50, recréée en entier
+                (src/peds/ContactPieton.h ; 04f6d52, 2c0d745, cce50f5, 52fa757, 8f4d0ad, a056784), et FUN_0047a5b0, la réponse
+                qu'elle donne à la plupart des piétons (98293b1). **Faits le 16.12 (séance 1)** : la prise de 1_02 par les boutons (b : ed23dfa, 150d4d1,
                 bb86c92, a460551) et la condition AIIsPlaying (77b25b3). Faits le 15.12 (séance 2) : la piste Collision avant la
                 méthode du coup (6cd65dc), la sonde 0047fdb0 et ses deux parcours (d, 8196e49, f3236e7, 5e6899d), le glissement
                 sur une pente (point 4, ebb842f), la phase à quatre tronçons (point 2 de la piste Locomotion, 32985d8). Faits le
@@ -215,10 +217,22 @@ chantier. Un point fini passe en bas, avec son commit.
                    +0x100 = 2, +0x104 = 0,4) ; FUN_00476c20 est recréée (SauteOuGrimpe). **La sonde est recréée le 15.12 (séance
                    2)** : FUN_0047fdb0 (`CSondePieton::Sonder`), FUN_0047ab70 (`SondeProches`, le tableau +0x1588 compté par
                    +0x15f4) et FUN_0047af60 (`SondeSecteurs`, les listes de rang 1 à 3 des secteurs +0x178), src/peds/Sonde.h,
-                   test_armes ; non branchée. Pour la brancher il manque, dans l'ordre : **la méthode +0xa4 de CPed**, le test
-                   d'un piéton contre une entité (0047ef50, l'emplacement 41 de la table 0x90d0d4, 3 672 octets, non lue : c'est
-                   la plus grosse pièce) ; le tableau +0x1588 et les secteurs +0x178 d'un piéton dans l'outil (l'outil a les
-                   objets et les piétons, pas les secteurs) ; les arguments que 00481f20 passe en 0x48294e (arg1, le centre, le
+                   test_armes ; non branchée. **La méthode +0xa4 de CPed est faite le 18.12** (FUN_0047ef50,
+                   `CContactPieton::Tester`, src/peds/ContactPieton.h, test_armes ; son en-tête dit les morceaux, dans l'ordre
+                   de l'assembleur : Tester, SansPietons, Reponse = ContactDeCote + Deplacement + NormaleEtCompteurs, Fin ; et
+                   FUN_0047a5b0, `Repousser`). 00481f20 l'appelle par la sonde en 0x48294e avec arg5 = 0 (« push 0x0 » en
+                   0x48292e) : toute la réponse joue. Ce qu'elle appelle sans que ce soit lu, par `m` : **0046b880** (646
+                   octets, la poussée avec +0x1474 : 0,35 et 7,0, ou 1,1 et 1,0 en marche lente le long d'un mur pris),
+                   **0047c980** (700 octets, un piéton touché), 00569c70 (661 octets, la fin du joueur, avec le modèle 0xcf3124,
+                   &0xc2b150 et &0xa3393c), 00738530 (123 octets, supposé la vibration), 004ce410 (par 004c0d70, un véhicule
+                   au +0x46c de 1), 00429350 (par 004786d0). Non suivis par l'outil : les modèles 0xcf3124 (le joueur : son
+                   +0x20 et quatre réels réglés par la fin) et 0xcf3128 (deux sphères posées par l'octet 0xc2b10b) ; les
+                   globales 0xc2b109, 0xc2b10b, 0xc2b1a0, 0xc2b1a4, 0xc2b10c, 0xc2b114, 0xc2b118 (qui les pose, non cherché ;
+                   0xc2b10c et 0xc2b1a4 sont celles du glissement sur une pente, FUN_0047a130) ; le contact +0x1864 du
+                   piéton et ses lecteurs (+0x13a8), les normales +0x188c et +0x1898. Pour brancher la sonde il manque
+                   encore, dans l'ordre : le tableau +0x1588 et les secteurs +0x178 d'un piéton dans l'outil (l'outil a les
+                   objets et les piétons, pas les secteurs) ; l'état CContactPieton::Etat tiré du piéton de l'outil
+                   (position, vitesse +0x124, +0x1474, +0x1310…) et la pose de la position (0041c390) ; les arguments que 00481f20 passe en 0x48294e (arg1, le centre, le
                    rayon) et la seconde sonde de 0x482a15 (elle part du z plus la méthode +0x70 du piéton fois le double
                    0x90cee0) ; +0x1324, posé à 1 en 0x483103 (après « test +0x1e24, 1 » en 0x4830fc), à 0 en 0x4830e2 et
                    0x4830f0 ; +0x18b0. Lu en passant : 005ebb10 (sur 0xd13730) est la recherche d'une entité dans la table des
@@ -545,6 +559,19 @@ chantier. Un point fini passe en bas, avec son commit.
      cookies du compte, rien à voir avec la rétro-ingénierie).
 
 ## Fait
+
+- La méthode +0xa4 de CPed, le test d'un piéton contre une entité (18.12, séance 1 ; 04f6d52, 2c0d745, cce50f5, 52fa757,
+  8f4d0ad, a056784, 98293b1). FUN_0047ef50 (3 672 octets) lue en entier à l'assembleur et recréée par morceaux dans
+  src/peds/ContactPieton.h (`CContactPieton`) : **l'entrée** (Tester : la matrice du piéton redressée sur (0, 0, 1) par
+  FUN_004134b0, les deux modèles dont 0xcf3124 pour le joueur, le code 10 ou 0xf, le test général FUN_0056c770, la référence
+  du contact, arg5 qui pose +0x130c et +0x130d) ; **l'octet 0xc2b10b** (SansPietons : le modèle à deux sphères 0xcf3128, le
+  piéton reposé, la normale +0x1898 ; FUN_00473cc0) ; **le contact de côté** (ContactDeCote : le contact +0x1864, +0x13a8,
+  +0x7c, la vibration du joueur ; FUN_00424560, FUN_0040d9d0, FUN_0045d270) ; **le déplacement** (Deplacement : le piéton
+  tenu par +0x148c et +0x16c8 ramené vers arg1, 0046b880 deux fois, la vitesse le long d'un mur ; FUN_00414340,
+  FUN_0041a320, FUN_004121d0, FUN_0041a2f0) ; **la normale +0x188c et les compteurs** 0xc2b10c, 0xc2b114 (NormaleEtCompteurs) ;
+  **la fin du joueur** (Fin : le modèle 0xcf3124 réglé par le rang de la sphère, la matrice de la marche, 00569c70 ;
+  FUN_0041a420, FUN_00412880) ; et **FUN_0047a5b0** (Repousser : P − n (n · D(1 − f)) + 0,02 n, l'écart d'un piéton proche,
+  0xc2b118). Tout se voit dans test_armes ; rien n'est branché dans l'outil, les temps des missions ne changent pas.
 
 - La prise de 1_02 par les boutons : la garde « Controller », la piste JointDriver, la condition des sphères, les PlayOnTarget
   des nœuds exécutés et l'octet +0x217 ; la condition AIIsPlaying (16.12, séance 1 ; ed23dfa, 150d4d1, bb86c92, a460551,

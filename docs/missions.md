@@ -1140,3 +1140,9 @@ temps bougent par les stat à octet +9 maintenant jugées pour les piétons de l
 exécutés et l'octet +0x217 de la Collision (a460551). Les temps : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s
 (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à 182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, toutes réussies,
 le joueur ne mourant dans aucune.
+
+Le 18.12 (séance 1), aucune commande ne change : la méthode +0xa4 de CPed (FUN_0047ef50) et FUN_0047a5b0 sont recréées dans
+src/peds/ContactPieton.h mais pas encore branchées dans l'outil (docs/suite.md, point 0 d). Les temps, mesurés à chacun des
+sept commits de moteur, ne bougent pas : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s),
+`1_04` à 60,92 s, `1_05` à 182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, toutes réussies, le joueur ne mourant dans
+aucune.

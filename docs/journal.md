@@ -2404,3 +2404,37 @@ est lourd (la lecture de quatre pièces à l'assembleur et une dizaine d'essais 
   (146,32 s ; aux briques 147,97 s, 148,17 s), `1_04` à 60,92 s (61,25 s), `1_05` à 182,00 s (180,44 s), `1_06_01` à 61,81 s
   et `1_07` à 150,97 s (152,13 s), réussies à chaque commit, 0 mort du joueur.
 - **Bilan** : 1 436 fonctions recréées (9,4 % du code), 2 356 comprises (13,8 %).
+
+## 18.12.2026, séance 1 (de 19 h 07 à 19 h 35)
+
+Le chantier : le point 0 de « Suite, dans l'ordre » de `docs/suite.md`, son point d : la méthode +0xa4 de CPed (0047ef50,
+3 672 octets), la pièce qui manquait pour brancher la sonde des piétons. **Elle est recréée en entier**, lue à l'assembleur
+de 0x47ef50 à 0x47fda5, en six morceaux (src/peds/ContactPieton.h), avec FUN_0047a5b0, la réponse qu'elle donne à la plupart
+des piétons. Sept commits de moteur et celui-ci (le message de lancement en permettait huit) ; la sonde n'est pas encore
+branchée dans l'outil : il lui manque les secteurs +0x178 et le tableau +0x1588 des piétons (docs/suite.md).
+
+- **L'entrée** (04f6d52) : les deux matrices (FUN_004128c0, FUN_004134b0), les deux modèles, le test général, arg5 (+0x130c,
+  +0x130d, les octets du glissement sur une pente).
+- **L'octet 0xc2b10b** (2c0d745) : le modèle à deux sphères 0xcf3128, le piéton reposé, la normale +0x1898 ; FUN_00473cc0.
+- **Le contact de côté** (cce50f5) : le contact +0x1864, +0x13a8, +0x7c, la vibration ; FUN_00424560, FUN_0040d9d0,
+  FUN_0045d270.
+- **Le déplacement** (52fa757) : le piéton tenu ramené vers arg1, 0046b880, la vitesse le long d'un mur ; FUN_00414340,
+  FUN_0041a320, FUN_004121d0, FUN_0041a2f0.
+- **La normale +0x188c et les compteurs** 0xc2b10c, 0xc2b114 (8f4d0ad) ; **la fin du joueur** (a056784 : 00569c70 sur la
+  matrice de la marche ; FUN_0041a420, FUN_00412880) ; **FUN_0047a5b0** (98293b1 : P − n (n · D(1 − f)) + 0,02 n).
+- **Mes erreurs** : (1) le message de 04f6d52 dit le code 10 « sphères et triangles » : 10 = 2 | 8, ce sont les boîtes et
+  les triangles (le bit 1 est le test sphère contre sphère) ; le code n'est pas touché ; (2) 04f6d52 écrit déjà FUN_0047ef50
+  dans l'en-tête alors que la méthode n'était recréée qu'en partie : le compte prenait 0047ef50 cinq commits trop tôt (elle
+  est entière à a056784) ; (3) 04f6d52 et 2c0d745 ont laissé docs/avancement.md au compte de main (1 436), régénéré par
+  cce50f5 ; les README, eux, étaient justes ; (4) plusieurs essais de test_armes à refaire : une matrice locale lue par
+  pointeur après le retour (copiée depuis), le mot 0xc2b10c qui passait d'un essai au suivant, une attente fausse sur
+  l'écart d'un piéton proche dans Repousser (tout D est décalé, pas la moitié) ; (5) dans le premier jet de ContactDeCote,
+  la vitesse non ordonnée faisait prendre le contact : corrigé avant le commit (test ah,1, jne : pas de prise).
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque commit : 1 438, 1 439, 1 442, 1 445,
+  1 445, 1 447, 1 448.
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; l'index lu par Python ; `verif.sh` et
+  `pe.py` copiés du dossier de la séance 2026-12-16a (la vérification complète, 52 s), `cherche.sh` écrit dans le dossier
+  de la séance. Aucun stash. REA amont : pas demandé.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à
+  182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, inchangés, réussies à chaque commit, 0 mort du joueur.
+- **Bilan** : 1 448 fonctions recréées (9,5 % du code), 2 367 comprises (14,0 %).
