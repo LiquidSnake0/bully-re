@@ -4,7 +4,7 @@
 // du balayage d'un CPhysical (CVolProjectile::ContactBalaye, src/objects/Projectiles.h). Elle est lue en entier à l'assembleur
 // (de 0x47ef50 à 0x47fda5) et recréée ici par morceaux, dans l'ordre de l'assembleur : Tester (l'entrée), SansPietons (l'octet
 // 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle sans qu'elles soient
-// lues passent par `m` : 0047c980, 0047a5b0, 0046b880, 00738530, 00569c70, 004ce410, 00429350 (par 004786d0), et la pose de la
+// lues passent par `m` : 0047c980, 0046b880, 00738530, 00569c70, 004ce410, 00429350 (par 004786d0), et la pose de la
 // position (0041c390). Elle n'est pas encore branchée dans l'outil.
 #pragma once
 #include "../objects/Projectiles.h"
@@ -60,6 +60,7 @@ struct CContactPieton {
 		float position[3] = {0, 0, 0};  // la position (la ligne +0x30 de la matrice +0x14, sinon +4)
 		bool o18a4 = false;             // +0x18a4 : +0x188c a déjà une normale
 		float o188c[3] = {0, 0, 0};     // +0x188c, +0x1890, +0x1894 : la normale gardée des contacts
+		uint32 o1318 = 0;               // +0x1318
 	};
 	// Ce qu'elle lit des globales.
 	struct Globales {
@@ -72,6 +73,8 @@ struct CContactPieton {
 		bool ballon = false;            // FUN_006838d0, le ballon prisonnier actif (CVolProjectile::BallonActif)
 		uint32 c2b114 = 0;              // le mot 0xc2b114, un compteur
 		float cf3110 = 0.0f, cf310c = 0.0f, cf311c = 0.0f;   // les réels 0xcf3110, 0xcf310c, 0xcf311c (0xcf311c : 0,35, écrit en 0x571500)
+		uint32 a339c8 = 1;              // le mot 0xa339c8 (1 dans le fichier)
+		const void *c2b118 = nullptr;   // le mot 0xc2b118 : le dernier piéton qui a écarté celui-ci
 	};
 	// FUN_0041a420(sortie, a, b) (cdecl, lue à l'assembleur de 0x41a420 à 0x41a45a, 59 octets) : le produit vectoriel a × b, chaque
 	// composante arrondie en float.
@@ -245,7 +248,7 @@ struct CContactPieton {
 	static bool Reponse(Etat &moi, Globales &g, const float *arg1, E *e, Contact *contact, M &m) {
 		float n[3] = {contact->normale[0], contact->normale[1], contact->normale[2]};
 		ContactDeCote(moi, g, e, contact, n, m);
-		Deplacement(moi, arg1, e, contact, m);
+		Deplacement(moi, g, arg1, e, contact, m);
 		return NormaleEtCompteurs(moi, g, n);
 	}
 	// Le contact de côté (lu à l'assembleur de 0x47f4e5 à 0x47f6d9). La normale `n` est celle du contact, gardée à l'entrée.
@@ -290,11 +293,11 @@ struct CContactPieton {
 	}
 
 	// Le déplacement (lu à l'assembleur de 0x47f6d9 à 0x47fa48). « Tenu » : +0x148c n'est pas nul et l'entité est celle de +0x16c8.
-	// - Sans +0x1474 : 0047a5b0(contact, arg1) (méthode du piéton, 734 octets, non lue ; `m.Methode47a5b0`), et c'est tout.
+	// - Sans +0x1474 : FUN_0047a5b0(contact, arg1) (Repousser, plus bas), et c'est tout.
 	// - Avec +0x1474 et tenu : A = la position de arg1, D = la position du piéton − A (FUN_00414a20) ; r = FUN_00414340(0, la fraction
 	//   du contact moins le double 0x900128 (0,1), arrondie en float) ; la position devient A + D × r (FUN_00412200, FUN_00412850,
 	//   posée par 0041ecd0). Et c'est tout.
-	// - Avec +0x1474, pas tenu : 0047a5b0(contact, arg1) si la fraction est strictement positive (fldz, fcomp, test ah,5, jp) ; puis :
+	// - Avec +0x1474, pas tenu : FUN_0047a5b0(contact, arg1) si la fraction est strictement positive (fldz, fcomp, test ah,5, jp) ; puis :
 	//   · P : l'avant du piéton (FUN_00415350) ; si la vitesse +0x124 · avant (FUN_004144f0) est strictement positive (fcomp au réel
 	//     0x8ff1f0, 0, test ah,0x41, jne), P = −avant × le double 0x90d0b0 (1,2000000476837158, chaque produit arrondi en float) ;
 	//     sinon P = avant × le réel 0x900df8 (1,2 ; FUN_00412200). Puis P.z = le z du point du contact − celui du piéton.
@@ -306,11 +309,11 @@ struct CContactPieton {
 	//     au-dessus du réel 0x90d0a4 (0,0005 ; test ah,0x41, jne) : V = (vx, vy, 0) ; Vn = V normé (FUN_00472bf0) ; s = FUN_0041a320(
 	//     (−Vn) · normale (FUN_004144f0), 0, le réel 0x90d0a0 (0,999)) ; la vitesse devient vitesse − (s × V (FUN_004121d0)) ×
 	//     le réel 0x911e30 (0,3 ; FUN_00412200), FUN_00414a20, posée par FUN_0041a2f0 (les trois mots en +0x124).
-	// `m` porte : Methode47a5b0(contact, arg1), Methode46b880(contact, local, a, b, P), Avant(sortie), PoserPosition(p).
+	// `m` porte : Methode46b880(contact, local, a, b, P), Avant(sortie), PoserPosition(p), et ce que Repousser lit.
 	template<class E, class M>
-	static void Deplacement(Etat &moi, const float *arg1, E *e, Contact *contact, M &m) {
+	static void Deplacement(Etat &moi, Globales &g, const float *arg1, E *e, Contact *contact, M &m) {
 		bool tenu = moi.o148c != 0 && moi.o16c8 == (const void *)e;
-		if(!moi.o1474){ m.Methode47a5b0(contact, arg1); return; }
+		if(!moi.o1474){ Repousser(moi, g, contact, arg1, m); return; }
 		if(tenu){
 			const float a[3] = {arg1[12], arg1[13], arg1[14]};
 			float d[3], p[3];
@@ -320,7 +323,7 @@ struct CContactPieton {
 			m.PoserPosition(p);
 			return;
 		}
-		if(0.0f < contact->fraction) m.Methode47a5b0(contact, arg1);
+		if(0.0f < contact->fraction) Repousser(moi, g, contact, arg1, m);
 		float p[3] = {0.0f, 0.0f, 0.0f}, avant[3], local = 0.0f;
 		m.Avant(avant);
 		if(CCollisionBalayee::Scalaire(moi.vitesse, avant) > 0.0f)
@@ -401,5 +404,54 @@ struct CContactPieton {
 		for(int i = 0; i < 4; i++) mat[12 + i] = arg1[12 + i];
 		m.Test569c70(mat, me, modeleJoueurB);
 		m.OctetCf3124(0);
+	}
+
+	// FUN_0047a5b0(contact, arg1) (méthode du piéton, lue à l'assembleur de 0x47a5b0 à 0x47a88b, 734 octets, ret 8) : le piéton
+	// reposé hors de l'entité touchée. A = la position de arg1, P = celle du piéton (la matrice +0x14 + 0x30, sinon +4).
+	// - D = P − A (FUN_00414a20) ; f = la fraction du contact moins le double 0x90c740 (0,005), arrondie en float ; E = D × f.
+	// - Le mot 0xa339c8 non nul (1 dans le fichier), +0x1318 non nul et l'entité du contact (+0xc) un piéton (+0x108 & 7 == 3) :
+	//   W = P − sa position, W.z = 0 ; L = la racine (0085c4d0) de |x² + y² + 0| arrondie en float ; r = le réel 0xcf311c. Si
+	//   r × le double 0x905408 (0,75) est strictement au-dessus de L (fcomp, test ah,0x41, jne) : D += (r × le double 0x900498
+	//   (0,25), arrondi) × W normé (FUN_00472bf0), et le mot 0xc2b118 reçoit ce piéton.
+	// - G = D − E ; t = (−G) · normale du contact ((y + x) + z, arrondi en float), t2 = t + le double 0x90bff8 (0,02), arrondi ;
+	//   K = normale × t2. La nouvelle position : (A + E) + (G + K) (FUN_00412850 trois fois, chaque somme arrondie).
+	// - Le joueur (+0x1310 = 0xd), l'octet 0xc2b109 levé, le réel 0xc2b1a4 strictement au-dessus du z de la normale (fcompp, test
+	//   ah,0x41) et FUN_00476c20 fausse (SauteOuGrimpe, Nage.h ; `m.SauteOuGrimpe`) : le z de la position reste celui de arg1.
+	// - Posée par 0041c390 (`m.PoserPosition`).
+	// Sans le cas du piéton, la somme vaut P − n (n · D') + 0,02 n, avec D' = D × (1 − f) : la part du déplacement d'après la
+	// fraction ôtée le long de la normale, et 0,02 de plus le long d'elle (supposé : le piéton glisse le long de l'entité).
+	// `m` porte : EstPieton(entité), PositionEntite(entité, sortie), SauteOuGrimpe(), PoserPosition(p).
+	template<class M>
+	static void Repousser(Etat &moi, Globales &g, const Contact *contact, const float *arg1, M &m) {
+		const float a[3] = {arg1[12], arg1[13], arg1[14]};
+		float d[3], e[3], gg[3], k[3], ae[3], gk[3], p[3];
+		for(int i = 0; i < 3; i++) d[i] = (float)(moi.position[i] - a[i]);
+		float f = (float)((double)contact->fraction - 0.004999999888241291);
+		for(int i = 0; i < 3; i++) e[i] = (float)((double)d[i] * f);
+		const void *ent = contact->entite;
+		if(g.a339c8 != 0 && moi.o1318 != 0 && m.EstPieton(ent)){
+			float q[3], w[3];
+			m.PositionEntite(ent, q);
+			for(int i = 0; i < 3; i++) w[i] = (float)(moi.position[i] - q[i]);
+			w[2] = 0.0f;
+			float n2 = (float)(((double)w[0] * w[0] + (double)w[1] * w[1]) + 0.0);
+			float l = (float)std::sqrt((double)std::fabs(n2));
+			float r = g.cf311c;
+			if((double)r * 0.75 > (double)l){
+				float s = (float)((double)r * 0.25);
+				float wn[3] = {w[0], w[1], w[2]};
+				CCollisionBalayee::Normaliser(wn);
+				for(int i = 0; i < 3; i++) d[i] = (float)((float)((double)wn[i] * s) + d[i]);
+				g.c2b118 = ent;
+			}
+		}
+		for(int i = 0; i < 3; i++) gg[i] = (float)(d[i] - e[i]);
+		const float *n = contact->normale;
+		float t = (float)(((double)n[1] * -gg[1] + (double)-gg[0] * n[0]) + (double)n[2] * -gg[2]);
+		float t2 = (float)((double)t + 0.019999999552965164);
+		for(int i = 0; i < 3; i++) k[i] = (float)((double)n[i] * t2);
+		for(int i = 0; i < 3; i++){ gk[i] = (float)(gg[i] + k[i]); ae[i] = (float)(a[i] + e[i]); p[i] = (float)(ae[i] + gk[i]); }
+		if(moi.type == 0xd && g.c2b109 && g.c2b1a4 > n[2] && !m.SauteOuGrimpe()) p[2] = a[2];
+		m.PoserPosition(p);
 	}
 };
