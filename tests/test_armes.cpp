@@ -6,6 +6,7 @@
 #include "../src/peds/Armes.h"
 #include "../src/objects/Projectiles.h"
 #include "../src/peds/Sonde.h"
+#include "../src/peds/ContactPieton.h"
 #include "../src/peds/SpheresPieton.h"
 #include "../src/core/Manette.h"
 #include <cmath>
@@ -909,6 +910,60 @@ main(void)
 				{ Monde m; m.parListes = true; V::ContactBalaye k; k.fraction = 0.5f;
 				  VERIF(S::Sonder(&moi, 7, centre, 1.0f, &k, true, m) && m.j == "aBbBeBfB" && k.fraction == 0.4f); }
 				printf("  la sonde d'un piéton (FUN_0047fdb0) : les proches puis les secteurs (0,30), ou les listes 0 à 3 par secteur (0,20)\n");
+			}
+			{
+				// la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général et arg5, sur un monde d'essai
+				typedef CContactPieton P;
+				struct Ent { uint8 o108 = 1; int32 type = 0; uint32 o13f4 = 0, o46c = 0; bool m14 = false; };
+				struct Monde {
+					float mp[16], me[16]; std::string j; bool touche = true, reponse = true, a8 = false, jcp = false, mjb = false;
+					uint8 code = 0; const float *m2 = nullptr, *m4 = nullptr; float nz = 0.3f; uint8 o0 = 0, o1 = 0, o2 = 1; int finVue = -1;
+					Monde(){ for(int i = 0; i < 16; i++){ mp[i] = 0; me[i] = 0; }
+					         mp[0] = 0.8f; mp[1] = 0.6f; mp[4] = -0.6f; mp[5] = 0.8f; mp[6] = 0.1f; mp[10] = 1; mp[12] = 5; mp[13] = 6; mp[14] = 7;
+					         me[0] = me[5] = me[10] = 1; me[12] = 9; }
+					const float *MatricePieton(){ return mp; } const float *MatriceEntite(Ent *){ return me; }
+					int SansPietons(const float *, Ent *, bool mjb2){ j += "S"; mjb = mjb2; return 7; }
+					void OctetVehicule(Ent *){ j += "V"; } bool Methode14(Ent *e){ return e->m14; }
+					int TestGeneral(const float *, const float *m2_, bool jcp_, const float *m4_, const float *m5, bool mjb_, P::Contact *c, bool a8_,
+					                bool a9, bool a10, bool a11, bool a12, uint8 code_, uint8 *oct, bool a15){
+						j += "T"; m2 = m2_; m4 = m4_; jcp = jcp_; mjb = mjb_; a8 = a8_; code = code_;
+						VERIF(m4_ == m5 && !a9 && !a10 && !a11 && a12 && a15 && oct[0] == 0 && oct[2] == 0);
+						if(touche){ oct[0] = o0; oct[1] = o1; oct[2] = o2; memcpy(oct + 12, &nz, 4); c->normale[2] = 1.0f; }
+						return touche; }
+					void PietonTouche(Ent *){ j += "P"; } void Lier(const void *){ j += "+"; } void Delier(const void *){ j += "-"; }
+					void Paire(Ent *, P::Contact *c, float a){ j += "A"; VERIF(a == 0.0f && c->entite != nullptr); }
+					bool Reponse(Ent *, P::Contact *){ j += "R"; return reponse; }
+					void Fin(bool t){ j += "F"; finVue = t; }
+				};
+				P::Globales g; g.c2b1a4 = 0.5f;
+				float arg1[16] = {};
+				auto essai = [&](Monde &m, P::Etat &moi, Ent &e, bool arg5, P::Contact *c = nullptr){ P::Contact k; return P::Tester(moi, g, arg1, &e, c ? c : &k, arg5, m); };
+				// un bâtiment (genre 1), un piéton qui n'est pas le joueur : a8, 0xf, la réponse puis la fin ; la matrice redressée
+				{ Monde m; P::Etat moi; Ent e; VERIF(essai(m, moi, e, false) == 1 && m.j == "T+ARF" && m.finVue == 1 && moi.o24 == 1 && m.a8 && m.code == 0xf);
+				  VERIF(m.m2[8] == 0.0f && m.m2[10] == 1.0f && m.m2[6] == 0.0f && std::fabs(m.m2[4] + 0.6f) < 1e-6f && m.m2[12] == 5 && m.m4[12] == 9);
+				  VERIF(!m.jcp && !m.mjb); }
+				// la réponse rend faux : pas de fin ; rien ne touche : la fin seule, 0
+				{ Monde m; m.reponse = false; P::Etat moi; Ent e; VERIF(essai(m, moi, e, false) == 1 && m.j == "T+AR"); }
+				{ Monde m; m.touche = false; P::Etat moi; Ent e; VERIF(essai(m, moi, e, false) == 0 && m.j == "TF" && m.finVue == 0); }
+				// le joueur contre un piéton au +0x13f4 nul : le modèle 0xcf3124 des deux côtés quand l'entité est elle aussi le joueur ; pas de a8
+				{ Monde m; P::Etat moi; moi.type = 0xd; Ent e; e.o108 = 3; e.type = 0xd;
+				  VERIF(essai(m, moi, e, false) == 1 && m.j == "TP+ARF" && m.jcp && m.mjb && !m.a8); }
+				{ Monde m; P::Etat moi; moi.type = 0xd; moi.o13f4 = 1; Ent e; e.o108 = 3; e.o13f4 = 1; e.type = 0xd;
+				  VERIF(essai(m, moi, e, false) == 1 && !m.jcp && !m.mjb); g.c2b109 = true; VERIF(essai(m, moi, e, false) == 1 && m.jcp && !m.mjb); g.c2b109 = false; }
+				// le code 10 : la méthode +0x14 de l'entité et +0x1554 nul ; un véhicule au +0x46c de 1
+				{ Monde m; P::Etat moi; Ent e; e.m14 = true; essai(m, moi, e, false); VERIF(m.code == 10); moi.o1554 = 1; essai(m, moi, e, false); VERIF(m.code == 0xf); }
+				{ Monde m; P::Etat moi; Ent e; e.o108 = 2; e.o46c = 1; essai(m, moi, e, false); VERIF(m.j == "VT+ARF"); }
+				// la référence du contact : déliée puis reprise quand elle change, rien quand c'est déjà l'entité
+				{ Monde m; P::Etat moi; Ent e, autre; P::Contact k; k.entite = &autre; essai(m, moi, e, false, &k); VERIF(m.j == "T-+ARF" && k.entite == &e);
+				  m.j.clear(); essai(m, moi, e, false, &k); VERIF(m.j == "TARF"); }
+				// arg5 : +0x130d sous le seuil 0xc2b1a4 (strictement), +0x130c sans les octets +0 et +1 ; sans l'octet +2, rien
+				{ Monde m; P::Etat moi; Ent e; VERIF(essai(m, moi, e, true) == 1 && m.j == "T+AF" && moi.o130d && moi.o130c);
+				  m.nz = 0.5f; m.o1 = 1; essai(m, moi, e, true); VERIF(!moi.o130d && !moi.o130c);
+				  m.nz = 0.2f; m.o1 = 0; m.o2 = 0; essai(m, moi, e, true); VERIF(!moi.o130d && !moi.o130c); }
+				// l'octet 0xc2b10b : un piéton ou le genre 7 rendent 0 sans rien tester, les autres passent par l'autre test
+				{ Monde m; P::Etat moi; g.c2b10b = true; Ent e; e.o108 = 3; VERIF(essai(m, moi, e, false) == 0 && m.j.empty() && moi.o24 == 1);
+				  e.o108 = 7; VERIF(essai(m, moi, e, false) == 0 && m.j.empty()); e.o108 = 1; VERIF(essai(m, moi, e, false) == 7 && m.j == "S"); g.c2b10b = false; }
+				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d)\n");
 			}
 			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai
