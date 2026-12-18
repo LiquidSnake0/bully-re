@@ -55,6 +55,8 @@ struct CContactPieton {
 		uint32 o148c = 0;               // +0x148c
 		const void *o16c8 = nullptr;    // +0x16c8 : une entité
 		float position[3] = {0, 0, 0};  // la position (la ligne +0x30 de la matrice +0x14, sinon +4)
+		bool o18a4 = false;             // +0x18a4 : +0x188c a déjà une normale
+		float o188c[3] = {0, 0, 0};     // +0x188c, +0x1890, +0x1894 : la normale gardée des contacts
 	};
 	// Ce qu'elle lit des globales.
 	struct Globales {
@@ -65,6 +67,7 @@ struct CContactPieton {
 		uint32 c2b10c = 0;              // le mot 0xc2b10c (lu par le glissement sur une pente)
 		int32 bf4330 = -2;              // le mot 0xbf4330 (un numéro de modèle ; son nom n'est pas cherché)
 		bool ballon = false;            // FUN_006838d0, le ballon prisonnier actif (CVolProjectile::BallonActif)
+		uint32 c2b114 = 0;              // le mot 0xc2b114, un compteur
 	};
 	// FUN_00424560 (méthode d'un vecteur, lue à l'assembleur de 0x424560 à 0x424588, 41 octets) : la longueur de x et y, la somme
 	// x² + y² arrondie en float, sa valeur absolue, sa racine (0085c4d0) arrondie en float.
@@ -226,13 +229,13 @@ struct CContactPieton {
 	}
 
 	// La réponse sans arg5 (de 0x47f4e5 à 0x47fb28), dans l'ordre : le contact de côté (ContactDeCote), le déplacement (Deplacement,
-	// 0x47f6d9 à 0x47fa48), puis la suite (0x47fa48 à 0x47fb28, `m.ReponseSuite`, pas encore recréée). Rend faux quand la méthode rend tout de suite.
+	// 0x47f6d9 à 0x47fa48), puis la normale gardée et les compteurs du joueur (NormaleEtCompteurs, 0x47fa48 à 0x47fb28). Rend faux quand la méthode rend tout de suite.
 	template<class E, class M>
 	static bool Reponse(Etat &moi, Globales &g, const float *arg1, E *e, Contact *contact, M &m) {
 		float n[3] = {contact->normale[0], contact->normale[1], contact->normale[2]};
 		ContactDeCote(moi, g, e, contact, n, m);
 		Deplacement(moi, arg1, e, contact, m);
-		return m.ReponseSuite(e, contact, n);
+		return NormaleEtCompteurs(moi, g, n);
 	}
 	// Le contact de côté (lu à l'assembleur de 0x47f4e5 à 0x47f6d9). La normale `n` est celle du contact, gardée à l'entrée.
 	// - Rien si le ballon prisonnier est actif (006838d0), si la méthode +0x7c de l'entité rend vrai, ou si l'entité n'est pas de
@@ -328,5 +331,29 @@ struct CContactPieton {
 		float sc = Borner(CCollisionBalayee::Scalaire(mvn, contact->normale), 0.0f, 0.9990000128746033f);
 		for(int i = 0; i < 3; i++) sv[i] = (float)((double)v[i] * sc);
 		for(int i = 0; i < 3; i++) moi.vitesse[i] = (float)(moi.vitesse[i] - (float)((double)sv[i] * 0.30000001192092896f));
+	}
+
+	// La normale gardée et les compteurs du joueur (lus à l'assembleur de 0x47fa48 à 0x47fb28) ; `n` est la normale du contact
+	// gardée à l'entrée. Rend faux quand la méthode rend tout de suite (le piéton n'est pas le joueur), vrai pour aller à la fin.
+	// - Sans +0x18a4, +0x188c prend `n` ; avec, +0x188c = (+0x188c + n) (FUN_00412850) fois le double 0x8ff1f8 (0,5), chaque
+	//   composante arrondie en float, puis normé (FUN_00414cc0). +0x18a4 à 1.
+	// - Pas le joueur (+0x1310 ≠ 0xd) : faux.
+	// - Le joueur, l'octet 0xc2b109 baissé et FUN_00473cc0 fausse : le mot 0xc2b10c reçoit 1 ; puis, si le réel 0xc2b1a0 est
+	//   strictement au-dessus de n.z (fcompp, test ah,0x41, jne), le mot 0xc2b114 monte de 1, et revient à 1 s'il vaut alors
+	//   0xffffffff.
+	static bool NormaleEtCompteurs(Etat &moi, Globales &g, const float *n) {
+		if(!moi.o18a4) for(int i = 0; i < 3; i++) moi.o188c[i] = n[i];
+		else {
+			for(int i = 0; i < 3; i++) moi.o188c[i] = (float)((double)(float)(moi.o188c[i] + n[i]) * 0.5);
+			CCollisionBalayee::Normaliser(moi.o188c);
+		}
+		moi.o18a4 = true;
+		if(moi.type != 0xd) return false;
+		if(g.c2b109 || Methode473cc0(moi, g)) return true;
+		g.c2b10c = 1;
+		if(!(g.c2b1a0 > n[2])) return true;
+		g.c2b114 += 1;
+		if(g.c2b114 == 0xffffffffu) g.c2b114 = 1;
+		return true;
 	}
 };

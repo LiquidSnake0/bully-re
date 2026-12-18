@@ -952,24 +952,24 @@ main(void)
 				P::Globales g; g.c2b1a4 = 0.5f;
 				float arg1[16] = {};
 				auto essai = [&](Monde &m, P::Etat &moi, Ent &e, bool arg5, P::Contact *c = nullptr){ P::Contact k; return P::Tester(moi, g, arg1, &e, c ? c : &k, arg5, m); };
-				// un bâtiment (genre 1), un piéton qui n'est pas le joueur : a8, 0xf, la réponse puis la fin ; la matrice redressée
-				{ Monde m; P::Etat moi; Ent e; VERIF(essai(m, moi, e, false) == 1 && m.j == "T+AaRF" && m.finVue == 1 && moi.o24 == 1 && m.a8 && m.code == 0xf);
+				// un bâtiment (genre 1), un piéton qui n'est pas le joueur : a8, 0xf, la réponse sans la fin ; la matrice redressée
+				{ Monde m; P::Etat moi; Ent e; VERIF(essai(m, moi, e, false) == 1 && m.j == "T+Aa" && m.finVue == -1 && moi.o24 == 1 && m.a8 && m.code == 0xf);
 				  VERIF(m.m2[8] == 0.0f && m.m2[10] == 1.0f && m.m2[6] == 0.0f && std::fabs(m.m2[4] + 0.6f) < 1e-6f && m.m2[12] == 5 && m.m4[12] == 9);
 				  VERIF(!m.jcp && !m.mjb); }
-				// la réponse rend faux : pas de fin ; rien ne touche : la fin seule, 0
-				{ Monde m; m.reponse = false; P::Etat moi; Ent e; VERIF(essai(m, moi, e, false) == 1 && m.j == "T+AaR"); }
+				// le joueur va à la fin (0xc2b10c à 1) ; rien ne touche : la fin seule, 0
+				{ Monde m; P::Etat moi; moi.type = 0xd; Ent e; VERIF(essai(m, moi, e, false) == 1 && m.j == "T+AaF" && g.c2b10c == 1); g.c2b10c = 0; }
 				{ Monde m; m.touche = false; P::Etat moi; Ent e; VERIF(essai(m, moi, e, false) == 0 && m.j == "TF" && m.finVue == 0); }
 				// le joueur contre un piéton au +0x13f4 nul : le modèle 0xcf3124 des deux côtés quand l'entité est elle aussi le joueur ; pas de a8
 				{ Monde m; P::Etat moi; moi.type = 0xd; Ent e; e.o108 = 3; e.type = 0xd;
-				  VERIF(essai(m, moi, e, false) == 1 && m.j == "TP+AaRF" && m.jcp && m.mjb && !m.a8); }
+				  VERIF(essai(m, moi, e, false) == 1 && m.j == "TP+AaF" && m.jcp && m.mjb && !m.a8); }
 				{ Monde m; P::Etat moi; moi.type = 0xd; moi.o13f4 = 1; Ent e; e.o108 = 3; e.o13f4 = 1; e.type = 0xd;
 				  VERIF(essai(m, moi, e, false) == 1 && !m.jcp && !m.mjb); g.c2b109 = true; VERIF(essai(m, moi, e, false) == 1 && m.jcp && !m.mjb); g.c2b109 = false; }
 				// le code 10 : la méthode +0x14 de l'entité et +0x1554 nul ; un véhicule au +0x46c de 1
 				{ Monde m; P::Etat moi; Ent e; e.m14 = true; essai(m, moi, e, false); VERIF(m.code == 10); moi.o1554 = 1; essai(m, moi, e, false); VERIF(m.code == 0xf); }
-				{ Monde m; P::Etat moi; Ent e; e.o108 = 2; e.o46c = 1; essai(m, moi, e, false); VERIF(m.j == "VT+AaRF"); }
+				{ Monde m; P::Etat moi; Ent e; e.o108 = 2; e.o46c = 1; essai(m, moi, e, false); VERIF(m.j == "VT+Aa"); }
 				// la référence du contact : déliée puis reprise quand elle change, rien quand c'est déjà l'entité
-				{ Monde m; P::Etat moi; Ent e, autre; P::Contact k; k.entite = &autre; essai(m, moi, e, false, &k); VERIF(m.j == "T-+AaRF" && k.entite == &e);
-				  m.j.clear(); essai(m, moi, e, false, &k); VERIF(m.j == "TAaRF"); }
+				{ Monde m; P::Etat moi; Ent e, autre; P::Contact k; k.entite = &autre; essai(m, moi, e, false, &k); VERIF(m.j == "T-+Aa" && k.entite == &e);
+				  m.j.clear(); essai(m, moi, e, false, &k); VERIF(m.j == "TAa"); }
 				// arg5 : +0x130d sous le seuil 0xc2b1a4 (strictement), +0x130c sans les octets +0 et +1 ; sans l'octet +2, rien
 				{ Monde m; P::Etat moi; Ent e; VERIF(essai(m, moi, e, true) == 1 && m.j == "T+AF" && moi.o130d && moi.o130c);
 				  m.nz = 0.5f; m.o1 = 1; essai(m, moi, e, true); VERIF(!moi.o130d && !moi.o130c);
@@ -980,7 +980,7 @@ main(void)
 				// le morceau de l'octet 0xc2b10b : le centre (le point +0x160c par arg1, au z de arg1 moins 0,025), les deux sphères, le piéton
 				// reposé à pos − (centre − pos) × ((1 − f) − fraction), la normale gardée puis moyennée, 0xc2b10c pour le joueur
 				{ Monde m; P::Etat moi; moi.o160c[0] = 1.0f; moi.o160c[1] = 2.0f; moi.o160c[2] = 1.5f; moi.o1604 = 0.4f; moi.o1608 = 0.3f; moi.o1618 = 0.35f;
-				  g.c2b10b = true; g.c2b1a0 = 0.9f; Ent e; float a1[16] = {}; a1[0] = a1[5] = a1[10] = 1.0f; a1[12] = 10.0f; a1[13] = 20.0f; a1[14] = 3.0f;
+				  g.c2b10b = true; g.c2b1a0 = 0.9f; g.c2b10c = 0; Ent e; float a1[16] = {}; a1[0] = a1[5] = a1[10] = 1.0f; a1[12] = 10.0f; a1[13] = 20.0f; a1[14] = 3.0f;
 				  P::Contact k; VERIF(P::Tester(moi, g, a1, &e, &k, false, m) == 1 && m.j == "Sp-" && m.code == 0xf && k.entite == nullptr);
 				  VERIF(m.mcS[12] == 11.0f && m.mcS[13] == 22.0f && m.mcS[14] == (float)(3.0 - 0.02500000037252903) && m.mcS[10] == 1.0f);
 				  VERIF(m.sph[0].centre[2] == 0.4f && m.sph[0].rayon == 0.3f && m.sph[1].centre[2] == 1.5f && m.sph[1].rayon == 0.35f);
@@ -1001,7 +1001,7 @@ main(void)
 				  auto cote = [&](M3 &m, P::Etat &moi, Ent &e){ m.j.clear(); P::Contact k; return P::Tester(moi, g, arg1, &e, &k, false, m); };
 				  M3 m; m.nz = 0.2f; P::Etat moi; Ent e; cote(m, moi, e);
 				  VERIF(moi.o7c == 1 && moi.o13a8 == 1 && moi.c1864.entite == &e && moi.c1864.point[0] == 4.0f && moi.c1864.normale[1] == -0.9f && moi.c1864.normale[2] == 0.2f);
-				  VERIF(m.j == "T+A+aRF" && m.vib == -1);                    // la référence du contact, puis celle de +0x1864
+				  VERIF(m.j == "T+A+a" && m.vib == -1);                    // la référence du contact, puis celle de +0x1864
 				  // +0x13a8 déjà pris : +0x7c seul ; |n.z| à 0,3 : rien ; l'avant de côté (|H · avant| ≤ 0,707) : rien
 				  { P::Etat q; q.o13a8 = 1; cote(m, q, e); VERIF(q.o7c == 1 && q.c1864.entite == nullptr); }
 				  { P::Etat q; m.nz = 0.3f; cote(m, q, e); VERIF(q.o7c == 0); m.nz = 0.2f; }
@@ -1023,15 +1023,15 @@ main(void)
 				                    bool, uint8, uint8 *, bool){ j += "T"; c->fraction = fr; c->point[2] = pz; for(int i = 0; i < 3; i++) c->normale[i] = n[i]; return 1; } };
 				  auto dep = [&](M4 &m, P::Etat &moi, Ent &e, const float *a1){ m.j.clear(); P::Contact k; return P::Tester(moi, g, a1, &e, &k, false, m); };
 				  float a1[16] = {}; a1[12] = 1.0f; a1[13] = 1.0f; a1[14] = 1.0f;
-				  { M4 m; P::Etat q; Ent e; dep(m, q, e, a1); VERIF(m.j == "T+A+aRF"); }   // le contact de côté pris (+), puis 0047a5b0
+				  { M4 m; P::Etat q; Ent e; dep(m, q, e, a1); VERIF(m.j == "T+A+a"); }   // le contact de côté pris (+), puis 0047a5b0
 				  { M4 m; P::Etat q; Ent e; q.o1474 = true; q.o148c = 1; q.o16c8 = &e; q.position[0] = 3.0f; q.position[1] = 1.0f; q.position[2] = 1.0f; dep(m, q, e, a1);
-				    VERIF(m.j == "T+ApRF" && std::fabs(m.posee[0] - (1.0f + 2.0f * (float)(0.5 - 0.10000000149011612))) < 1e-6f && m.posee[1] == 1.0f); }
+				    VERIF(m.j == "T+Ap" && std::fabs(m.posee[0] - (1.0f + 2.0f * (float)(0.5 - 0.10000000149011612))) < 1e-6f && m.posee[1] == 1.0f); }
 				  { M4 m; m.fr = 0.05f; P::Etat q; Ent e; q.o1474 = true; q.o148c = 1; q.o16c8 = &e; q.position[0] = 3.0f; dep(m, q, e, a1); VERIF(m.posee[0] == 1.0f); }   // r = max(0, −0,05)
 				  // pas tenu : 0047a5b0 seulement pour une fraction positive ; P = avant × 1,2 contre la marche, −avant × 1,2 avec elle ; P.z = le point − le piéton
 				  { M4 m; P::Etat q; Ent e; q.o1474 = true; q.position[2] = 1.0f; dep(m, q, e, a1);
-				    VERIF(m.j == "T+AabRF" && m.ab[0] == 0.3499999940395355f && m.ab[1] == 7.0f && m.pP[1] == 1.2f && m.pP[2] == 2.0f); }
+				    VERIF(m.j == "T+Aab" && m.ab[0] == 0.3499999940395355f && m.ab[1] == 7.0f && m.pP[1] == 1.2f && m.pP[2] == 2.0f); }
 				  { M4 m; m.fr = 0.0f; P::Etat q; Ent e; q.o1474 = true; q.vitesse[1] = 0.5f; dep(m, q, e, a1);
-				    VERIF(m.j == "T+A+bRF" && m.pP[1] == (float)(-1.0 * 1.2000000476837158) && m.pP[2] == 3.0f); }
+				    VERIF(m.j == "T+A+b" && m.pP[1] == (float)(-1.0 * 1.2000000476837158) && m.pP[2] == 3.0f); }
 				  // +0x13a8 et la marche lente (≤ 0,19) : 1,1 et 1,0, rien d'autre
 				  { M4 m; P::Etat q; Ent e; q.o1474 = true; q.o13a8 = 1; q.vitesse[0] = 0.19f; dep(m, q, e, a1); VERIF(m.ab[0] == 1.100000023841858f && m.ab[1] == 1.0f && q.vitesse[0] == 0.19f); }
 				  // la vitesse contre le mur (|n.z| < 0,2, |v|² > 0,0005) : v − 0,3 × borné((−v̂) · n, 0, 0,999) × (vx, vy, 0)
@@ -1040,7 +1040,17 @@ main(void)
 				  { M4 m; m.n[2] = 0.2f; P::Etat q; Ent e; q.o1474 = true; q.vitesse[1] = 0.5f; dep(m, q, e, a1); VERIF(q.vitesse[1] == 0.5f); }
 				  { M4 m; P::Etat q; Ent e; q.o1474 = true; q.vitesse[1] = -0.5f; dep(m, q, e, a1); VERIF(q.vitesse[1] == -0.5f); }   // en s'éloignant : borné à 0
 				}
-				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d), l'octet 0xc2b10b (le piéton reposé), le contact de côté +0x1864, le déplacement\n");
+				// la normale gardée +0x188c (moyennée et normée la seconde fois) et les compteurs du joueur 0xc2b10c, 0xc2b114
+				{ P::Etat q; float n1[3] = {1.0f, 0.0f, 0.0f}, n2[3] = {0.0f, 1.0f, 0.0f}; g.c2b10c = 0;
+				  VERIF(!P::NormaleEtCompteurs(q, g, n1) && q.o18a4 && q.o188c[0] == 1.0f && g.c2b10c == 0);
+				  VERIF(!P::NormaleEtCompteurs(q, g, n2) && std::fabs(q.o188c[0] - 0.70710677f) < 1e-6f && std::fabs(q.o188c[1] - 0.70710677f) < 1e-6f);
+				  q.type = 0xd; g.c2b1a0 = 0.5f; g.c2b114 = 0;
+				  VERIF(P::NormaleEtCompteurs(q, g, n1) && g.c2b10c == 1 && g.c2b114 == 1);          // n.z = 0 sous 0,5 : le compteur monte
+				  float n3[3] = {0.0f, 0.0f, 0.5f}; VERIF(P::NormaleEtCompteurs(q, g, n3) && g.c2b114 == 1);   // au seuil : non
+				  g.c2b114 = 0xfffffffeu; VERIF(P::NormaleEtCompteurs(q, g, n1) && g.c2b114 == 1);        // 0xffffffff revient à 1
+				  g.c2b10c = 0; g.c2b109 = true; VERIF(P::NormaleEtCompteurs(q, g, n1) && g.c2b10c == 0); g.c2b109 = false;
+				  q.o1470 = 1; VERIF(P::NormaleEtCompteurs(q, g, n1) && g.c2b10c == 0); g.c2b1a0 = 0.0f; }
+				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d), l'octet 0xc2b10b (le piéton reposé), le contact de côté +0x1864, le déplacement, la normale +0x188c et les compteurs\n");
 			}
 			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai
