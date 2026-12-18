@@ -947,7 +947,10 @@ main(void)
 					void Methode46b880(P::Contact *, float *, float a, float b, const float *p){ j += "b"; ab[0] = a; ab[1] = b; for(int i = 0; i < 3; i++) pP[i] = p[i]; }
 					bool Methode7c(Ent *e){ return e->m7c; } float av[3] = {0.0f, 1.0f, 0.0f}; void Avant(float *o){ for(int i = 0; i < 3; i++) o[i] = av[i]; }
 					int vib = -1; void Vibrer(int a, int b, uint32 v){ VERIF(a == 0 && b == 0x4b); vib = (int)v; }
-					void Fin(bool t){ j += "F"; finVue = t; }
+					float reels = -1.0f, mat[16] = {}; bool mjbC = false;
+					void OctetCf3124(int v){ j += v == 2 ? "F" : v == 0 ? "f" : "?"; } void ReelsCf3124(float r){ reels = r; }
+					void Methode4786d0(float *o, const float *v){ float n = std::sqrt(v[0] * v[0] + v[1] * v[1]); o[0] = v[0] / n; o[1] = v[1] / n; o[2] = 0.0f; o[3] = 7.0f; }
+					void Test569c70(const float *mt, const float *me_, bool mjb_){ j += "C"; for(int i = 0; i < 16; i++) mat[i] = mt[i]; mjbC = mjb_; VERIF(me_[12] == 9.0f); }
 				};
 				P::Globales g; g.c2b1a4 = 0.5f;
 				float arg1[16] = {};
@@ -957,11 +960,11 @@ main(void)
 				  VERIF(m.m2[8] == 0.0f && m.m2[10] == 1.0f && m.m2[6] == 0.0f && std::fabs(m.m2[4] + 0.6f) < 1e-6f && m.m2[12] == 5 && m.m4[12] == 9);
 				  VERIF(!m.jcp && !m.mjb); }
 				// le joueur va à la fin (0xc2b10c à 1) ; rien ne touche : la fin seule, 0
-				{ Monde m; P::Etat moi; moi.type = 0xd; Ent e; VERIF(essai(m, moi, e, false) == 1 && m.j == "T+AaF" && g.c2b10c == 1); g.c2b10c = 0; }
-				{ Monde m; m.touche = false; P::Etat moi; Ent e; VERIF(essai(m, moi, e, false) == 0 && m.j == "TF" && m.finVue == 0); }
+				{ Monde m; P::Etat moi; moi.type = 0xd; Ent e; VERIF(essai(m, moi, e, false) == 1 && m.j == "T+AaFCf" && g.c2b10c == 1); g.c2b10c = 0; }
+				{ Monde m; m.touche = false; P::Etat moi; Ent e; VERIF(essai(m, moi, e, false) == 0 && m.j == "T" && m.finVue == -1); }
 				// le joueur contre un piéton au +0x13f4 nul : le modèle 0xcf3124 des deux côtés quand l'entité est elle aussi le joueur ; pas de a8
 				{ Monde m; P::Etat moi; moi.type = 0xd; Ent e; e.o108 = 3; e.type = 0xd;
-				  VERIF(essai(m, moi, e, false) == 1 && m.j == "TP+AaF" && m.jcp && m.mjb && !m.a8); }
+				  VERIF(essai(m, moi, e, false) == 1 && m.j == "TP+Aa" && m.jcp && m.mjb && !m.a8); }
 				{ Monde m; P::Etat moi; moi.type = 0xd; moi.o13f4 = 1; Ent e; e.o108 = 3; e.o13f4 = 1; e.type = 0xd;
 				  VERIF(essai(m, moi, e, false) == 1 && !m.jcp && !m.mjb); g.c2b109 = true; VERIF(essai(m, moi, e, false) == 1 && m.jcp && !m.mjb); g.c2b109 = false; }
 				// le code 10 : la méthode +0x14 de l'entité et +0x1554 nul ; un véhicule au +0x46c de 1
@@ -971,7 +974,7 @@ main(void)
 				{ Monde m; P::Etat moi; Ent e, autre; P::Contact k; k.entite = &autre; essai(m, moi, e, false, &k); VERIF(m.j == "T-+Aa" && k.entite == &e);
 				  m.j.clear(); essai(m, moi, e, false, &k); VERIF(m.j == "TAa"); }
 				// arg5 : +0x130d sous le seuil 0xc2b1a4 (strictement), +0x130c sans les octets +0 et +1 ; sans l'octet +2, rien
-				{ Monde m; P::Etat moi; Ent e; VERIF(essai(m, moi, e, true) == 1 && m.j == "T+AF" && moi.o130d && moi.o130c);
+				{ Monde m; P::Etat moi; Ent e; VERIF(essai(m, moi, e, true) == 1 && m.j == "T+A" && moi.o130d && moi.o130c);
 				  m.nz = 0.5f; m.o1 = 1; essai(m, moi, e, true); VERIF(!moi.o130d && !moi.o130c);
 				  m.nz = 0.2f; m.o1 = 0; m.o2 = 0; essai(m, moi, e, true); VERIF(!moi.o130d && !moi.o130c); }
 				// l'octet 0xc2b10b : un piéton ou le genre 7 rendent 0 sans rien tester, les autres passent par l'autre test
@@ -1050,7 +1053,23 @@ main(void)
 				  g.c2b114 = 0xfffffffeu; VERIF(P::NormaleEtCompteurs(q, g, n1) && g.c2b114 == 1);        // 0xffffffff revient à 1
 				  g.c2b10c = 0; g.c2b109 = true; VERIF(P::NormaleEtCompteurs(q, g, n1) && g.c2b10c == 0); g.c2b109 = false;
 				  q.o1470 = 1; VERIF(P::NormaleEtCompteurs(q, g, n1) && g.c2b10c == 0); g.c2b1a0 = 0.0f; }
-				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d), l'octet 0xc2b10b (le piéton reposé), le contact de côté +0x1864, le déplacement, la normale +0x188c et les compteurs\n");
+				// la fin du joueur : l'octet +0x20 du modèle 0xcf3124 à 2 puis 0, le réel du rang de la sphère, la matrice droite, avant, haut, arg1
+				{ g.cf3110 = 0.1f; g.cf310c = 0.2f; g.cf311c = 0.35f; g.c2b10c = 1;
+				  struct M5 : Monde { uint32 rang = 1; int TestGeneral(const float *, const float *, bool, const float *, const float *, bool, P::Contact *c, bool, bool, bool, bool,
+				                    bool, uint8, uint8 *, bool){ j += "T"; c->o1c = rang; return touche; } };
+				  float a1[16] = {}; a1[12] = 4.0f; a1[13] = 5.0f; a1[14] = 6.0f; a1[15] = 1.0f;
+				  auto fin = [&](M5 &m, P::Etat &q, Ent &e, bool a5 = false){ m.j.clear(); P::Contact k; return P::Tester(q, g, a1, &e, &k, a5, m); };
+				  { M5 m; P::Etat q; q.type = 0xd; q.vitesse[1] = 2.0f; Ent e; fin(m, q, e);
+				    VERIF(m.j == "T+AaFCf" && m.reels == 0.1f && m.mat[4] == 0.0f && m.mat[5] == 1.0f && m.mat[0] == 1.0f && m.mat[1] == 0.0f && m.mat[10] == 1.0f);
+				    VERIF(m.mat[7] == 7.0f && m.mat[12] == 4.0f && m.mat[14] == 6.0f && m.mat[15] == 1.0f && !m.mjbC);
+				    m.rang = 2; fin(m, q, e); VERIF(m.reels == 0.2f); m.rang = 5; fin(m, q, e); VERIF(m.reels == 0.35f);
+				    m.touche = false; m.reels = -1.0f; fin(m, q, e); VERIF(m.j == "TFCf" && m.reels == -1.0f); m.touche = true;
+				    fin(m, q, e, true); VERIF(m.j == "T+A"); }                                      // arg5 : rien
+				  { M5 m; P::Etat q; q.type = 0xd; q.vitesse[1] = 2.0f; Ent e; e.o108 = 2; fin(m, q, e); VERIF(m.j == "T+Aa"); e.o108 = 7; fin(m, q, e); VERIF(m.j == "T+Aa"); }
+				  { M5 m; m.touche = false; P::Etat q; q.type = 0xd; q.vitesse[1] = 2.0f; Ent e; g.c2b10c = 0; fin(m, q, e); VERIF(m.j == "T");
+				    g.c2b10c = 1; q.o1470 = 1; fin(m, q, e); VERIF(m.j == "T"); q.o1470 = 0; q.type = 0; fin(m, q, e); VERIF(m.j == "T"); }
+				  g.c2b10c = 0; }
+				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d), l'octet 0xc2b10b (le piéton reposé), le contact de côté +0x1864, le déplacement, la normale +0x188c et les compteurs, la fin du joueur\n");
 			}
 			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai

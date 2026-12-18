@@ -1,8 +1,11 @@
-// La méthode +0xa4 de CPed : le test d'un piéton contre une entité (0047ef50, l'emplacement 41 de la table 0x90d0d4, 3 672 octets,
+// La méthode +0xa4 de CPed : le test d'un piéton contre une entité (FUN_0047ef50, l'emplacement 41 de la table 0x90d0d4, 3 672 octets,
 // ret 0x10), que la sonde du piéton (FUN_0047fdb0, CSondePieton::Sonder, src/peds/Sonde.h) appelle sur chaque entité qui a passé
 // ses filtres, avec arg1 (la matrice du piéton d'avant son déplacement), l'entité, un contact local et arg5. Le contact est celui
-// du balayage d'un CPhysical (CVolProjectile::ContactBalaye, src/objects/Projectiles.h). Elle est recréée ici par morceaux, dans
-// l'ordre de l'assembleur ; ce qui n'est pas encore recréé passe par `m`.
+// du balayage d'un CPhysical (CVolProjectile::ContactBalaye, src/objects/Projectiles.h). Elle est lue en entier à l'assembleur
+// (de 0x47ef50 à 0x47fda5) et recréée ici par morceaux, dans l'ordre de l'assembleur : Tester (l'entrée), SansPietons (l'octet
+// 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle sans qu'elles soient
+// lues passent par `m` : 0047c980, 0047a5b0, 0046b880, 00738530, 00569c70, 004ce410, 00429350 (par 004786d0), et la pose de la
+// position (0041c390). Elle n'est pas encore branchée dans l'outil.
 #pragma once
 #include "../objects/Projectiles.h"
 #include "../collision/Balayes.h"
@@ -68,7 +71,15 @@ struct CContactPieton {
 		int32 bf4330 = -2;              // le mot 0xbf4330 (un numéro de modèle ; son nom n'est pas cherché)
 		bool ballon = false;            // FUN_006838d0, le ballon prisonnier actif (CVolProjectile::BallonActif)
 		uint32 c2b114 = 0;              // le mot 0xc2b114, un compteur
+		float cf3110 = 0.0f, cf310c = 0.0f, cf311c = 0.0f;   // les réels 0xcf3110, 0xcf310c, 0xcf311c (0xcf311c : 0,35, écrit en 0x571500)
 	};
+	// FUN_0041a420(sortie, a, b) (cdecl, lue à l'assembleur de 0x41a420 à 0x41a45a, 59 octets) : le produit vectoriel a × b, chaque
+	// composante arrondie en float.
+	static void Vectoriel(float *o, const float *a, const float *b) {
+		o[0] = (float)((double)a[1] * b[2] - (double)a[2] * b[1]);
+		o[1] = (float)((double)a[2] * b[0] - (double)a[0] * b[2]);
+		o[2] = (float)((double)b[1] * a[0] - (double)b[0] * a[1]);
+	}
 	// FUN_00424560 (méthode d'un vecteur, lue à l'assembleur de 0x424560 à 0x424588, 41 octets) : la longueur de x et y, la somme
 	// x² + y² arrondie en float, sa valeur absolue, sa racine (0085c4d0) arrondie en float.
 	static float Longueur2D(const float *v) {
@@ -119,7 +130,7 @@ struct CContactPieton {
 	//   l'entité rend vrai et que le +0x1554 du piéton est nul, sinon 0xf.
 	// - Le test général (FUN_0056c770) : m1 = arg1, m2 = la matrice redressée du piéton, son modèle, m4 = m5 = la matrice de
 	//   l'entité, son modèle, le contact, a8, trois faux, a12 = 1, le code, les octets, a15 = 1.
-	// - Rien : la fin (`fin`, 0x47fb72) avec `touche` faux. Touché : le mot rendu passe à 1 ; un piéton touché passe par 0047c980
+	// - Rien : la fin (0x47fb72) avec `touche` faux. Touché : le mot rendu passe à 1 ; un piéton touché passe par 0047c980
 	//   (non lue, méthode du piéton, avec l'entité ; `m.PietonTouche`) ; la référence +0xc du contact passe à l'entité (si elle
 	//   change : l'ancienne, non nulle, déliée par 00465690, la nouvelle posée puis liée par 00465680, sans test du nul) ; la paire
 	//   du contact (FUN_0046b720, méthode du piéton, avec l'entité, le contact et 0,0 ; `m.Paire`). La normale du contact (+0x10)
@@ -128,7 +139,7 @@ struct CContactPieton {
 	//   test ah,0x41 : l'égalité et le non-ordonné donnent 0) et +0x130c = (les octets +0 et +1 tous deux nuls) ; puis la fin.
 	// - arg5 baissé : la réponse (Reponse plus bas, 0x47f4e5 à 0x47fb28) ; elle rend faux quand la méthode rend tout de suite (le piéton
 	//   n'est pas le joueur, 0x47fad5), vrai pour aller à la fin.
-	// `fin(touche)` est le morceau de 0x47fb72 à 0x47fd93, qui ne fait rien avec arg5.
+	// La fin (Fin plus bas, de 0x47fb72 à 0x47fd93) ne fait rien avec arg5.
 	template<class E, class M>
 	static int Tester(Etat &moi, Globales &g, const float *arg1, E *e, Contact *contact, bool arg5, M &m) {
 		int rendu = 0;
@@ -168,7 +179,7 @@ struct CContactPieton {
 				}
 			}else if(!Reponse(moi, g, arg1, e, contact, m)) return rendu;
 		}
-		m.Fin(touche);
+		Fin(moi, g, arg1, me.m, e, contact, touche, arg5, modeleJoueurB, m);
 		return rendu;
 	}
 
@@ -355,5 +366,40 @@ struct CContactPieton {
 		g.c2b114 += 1;
 		if(g.c2b114 == 0xffffffffu) g.c2b114 = 1;
 		return true;
+	}
+
+	// La fin du joueur (lue à l'assembleur de 0x47fb72 à 0x47fd93), après un test qui n'a rien touché, après arg5, ou après la
+	// réponse du joueur. Rien sauf pour le joueur (+0x1310 = 0xd), arg5 baissé, l'octet 0xc2b109 baissé, FUN_00473cc0 fausse, le
+	// mot 0xc2b10c non nul (jbe : sans signe) et une entité qui n'est ni un piéton, ni un véhicule (genre 2), ni de genre 7. Alors :
+	// - l'octet +0x20 des données (+0x38) du modèle 0xcf3124 passe à 2 (`m.OctetCf3124`) ;
+	// - si le test a touché : r = le réel 0xcf3110 si le mot +0x1c du contact (le rang de la sphère) vaut 1, 0xcf310c s'il vaut 2,
+	//   sinon 0xcf311c ; les réels +0x8, +0x18, +0x28 et +0x38 du tableau +0x4 de ces données le reçoivent (`m.ReelsCf3124` ;
+	//   supposé : les z des boîtes du modèle) ;
+	// - une matrice : l'avant A = 004786d0((vx, vy, 0)) (lue : le vecteur copié dans la sortie, puis 00429350 sur la sortie, non lue ;
+	//   `m.Methode4786d0`, quatre mots), le haut H = le vecteur 0x9e33dc ((0, 0, 1) dans le fichier), la droite A × H (FUN_0041a420,
+	//   copiée par FUN_00412880) ; les lignes droite, avant (ses quatre mots), haut, et la position de arg1 (+0x30 à +0x3c, quatre
+	//   mots), le mot +0x40 de la matrice à 0 ; les quatrièmes mots des lignes droite et haut ne sont pas écrits (ici 0) ;
+	// - 00569c70(la matrice, le modèle 0xcf3124, la matrice de l'entité, le modèle de l'entité de l'entrée, &0xc2b150, &0xa3393c)
+	//   (cdecl, 661 octets, non lue ; `m.Test569c70`) ;
+	// - l'octet +0x20 revient à 0.
+	// FUN_00412880(source) (méthode d'un vecteur, lue de 0x412880 à 0x4128b9) : les trois réels copiés par la pile.
+	template<class E, class M>
+	static void Fin(Etat &moi, Globales &g, const float *arg1, const float *me, E *e, const Contact *contact, bool touche, bool arg5,
+	                bool modeleJoueurB, M &m) {
+		if(moi.type != 0xd || arg5 || g.c2b109 || Methode473cc0(moi, g) || g.c2b10c == 0) return;
+		int genre = e->o108 & 7;
+		if(genre == 3 || genre == 2 || genre == 7) return;
+		m.OctetCf3124(2);
+		if(touche) m.ReelsCf3124(contact->o1c == 1 ? g.cf3110 : contact->o1c == 2 ? g.cf310c : g.cf311c);
+		const float v[3] = {moi.vitesse[0], moi.vitesse[1], 0.0f}, haut[3] = {0.0f, 0.0f, 1.0f};
+		float a[4], d[3];
+		m.Methode4786d0(a, v);
+		Vectoriel(d, a, haut);
+		float mat[16];
+		for(int i = 0; i < 3; i++){ mat[i] = d[i]; mat[4 + i] = a[i]; mat[8 + i] = haut[i]; }
+		mat[3] = 0.0f; mat[7] = a[3]; mat[11] = 0.0f;
+		for(int i = 0; i < 4; i++) mat[12 + i] = arg1[12 + i];
+		m.Test569c70(mat, me, modeleJoueurB);
+		m.OctetCf3124(0);
 	}
 };
