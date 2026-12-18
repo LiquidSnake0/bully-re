@@ -1171,6 +1171,18 @@ main(void)
 				printf("  la vibration d'une manette (FUN_00738530) : l'index du joueur, FUN_0050b5b0, les octets 0xc18700, +0x85d, 0xc1a998 à 0xc1a99a\n");
 			}
 			{
+				// le vecteur normé (FUN_00429350, FUN_004786d0) ; les places d'un véhicule (FUN_004ce410) et ses sphères (FUN_004c0d70)
+				typedef CContactPieton P;
+				{ float v[3] = {3.0f, 0.0f, 4.0f}; VERIF(P::Normer(v) == 5.0f && v[0] == 0.6f && v[1] == 0.0f && v[2] == 0.8f); }
+				{ float v[3] = {0.0f, 0.0f, 0.0f}; VERIF(P::Normer(v) == 0.0f && v[0] == 0.0f && v[1] == 0.0f && v[2] == 0.0f); }
+				{ const float v[3] = {0.0f, -2.0f, 0.0f}; float o[4] = {9, 9, 9, 7}; VERIF(P::Normee(o, v) == o && o[0] == 0.0f && o[1] == -1.0f && o[2] == 0.0f && o[3] == 7.0f && v[1] == -2.0f); }
+				P::PlacesVehicule pv; pv.places[0].oc = 0x1234; pv.places[3].o0 = 1; pv.places[3].oc = 0x55;
+				VERIF(P::Place(pv, 0) == 0 && P::Place(pv, 3) == 0x55 && P::Place(pv, 4) == 0 && P::Place(pv, 0xffffffffu) == 0 && P::SpheresVehicule(pv) == 5);
+				pv.places[0].o0 = 1; VERIF(P::Place(pv, 0) == 0x1234 && P::SpheresVehicule(pv) == 8);
+				pv.places[0].oc = 0; VERIF(P::SpheresVehicule(pv) == 5);   // occupée, mais le mot +0xc nul
+				printf("  le vecteur normé (FUN_00429350, FUN_004786d0), les places d'un véhicule (FUN_004ce410) et ses sphères (FUN_004c0d70)\n");
+			}
+			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai
 				struct Ent : V::EntiteBalayee { uint32 oa4 = 0; float d = 5.0f; bool touche = true; uint8 surface = 0; const void *lie = nullptr; };
 				struct Lancer {

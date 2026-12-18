@@ -4,7 +4,8 @@
 // du balayage d'un CPhysical (CVolProjectile::ContactBalaye, src/objects/Projectiles.h). Elle est lue en entier à l'assembleur
 // (de 0x47ef50 à 0x47fda5) et recréée ici par morceaux, dans l'ordre de l'assembleur : Tester (l'entrée), SansPietons (l'octet
 // 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle passent par `m` : non
-// lues, 004ce410, 00429350 (par 004786d0) et la pose de la position (0041c390) ; lues, FUN_0046b880
+// lue, la pose de la position (0041c390) ; lues, FUN_004c0d70 et FUN_004ce410 (SpheresVehicule, Place), FUN_004786d0 et
+// FUN_00429350 (Normee, Normer), FUN_0046b880
 // (CPousseePhysique::Pousser, src/entities/Poussee.h : l'état physique du piéton n'est pas dans Etat), FUN_0047c980
 // (CPietonTouche::Toucher, src/peds/PietonTouche.h), FUN_00569c70 (CCollisionBalayee::TestLignes, src/collision/Balayes.h ;
 // l'outil n'a pas le modèle 0xcf3124 du joueur ni ses lignes) et FUN_00738530 (CManette::Vibrer, src/core/Manette.h). Elle
@@ -86,6 +87,43 @@ struct CContactPieton {
 		o[1] = (float)((double)a[2] * b[0] - (double)a[0] * b[2]);
 		o[2] = (float)((double)b[1] * a[0] - (double)b[0] * a[1]);
 	}
+	// FUN_00429350 (méthode d'un vecteur, lue à l'assembleur de 0x429350 à 0x4293cc, 125 octets) : le vecteur normé. L = la racine
+	// (0085c4d0) de |(x² + y²) + z²|, chaque étape arrondie en float ; i = 1 / L (fld1, fdivrp st(1) : de f1), arrondi, ou 0 si L
+	// est nul (fucom, test ah,0x44, jp : une longueur non ordonnée prend 1 / L) ; chaque composante multipliée par i, arrondie. Elle
+	// rend L sur la pile x87.
+	static float Normer(float *v) {
+		float n2 = (float)(((double)v[0] * v[0] + (double)v[1] * v[1]) + (double)v[2] * v[2]);
+		float a = (float)std::fabs((double)n2);
+		float L = (float)std::sqrt((double)a);
+		float i = (L == 0.0f) ? 0.0f : (float)(1.0 / (double)L);
+		for(int k = 0; k < 3; k++) v[k] = (float)((double)i * v[k]);
+		return L;
+	}
+	// FUN_004786d0(sortie, v) (cdecl, lue à l'assembleur de 0x4786d0 à 0x4786f5, 38 octets) : les trois réels de v copiés dans la
+	// sortie, FUN_00429350 sur la sortie (sa longueur jetée : fstp st(0)) ; elle rend la sortie. Le quatrième mot de la sortie n'est
+	// pas écrit (Fin le lit : `m.Methode4786d0` le donne).
+	static float *Normee(float *sortie, const float *v) {
+		for(int k = 0; k < 3; k++) sortie[k] = v[k];
+		Normer(sortie);
+		return sortie;
+	}
+	// Le composant +0x1c4 d'un véhicule : quatre entrées de 0x30 octets à partir de son +8 ; de chacune, l'octet +0 et le mot +0xc
+	// (supposé : les places, l'octet « occupée » et le piéton assis).
+	struct PlacesVehicule {
+		struct Place { uint8 o0 = 0; uint32 oc = 0; } places[4];
+	};
+	// FUN_004ce410(i) (méthode de ce composant, lue à l'assembleur de 0x4ce410 à 0x4ce439, 42 octets, ret 4) : 0 si i est au-dessus
+	// de 3 (ja, sans signe) ou vaut −1, ou si l'octet +0 de l'entrée i est nul ; sinon son mot +0xc.
+	static uint32 Place(const PlacesVehicule &p, uint32 i) {
+		if(i > 3 || i == 0xffffffffu) return 0;
+		if(p.places[i].o0 == 0) return 0;
+		return p.places[i].oc;
+	}
+	// FUN_004c0d70 (méthode d'un véhicule, lue à l'assembleur de 0x4c0d70 à 0x4c0d9e, 47 octets) : l'octet +0x1e des données de
+	// collision (+0x38) de son modèle (la fiche du mot court +0x10e dans la table 0xc67738, son mot +0xc) reçoit 8 si
+	// FUN_004ce410(0) sur +0x1c4 n'est pas nul, sinon 5 (neg, sbb, and 3, add 5). Cet octet est le nombre de sphères du modèle
+	// (DonneesCol::nSpheres) ; `m.OctetVehicule` l'écrit.
+	static uint8 SpheresVehicule(const PlacesVehicule &p) { return Place(p, 0) != 0 ? 8 : 5; }
 	// FUN_00424560 (méthode d'un vecteur, lue à l'assembleur de 0x424560 à 0x424588, 41 octets) : la longueur de x et y, la somme
 	// x² + y² arrondie en float, sa valeur absolue, sa racine (0085c4d0) arrondie en float.
 	static float Longueur2D(const float *v) {
@@ -130,8 +168,8 @@ struct CContactPieton {
 	//   (0x47f043 à 0x47f383, SansPietons plus bas) qui rend le mot rendu.
 	// - Sinon : a8 du test (une seule sphère) quand arg5 est levé ou que le piéton n'est pas le joueur ; le modèle du piéton, le mot
 	//   0xcf3124 avec `joueurContrePieton`, sinon le mot +0xc de la fiche de son modèle (le mot court signé +0x10e, table
-	//   0xc67738). Un véhicule (genre 2) au +0x46c de 1 : 004c0d70 (lue : l'octet +0x1e des données de collision de son modèle
-	//   reçoit 8 si 004ce410(+0x1c4, 0) rend non nul, sinon 5 ; `m.OctetVehicule`). Les seize octets de `Octets` à 0 (les trois
+	//   0xc67738). Un véhicule (genre 2) au +0x46c de 1 : FUN_004c0d70 (SpheresVehicule : l'octet +0x1e des données de collision
+	//   de son modèle reçoit 8 si FUN_004ce410(+0x1c4, 0) rend non nul, sinon 5 ; `m.OctetVehicule`). Les seize octets de `Octets` à 0 (les trois
 	//   octets et la normale ; le quatrième octet garde sa valeur, ici 0). Le code des parties testées : 10 si la méthode +0x14 de
 	//   l'entité rend vrai et que le +0x1554 du piéton est nul, sinon 0xf.
 	// - Le test général (FUN_0056c770) : m1 = arg1, m2 = la matrice redressée du piéton, son modèle, m4 = m5 = la matrice de
@@ -383,8 +421,8 @@ struct CContactPieton {
 	// - si le test a touché : r = le réel 0xcf3110 si le mot +0x1c du contact (le rang de la sphère) vaut 1, 0xcf310c s'il vaut 2,
 	//   sinon 0xcf311c ; les réels +0x8, +0x18, +0x28 et +0x38 du tableau +0x4 de ces données le reçoivent (`m.ReelsCf3124` ;
 	//   supposé : les z des boîtes du modèle) ;
-	// - une matrice : l'avant A = 004786d0((vx, vy, 0)) (lue : le vecteur copié dans la sortie, puis 00429350 sur la sortie, non lue ;
-	//   `m.Methode4786d0`, quatre mots), le haut H = le vecteur 0x9e33dc ((0, 0, 1) dans le fichier), la droite A × H (FUN_0041a420,
+	// - une matrice : l'avant A = FUN_004786d0((vx, vy, 0)) (Normee ; `m.Methode4786d0`, quatre mots, le
+	//   quatrième ce que la pile portait), le haut H = le vecteur 0x9e33dc ((0, 0, 1) dans le fichier), la droite A × H (FUN_0041a420,
 	//   copiée par FUN_00412880) ; les lignes droite, avant (ses quatre mots), haut, et la position de arg1 (+0x30 à +0x3c, quatre
 	//   mots), le mot +0x40 de la matrice à 0 ; les quatrièmes mots des lignes droite et haut ne sont pas écrits (ici 0) ;
 	// - FUN_00569c70(la matrice, le modèle 0xcf3124, la matrice de l'entité, le modèle de l'entité de l'entrée, &0xc2b150, &0xa3393c)
