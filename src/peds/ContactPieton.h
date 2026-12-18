@@ -47,6 +47,11 @@ struct CContactPieton {
 		float o1898[3] = {0, 0, 0};     // +0x1898, +0x189c, +0x18a0 : la normale gardée de ce test
 		uint32 o1470 = 0;               // +0x1470
 		int16 modele1d0 = -1;           // le modèle (+0x10e) de l'entité +0x1d0
+		uint32 o7c = 0;                 // +0x7c, mis à 1 par un contact de côté
+		uint32 o13a8 = 0, o13ac = 0;    // +0x13a8 : le contact de côté +0x1864 est pris ; +0x13ac
+		bool o1474 = false;             // +0x1474 : le déplacement de CPhysical (voir DeplacementPieton.h)
+		float vitesse[3] = {0, 0, 0};   // +0x124, +0x128, +0x12c
+		Contact c1864;                  // +0x1864 : un contact (le point en +0x1864, la référence en +0x1870, la normale en +0x1874)
 	};
 	// Ce qu'elle lit des globales.
 	struct Globales {
@@ -56,7 +61,20 @@ struct CContactPieton {
 		float c2b1a0 = 0.0f;            // le réel 0xc2b1a0
 		uint32 c2b10c = 0;              // le mot 0xc2b10c (lu par le glissement sur une pente)
 		int32 bf4330 = -2;              // le mot 0xbf4330 (un numéro de modèle ; son nom n'est pas cherché)
+		bool ballon = false;            // FUN_006838d0, le ballon prisonnier actif (CVolProjectile::BallonActif)
 	};
+	// FUN_00424560 (méthode d'un vecteur, lue à l'assembleur de 0x424560 à 0x424588, 41 octets) : la longueur de x et y, la somme
+	// x² + y² arrondie en float, sa valeur absolue, sa racine (0085c4d0) arrondie en float.
+	static float Longueur2D(const float *v) {
+		float n2 = (float)((double)v[0] * v[0] + (double)v[1] * v[1]);
+		return (float)std::sqrt((double)std::fabs(n2));
+	}
+	// FUN_0040d9d0 (méthode d'un vecteur, lue à l'assembleur de 0x40d9d0 à 0x40d9f0, 33 octets, ret sans argument : le mot que
+	// 0047ef50 pousse avant l'appel n'est pas lu) : le carré de la norme, (x² + y²) + z² arrondi en float.
+	static float Carre(const float *v) { return (float)(((double)v[0] * v[0] + (double)v[1] * v[1]) + (double)v[2] * v[2]); }
+	// FUN_0045d270 (méthode d'une entité, lue à l'assembleur de 0x45d270 à 0x45d287, 24 octets) : vrai si son +0x28 ou son +0xac
+	// n'est pas nul.
+	static bool Methode45d270(uint32 o28, uint32 oac) { return o28 != 0 || oac != 0; }
 	// FUN_00473cc0 (méthode du piéton, lue à l'assembleur de 0x473cc0 à 0x473ce6, 39 octets) : vrai si son +0x1470 n'est pas nul, ou
 	// si le modèle (le mot court signé +0x10e) de l'entité +0x1d0 vaut le mot 0xbf4330 (le pointeur +0x1d0 est lu sans test du nul).
 	static bool Methode473cc0(const Etat &moi, const Globales &g) { return moi.o1470 != 0 || moi.modele1d0 == g.bf4330; }
@@ -92,7 +110,7 @@ struct CContactPieton {
 	//   est gardée.
 	// - arg5 levé : avec l'octet +2, +0x130d = (le seuil 0xc2b1a4 strictement au-dessus du z de la normale des octets ; fcompp,
 	//   test ah,0x41 : l'égalité et le non-ordonné donnent 0) et +0x130c = (les octets +0 et +1 tous deux nuls) ; puis la fin.
-	// - arg5 baissé : la réponse (`reponse`, 0x47f4e5 à 0x47fb28) ; elle rend faux quand la méthode rend tout de suite (le piéton
+	// - arg5 baissé : la réponse (Reponse plus bas, 0x47f4e5 à 0x47fb28) ; elle rend faux quand la méthode rend tout de suite (le piéton
 	//   n'est pas le joueur, 0x47fad5), vrai pour aller à la fin.
 	// `fin(touche)` est le morceau de 0x47fb72 à 0x47fd93, qui ne fait rien avec arg5.
 	template<class E, class M>
@@ -132,7 +150,7 @@ struct CContactPieton {
 					moi.o130d = g.c2b1a4 > oct.NormaleZ();
 					moi.o130c = oct.o[0] == 0 && oct.o[1] == 0;
 				}
-			}else if(!m.Reponse(e, contact)) return rendu;
+			}else if(!Reponse(moi, g, arg1, e, contact, m)) return rendu;
 		}
 		m.Fin(touche);
 		return rendu;
@@ -192,5 +210,54 @@ struct CContactPieton {
 		}
 		if(local.entite) m.Delier(local.entite);
 		return rendu;
+	}
+
+	// La réponse sans arg5 (de 0x47f4e5 à 0x47fb28), dans l'ordre : le contact de côté (ContactDeCote), puis la suite (0x47f6d9 à
+	// 0x47fb28, `m.ReponseSuite`, pas encore recréée). Rend faux quand la méthode rend tout de suite.
+	template<class E, class M>
+	static bool Reponse(Etat &moi, Globales &g, const float *arg1, E *e, Contact *contact, M &m) {
+		float n[3] = {contact->normale[0], contact->normale[1], contact->normale[2]};
+		ContactDeCote(moi, g, e, contact, n, m);
+		return m.ReponseSuite(e, contact);
+	}
+	// Le contact de côté (lu à l'assembleur de 0x47f4e5 à 0x47f6d9). La normale `n` est celle du contact, gardée à l'entrée.
+	// - Rien si le ballon prisonnier est actif (006838d0), si la méthode +0x7c de l'entité rend vrai, ou si l'entité n'est pas de
+	//   genre 1 et que FUN_0045d270 rend faux ; rien si |n.z| n'est pas strictement sous le réel 0x911e30 (0,3 ; fcomp, test
+	//   ah,5, jp : le non-ordonné non plus).
+	// - +0x7c à 1. Puis rien si +0x13a8 ou +0x13ac n'est pas nul.
+	// - H = (n.x, n.y, 0) normé (FUN_00414cc0) ; rien si |H · avant| (l'avant du piéton, FUN_00415350 ; FUN_004144f0 arrondi en
+	//   float) n'est pas strictement au-dessus du réel 0x90d0bc (0,707 ; test ah,0x41, jne).
+	// - Sans +0x1474 : le contact +0x1864 prend le point (+0x0) du contact et la normale `n` (en +0x1874), sa référence passe à
+	//   l'entité (FUN_0045f0a0 sur +0x1864), et +0x13a8 vaut 1.
+	// - Avec +0x1474 : la même prise, seulement si la longueur de x et y de la vitesse +0x124 (FUN_00424560) n'est pas sous le réel
+	//   0x90d0b8 (0,16 ; fcomp, test ah,1, jne : dessous ou non-ordonnée, pas de prise) et que vitesse · H (FUN_004144f0) est strictement sous le
+	//   réel 0x900e84 (−0,15 ; test ah,5, jp). Puis, pour le joueur (+0x1310 = 0xd), prise ou non : le carré de la vitesse
+	//   (FUN_0040d9d0) fois le double 0x90d000 (200), tronqué en entier (fistp sous le mode d'arrondi 0xc00), son octet bas fois
+	//   0x19 (imul cl : ax, les seize bits hauts nuls), et 00738530(0, 0x4b, ce mot) (123 octets, non lue ; `m.Vibrer`).
+	template<class E, class M>
+	static void ContactDeCote(Etat &moi, const Globales &g, E *e, const Contact *contact, const float *n, M &m) {
+		if(g.ballon || m.Methode7c(e)) return;
+		if((e->o108 & 7) != 1 && !Methode45d270(e->o28, e->oac)) return;
+		if(!(std::fabs(n[2]) < 0.30000001192092896f)) return;
+		moi.o7c = 1;
+		if(moi.o13a8 != 0 || moi.o13ac != 0) return;
+		float avant[3];
+		m.Avant(avant);
+		float h[3] = {n[0], n[1], 0.0f};
+		CCollisionBalayee::Normaliser(h);
+		float d = std::fabs(CCollisionBalayee::Scalaire(h, avant));
+		if(!(d > 0.7070000171661377f)) return;
+		auto prendre = [&]{
+			for(int i = 0; i < 3; i++){ moi.c1864.point[i] = contact->point[i]; moi.c1864.normale[i] = n[i]; }
+			moi.c1864.LierEntite(e, [&](const void *x){ m.Delier(x); }, [&](const void *x){ m.Lier(x); });
+			moi.o13a8 = 1;
+		};
+		if(!moi.o1474){ prendre(); return; }
+		if(Longueur2D(moi.vitesse) >= 0.1599999964237213f && CCollisionBalayee::Scalaire(moi.vitesse, h) < -0.15000000596046448f) prendre();
+		if(moi.type == 0xd){
+			int32 k = (int32)((double)Carre(moi.vitesse) * 200.0);
+			int16 ax = (int16)((int8)(uint8)k * 25);
+			m.Vibrer(0, 0x4b, (uint32)(uint16)ax);
+		}
 	}
 };

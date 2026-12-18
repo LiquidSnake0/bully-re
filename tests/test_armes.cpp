@@ -914,7 +914,7 @@ main(void)
 			{
 				// la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général et arg5, sur un monde d'essai
 				typedef CContactPieton P;
-				struct Ent { uint8 o108 = 1; int32 type = 0; uint32 o13f4 = 0, o46c = 0; bool m14 = false; };
+				struct Ent { uint8 o108 = 1; int32 type = 0; uint32 o13f4 = 0, o46c = 0, o28 = 0, oac = 0; bool m14 = false, m7c = false; };
 				struct Monde {
 					float mp[16], me[16]; std::string j; bool touche = true, reponse = true, a8 = false, jcp = false, mjb = false;
 					uint8 code = 0; const float *m2 = nullptr, *m4 = nullptr; float nz = 0.3f; uint8 o0 = 0, o1 = 0, o2 = 1; int finVue = -1;
@@ -941,7 +941,9 @@ main(void)
 						return touche; }
 					void PietonTouche(Ent *){ j += "P"; } void Lier(const void *){ j += "+"; } void Delier(const void *){ j += "-"; }
 					void Paire(Ent *, P::Contact *c, float a){ j += "A"; VERIF(a == 0.0f && c->entite != nullptr); }
-					bool Reponse(Ent *, P::Contact *){ j += "R"; return reponse; }
+					bool ReponseSuite(Ent *, P::Contact *){ j += "R"; return reponse; }
+					bool Methode7c(Ent *e){ return e->m7c; } float av[3] = {0.0f, 1.0f, 0.0f}; void Avant(float *o){ for(int i = 0; i < 3; i++) o[i] = av[i]; }
+					int vib = -1; void Vibrer(int a, int b, uint32 v){ VERIF(a == 0 && b == 0x4b); vib = (int)v; }
 					void Fin(bool t){ j += "F"; finVue = t; }
 				};
 				P::Globales g; g.c2b1a4 = 0.5f;
@@ -990,7 +992,29 @@ main(void)
 				  // une normale trop droite (|z| au seuil) ou rien : 0, le piéton n'est pas reposé
 				  m.nS[2] = 0.9f; m.j.clear(); VERIF(P::Tester(moi, g, a1, &e, &k, false, m) == 0 && m.j == "S-");
 				  m.toucheS = false; m.j.clear(); VERIF(P::Tester(moi, g, a1, &e, &k, false, m) == 0 && m.j == "S"); g.c2b10b = false; }
-				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d), l'octet 0xc2b10b (le piéton reposé)\n");
+				// le contact de côté : une normale presque à plat face à l'avant, le contact +0x1864 pris et lié, +0x13a8 et +0x7c à 1
+				{ struct M3 : Monde { int TestGeneral(const float *, const float *, bool, const float *, const float *, bool, P::Contact *c, bool, bool, bool, bool,
+				                                       bool, uint8, uint8 *, bool){ j += "T"; c->point[0] = 4.0f; c->normale[0] = 0.1f; c->normale[1] = -0.9f; c->normale[2] = nz; return 1; } };
+				  auto cote = [&](M3 &m, P::Etat &moi, Ent &e){ m.j.clear(); P::Contact k; return P::Tester(moi, g, arg1, &e, &k, false, m); };
+				  M3 m; m.nz = 0.2f; P::Etat moi; Ent e; cote(m, moi, e);
+				  VERIF(moi.o7c == 1 && moi.o13a8 == 1 && moi.c1864.entite == &e && moi.c1864.point[0] == 4.0f && moi.c1864.normale[1] == -0.9f && moi.c1864.normale[2] == 0.2f);
+				  VERIF(m.j == "T+A+RF" && m.vib == -1);                    // la référence du contact, puis celle de +0x1864
+				  // +0x13a8 déjà pris : +0x7c seul ; |n.z| à 0,3 : rien ; l'avant de côté (|H · avant| ≤ 0,707) : rien
+				  { P::Etat q; q.o13a8 = 1; cote(m, q, e); VERIF(q.o7c == 1 && q.c1864.entite == nullptr); }
+				  { P::Etat q; m.nz = 0.3f; cote(m, q, e); VERIF(q.o7c == 0); m.nz = 0.2f; }
+				  { P::Etat q; m.av[0] = 1.0f; m.av[1] = 0.0f; cote(m, q, e); VERIF(q.o7c == 1 && q.o13a8 == 0); m.av[0] = 0.0f; m.av[1] = 1.0f; }
+				  // le ballon, la méthode +0x7c, un genre 4 sans +0x28 ni +0xac
+				  { P::Etat q; g.ballon = true; cote(m, q, e); VERIF(q.o7c == 0); g.ballon = false; Ent f; f.m7c = true; cote(m, q, f); VERIF(q.o7c == 0);
+				    Ent h; h.o108 = 4; cote(m, q, h); VERIF(q.o7c == 0); h.oac = 1; cote(m, q, h); VERIF(q.o13a8 == 1); }
+				  // avec +0x1474 : la vitesse doit aller contre le mur (v · H < −0,15) et sa longueur en x, y atteindre 0,16 ; le joueur vibre
+				  { P::Etat q; q.o1474 = true; q.vitesse[1] = 0.5f; cote(m, q, e); VERIF(q.o7c == 1 && q.o13a8 == 1 && m.vib == -1); }
+				  { P::Etat q; q.o1474 = true; q.vitesse[1] = 0.1f; cote(m, q, e); VERIF(q.o13a8 == 0); }
+				  { P::Etat q; q.o1474 = true; q.vitesse[1] = -0.5f; cote(m, q, e); VERIF(q.o13a8 == 0); }
+				  { P::Etat q; q.o1474 = true; q.type = 0xd; q.vitesse[1] = 0.5f; q.vitesse[2] = 0.25f; cote(m, q, e);
+				    VERIF(q.o13a8 == 1 && m.vib == 62 * 25); }             // (0,25 + 0,0625) × 200 = 62,5 tronqué à 62, fois 0x19
+				  { P::Etat q; q.o1474 = true; q.type = 0xd; q.vitesse[0] = 0.8f; cote(m, q, e); VERIF(m.vib == (uint16)(int16)(-128 * 25)); }   // 128 : l'octet signé
+				}
+				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d), l'octet 0xc2b10b (le piéton reposé), le contact de côté +0x1864\n");
 			}
 			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai
