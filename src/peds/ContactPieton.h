@@ -4,10 +4,11 @@
 // du balayage d'un CPhysical (CVolProjectile::ContactBalaye, src/objects/Projectiles.h). Elle est lue en entier à l'assembleur
 // (de 0x47ef50 à 0x47fda5) et recréée ici par morceaux, dans l'ordre de l'assembleur : Tester (l'entrée), SansPietons (l'octet
 // 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle passent par `m` : non
-// lues, 00738530, 004ce410, 00429350 (par 004786d0) et la pose de la position (0041c390) ; lues, FUN_0046b880
+// lues, 004ce410, 00429350 (par 004786d0) et la pose de la position (0041c390) ; lues, FUN_0046b880
 // (CPousseePhysique::Pousser, src/entities/Poussee.h : l'état physique du piéton n'est pas dans Etat), FUN_0047c980
-// (CPietonTouche::Toucher, src/peds/PietonTouche.h) et FUN_00569c70 (CCollisionBalayee::TestLignes, src/collision/Balayes.h ;
-// l'outil n'a pas le modèle 0xcf3124 du joueur ni ses lignes). Elle n'est pas encore branchée dans l'outil.
+// (CPietonTouche::Toucher, src/peds/PietonTouche.h), FUN_00569c70 (CCollisionBalayee::TestLignes, src/collision/Balayes.h ;
+// l'outil n'a pas le modèle 0xcf3124 du joueur ni ses lignes) et FUN_00738530 (CManette::Vibrer, src/core/Manette.h). Elle
+// n'est pas encore branchée dans l'outil.
 #pragma once
 #include "../objects/Projectiles.h"
 #include "../collision/Balayes.h"
@@ -91,8 +92,8 @@ struct CContactPieton {
 		float n2 = (float)((double)v[0] * v[0] + (double)v[1] * v[1]);
 		return (float)std::sqrt((double)std::fabs(n2));
 	}
-	// FUN_0040d9d0 (méthode d'un vecteur, lue à l'assembleur de 0x40d9d0 à 0x40d9f0, 33 octets, ret sans argument : le mot que
-	// 0047ef50 pousse avant l'appel n'est pas lu) : le carré de la norme, (x² + y²) + z² arrondi en float.
+	// FUN_0040d9d0 (méthode d'un vecteur, lue à l'assembleur de 0x40d9d0 à 0x40d9f0, 33 octets, ret sans argument : le mot 1 que
+	// 0047ef50 pousse avant l'appel n'est pas lu ; c'est le quatrième argument de FUN_00738530) : le carré de la norme, (x² + y²) + z² arrondi en float.
 	static float Carre(const float *v) { return (float)(((double)v[0] * v[0] + (double)v[1] * v[1]) + (double)v[2] * v[2]); }
 	// FUN_0045d270 (méthode d'une entité, lue à l'assembleur de 0x45d270 à 0x45d287, 24 octets) : vrai si son +0x28 ou son +0xac
 	// n'est pas nul.
@@ -266,7 +267,9 @@ struct CContactPieton {
 	//   0x90d0b8 (0,16 ; fcomp, test ah,1, jne : dessous ou non-ordonnée, pas de prise) et que vitesse · H (FUN_004144f0) est strictement sous le
 	//   réel 0x900e84 (−0,15 ; test ah,5, jp). Puis, pour le joueur (+0x1310 = 0xd), prise ou non : le carré de la vitesse
 	//   (FUN_0040d9d0) fois le double 0x90d000 (200), tronqué en entier (fistp sous le mode d'arrondi 0xc00), son octet bas fois
-	//   0x19 (imul cl : ax, les seize bits hauts nuls), et 00738530(0, 0x4b, ce mot) (123 octets, non lue ; `m.Vibrer`).
+	//   0x19 (imul cl : ax, les seize bits hauts nuls), et FUN_00738530(0, 0x4b, ce mot, 1) (CManette::Vibrer, src/core/Manette.h ;
+	//   `m.Vibrer`). Le quatrième argument est le 1 poussé avant FUN_0040d9d0, qui ne le lit pas : `add esp,0x10` après l'appel ;
+	//   0050b5c0 n'en garde que l'octet bas, comme du mot.
 	template<class E, class M>
 	static void ContactDeCote(Etat &moi, const Globales &g, E *e, const Contact *contact, const float *n, M &m) {
 		if(g.ballon || m.Methode7c(e)) return;
@@ -290,7 +293,7 @@ struct CContactPieton {
 		if(moi.type == 0xd){
 			int32 k = (int32)((double)Carre(moi.vitesse) * 200.0);
 			int16 ax = (int16)((int8)(uint8)k * 25);
-			m.Vibrer(0, 0x4b, (uint32)(uint16)ax);
+			m.Vibrer(0, 0x4b, (uint32)(uint16)ax, 1);
 		}
 	}
 

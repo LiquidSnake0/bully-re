@@ -948,7 +948,7 @@ main(void)
 					float ab[2] = {0, 0}, pP[3] = {0, 0, 0};
 					void Methode46b880(P::Contact *, float *, float a, float b, const float *p){ j += "b"; ab[0] = a; ab[1] = b; for(int i = 0; i < 3; i++) pP[i] = p[i]; }
 					bool Methode7c(Ent *e){ return e->m7c; } float av[3] = {0.0f, 1.0f, 0.0f}; void Avant(float *o){ for(int i = 0; i < 3; i++) o[i] = av[i]; }
-					int vib = -1; void Vibrer(int a, int b, uint32 v){ VERIF(a == 0 && b == 0x4b); vib = (int)v; }
+					int vib = -1; void Vibrer(int a, int b, uint32 v, uint32 d){ VERIF(a == 0 && b == 0x4b && d == 1); vib = (int)v; }
 					float reels = -1.0f, mat[16] = {}; bool mjbC = false;
 					void OctetCf3124(int v){ j += v == 2 ? "F" : v == 0 ? "f" : "?"; } void ReelsCf3124(float r){ reels = r; }
 					void Methode4786d0(float *o, const float *v){ float n = std::sqrt(v[0] * v[0] + v[1] * v[1]); o[0] = v[0] / n; o[1] = v[1] / n; o[2] = 0.0f; o[3] = 7.0f; }
@@ -1156,6 +1156,19 @@ main(void)
 				{ M m; m.cri = true; T::Toucher(moi, &o, g, m); VERIF(m.j == "abcc66VJ" && m.nom == "MaleHitVox" && m.pos == o.position); }
 				{ M m; m.cri = true; m.femme = true; T::Pieton p = o; p.type = 0xd; T::Toucher(moi, &p, g, m); VERIF(m.nom == "FemaleHitVox" && m.pos == moi.position); }
 				printf("  un piéton touché par un autre (FUN_0047c980) : les drapeaux, 004853e0, le ballon, le stimulus 0x12, 0047c6d0, l'événement, le cri\n");
+			}
+			{
+				// la vibration d'une manette (FUN_00738530) : l'index du joueur, FUN_0050b5b0, les octets qui l'empêchent, 0050b5c0
+				struct M { CManette p[3]; std::string j; int i = -1; uint32 a = 0, b = 0, c = 0;
+				  const CManette &Manette(int k){ j += "m"; return p[k]; } void Secouer(int k, uint16 x, uint8 y, uint8 z){ j += "S"; i = k; a = x; b = y; c = z; } };
+				CManette::GlobalesVibration g; g.index0 = 2; g.index1 = 0;
+				{ M m; m.p[2].o8ba = 1; CManette::Vibrer(0, 0x4b, 0x5dc, 1, g, m); VERIF(m.j == "mS" && m.i == 2 && m.a == 0x4b && m.b == 0xdc && m.c == 1); }   // l'octet bas du mot
+				{ M m; m.p[0].o8ba = 1; CManette::Vibrer(1, 1, 2, 3, g, m); VERIF(m.j == "mS" && m.i == 0); m.j.clear(); m.p[1].o8ba = 1; CManette::Vibrer(1, 1, 2, 3, g, m); VERIF(m.i == 0); }
+				{ M m; m.p[1].o8ba = 1; CManette::Vibrer(1, 1, 2, 3, g, m); VERIF(m.j == "m"); CManette::Vibrer(2, 1, 2, 3, g, m); VERIF(m.j == "mm"); }   // 2 : l'index lui-même
+				{ M m; m.p[2].o8ba = 1; CManette::GlobalesVibration h = g; h.c18700 = false; CManette::Vibrer(0, 1, 2, 3, h, m); VERIF(m.j == "m");
+				  h = g; h.o85d = true; CManette::Vibrer(0, 1, 2, 3, h, m); h = g; h.c1a998 = true; CManette::Vibrer(0, 1, 2, 3, h, m);
+				  h = g; h.c1a999 = true; CManette::Vibrer(0, 1, 2, 3, h, m); h = g; h.c1a99a = true; CManette::Vibrer(0, 1, 2, 3, h, m); VERIF(m.j == "mmmmm"); }
+				printf("  la vibration d'une manette (FUN_00738530) : l'index du joueur, FUN_0050b5b0, les octets 0xc18700, +0x85d, 0xc1a998 à 0xc1a99a\n");
 			}
 			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai
