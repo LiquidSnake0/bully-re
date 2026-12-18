@@ -147,8 +147,10 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             0. **le prochain chantier : brancher la sonde d'un piéton dans l'outil (d)**, puis les points suivants. **Fait le
-                18.12 (séance 1)** (voir « Fait ») : la méthode +0xa4 de CPed, FUN_0047ef50, recréée en entier
+             0. **le prochain chantier : brancher la sonde d'un piéton dans l'outil (d)**, puis les points suivants. **Faits le
+                18.12 (séance 2)** (voir « Fait ») : toutes les appelées que la méthode +0xa4 de CPed passait par `m` sans les
+                avoir lues, sauf la pose de la position (bd75aed, a3197bc, bc481e4, c32af56, aa5c252, 63ea741). **Fait le
+                18.12 (séance 1)** : la méthode +0xa4 de CPed, FUN_0047ef50, recréée en entier
                 (src/peds/ContactPieton.h ; 04f6d52, 2c0d745, cce50f5, 52fa757, 8f4d0ad, a056784), et FUN_0047a5b0, la réponse
                 qu'elle donne à la plupart des piétons (98293b1). **Faits le 16.12 (séance 1)** : la prise de 1_02 par les boutons (b : ed23dfa, 150d4d1,
                 bb86c92, a460551) et la condition AIIsPlaying (77b25b3). Faits le 15.12 (séance 2) : la piste Collision avant la
@@ -221,18 +223,32 @@ chantier. Un point fini passe en bas, avec son commit.
                    `CContactPieton::Tester`, src/peds/ContactPieton.h, test_armes ; son en-tête dit les morceaux, dans l'ordre
                    de l'assembleur : Tester, SansPietons, Reponse = ContactDeCote + Deplacement + NormaleEtCompteurs, Fin ; et
                    FUN_0047a5b0, `Repousser`). 00481f20 l'appelle par la sonde en 0x48294e avec arg5 = 0 (« push 0x0 » en
-                   0x48292e) : toute la réponse joue. Ce qu'elle appelle sans que ce soit lu, par `m` : **0046b880** (646
-                   octets, la poussée avec +0x1474 : 0,35 et 7,0, ou 1,1 et 1,0 en marche lente le long d'un mur pris),
-                   **0047c980** (700 octets, un piéton touché), 00569c70 (661 octets, la fin du joueur, avec le modèle 0xcf3124,
-                   &0xc2b150 et &0xa3393c), 00738530 (123 octets, supposé la vibration), 004ce410 (par 004c0d70, un véhicule
-                   au +0x46c de 1), 00429350 (par 004786d0). Non suivis par l'outil : les modèles 0xcf3124 (le joueur : son
+                   0x48292e) : toute la réponse joue. **Ses appelées sont lues et recréées le 18.12 (séance 2)**, sauf la pose
+                   de la position 0041c390 (83 octets, son décompilé lu : les trois réels dans la ligne +0x30 de la matrice +0x14
+                   si elle existe, son quatrième mot étant ce que la pile porte, et dans +4, +8, +0xc ; son assembleur non lu) :
+                   FUN_0046b880 (CPousseePhysique::Pousser, src/entities/Poussee.h, avec la force FUN_0046a690 et le couple
+                   FUN_0046a800), FUN_0047c980 (CPietonTouche::Toucher, src/peds/PietonTouche.h) et FUN_0047c6d0 (Bousculer :
+                   BUMPSHOVE, SLIGHTBUMP), FUN_00569c70 (CCollisionBalayee::TestLignes), FUN_00738530 (CManette::Vibrer : son
+                   appel a un quatrième argument, 1), FUN_004c0d70 et FUN_004ce410 (SpheresVehicule, Place), FUN_004786d0 et
+                   FUN_00429350 (Normee, Normer). Elles restent appelées par les crochets de `m` (Methode46b880, PietonTouche,
+                   Test569c70, Vibrer, OctetVehicule, Methode4786d0) : le piéton de l'outil n'a ni vitesse de rotation (+0x130),
+                   ni masse (+0x158, +0x15c), ni élasticité (+0x164), ni centre de masse (+0x16c), ni le modèle 0xcf3124 du
+                   joueur et ses lignes, ni la fiche +0x50 de son modèle ; brancher la sonde, c'est d'abord donner ces champs
+                   au piéton de l'outil (leurs valeurs : à lire là où CPed les pose, non cherché). Non lues, trouvées par ces
+                   pièces (toutes par `m`) : 00569460 (une ligne contre une boîte, 2 050 octets), 00561700 et 00564d40 (le mode
+                   2 de l'arbre), la méthode +0x14 d'une entité (0046a690), 0046db50 (la matrice d'un placement), 0050b5c0 (la
+                   vibration elle-même : le mot court en +0x8bc, l'octet en +0x8be), 0048f9f0 (le composant +0xb44), 004853e0
+                   et 00485440 (le composant +0x2f0), 004a6000 et 004a6520 (les stimuli, sur 0xc2c1a0), 005a47d0 (sur
+                   0xcf4378), 00595a30 et 0059b750 (les sons, sur 0xcf3da0), 004950d0 (le composant +0xb44), la méthode +0x3c
+                   d'un piéton (dix-huit arguments, le nom BUMPSHOVE ou SLIGHTBUMP). Non suivis par l'outil : les modèles 0xcf3124 (le joueur : son
                    +0x20 et quatre réels réglés par la fin) et 0xcf3128 (deux sphères posées par l'octet 0xc2b10b) ; les
                    globales 0xc2b109, 0xc2b10b, 0xc2b1a0, 0xc2b1a4, 0xc2b10c, 0xc2b114, 0xc2b118 (qui les pose, non cherché ;
                    0xc2b10c et 0xc2b1a4 sont celles du glissement sur une pente, FUN_0047a130) ; le contact +0x1864 du
                    piéton et ses lecteurs (+0x13a8), les normales +0x188c et +0x1898. Pour brancher la sonde il manque
                    encore, dans l'ordre : le tableau +0x1588 et les secteurs +0x178 d'un piéton dans l'outil (l'outil a les
                    objets et les piétons, pas les secteurs) ; l'état CContactPieton::Etat tiré du piéton de l'outil
-                   (position, vitesse +0x124, +0x1474, +0x1310…) et la pose de la position (0041c390) ; les arguments que 00481f20 passe en 0x48294e (arg1, le centre, le
+                   (position, vitesse +0x124, +0x1474, +0x1310…), les champs physiques plus haut, et la pose de la position
+                   (0041c390, à lire à l'assembleur) ; les arguments que 00481f20 passe en 0x48294e (arg1, le centre, le
                    rayon) et la seconde sonde de 0x482a15 (elle part du z plus la méthode +0x70 du piéton fois le double
                    0x90cee0) ; +0x1324, posé à 1 en 0x483103 (après « test +0x1e24, 1 » en 0x4830fc), à 0 en 0x4830e2 et
                    0x4830f0 ; +0x18b0. Lu en passant : 005ebb10 (sur 0xd13730) est la recherche d'une entité dans la table des
@@ -559,6 +575,18 @@ chantier. Un point fini passe en bas, avec son commit.
      cookies du compte, rien à voir avec la rétro-ingénierie).
 
 ## Fait
+
+- Les appelées de la méthode +0xa4 de CPed (18.12, séance 2 ; bd75aed, a3197bc, bc481e4, c32af56, aa5c252, 63ea741), lues à
+  l'assembleur et recréées, chacune vue dans un essai : **la poussée d'un CPhysical** par un contact (FUN_0046b880,
+  CPousseePhysique::Pousser, src/entities/Poussee.h : J = −(1 + e) v Me, la force FUN_0046a690 et le couple FUN_0046a800 par
+  FUN_0045d2c0 ; test_armes) ; **un piéton touché** (FUN_0047c980, CPietonTouche::Toucher, src/peds/PietonTouche.h : les
+  drapeaux qui font compter le contact, le stimulus 0x12, l'événement de 005a47d0, le cri MaleHitVox ou FemaleHitVox ;
+  test_armes) et **la bousculade du joueur** (FUN_0047c6d0, Bousculer : BUMPSHOVE à 0,28 et plus, SLIGHTBUMP entre 0,2 et
+  0,28, la voix par l'octet +0x50 de la fiche) ; **les lignes d'un modèle contre un autre** (FUN_00569c70,
+  CCollisionBalayee::TestLignes, avec FUN_004126b0, FUN_00414c60, FUN_00414b30 ; test_marche) ; **la vibration** (FUN_00738530,
+  CManette::Vibrer, src/core/Manette.h, avec FUN_0050b5b0 ; l'appel de 0047ef50 a un quatrième argument, 1 ; test_armes) ;
+  **le vecteur normé** (FUN_00429350, FUN_004786d0) et **les sphères d'un véhicule** (FUN_004ce410, FUN_004c0d70 : 8 quand sa
+  place 0 est prise, sinon 5 ; test_armes). Rien n'est branché dans l'outil, les temps des missions ne changent pas.
 
 - La méthode +0xa4 de CPed, le test d'un piéton contre une entité (18.12, séance 1 ; 04f6d52, 2c0d745, cce50f5, 52fa757,
   8f4d0ad, a056784, 98293b1). FUN_0047ef50 (3 672 octets) lue en entier à l'assembleur et recréée par morceaux dans

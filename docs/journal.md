@@ -2438,3 +2438,34 @@ branchée dans l'outil : il lui manque les secteurs +0x178 et le tableau +0x1588
 - **Chronos** : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à
   182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, inchangés, réussies à chaque commit, 0 mort du joueur.
 - **Bilan** : 1 448 fonctions recréées (9,5 % du code), 2 367 comprises (14,0 %).
+
+## 18.12.2026, séance 2 (de 19 h 36 à 20 h 05)
+
+Le chantier : le point 0 de « Suite, dans l'ordre » de `docs/suite.md`, son point d, par la première voie du message de
+lancement : les appelées que la méthode +0xa4 de CPed (0047ef50) passait par `m` sans les avoir lues, en série, un commit
+par pièce. **Toutes sont lues et recréées**, sauf la pose de la position (0041c390). Six commits de moteur et celui-ci (le
+message de lancement en permettait sept) ; la seconde voie (brancher la sonde dans l'outil) n'est pas commencée : il faut
+d'abord donner au piéton de l'outil les champs physiques que ces pièces lisent (docs/suite.md).
+
+- **La poussée d'un CPhysical** (bd75aed) : FUN_0046b880 (J = −(1 + +0x164) v Me, F × a à la force, x et y de F × b au
+  couple), FUN_0046a690, FUN_0046a800, FUN_0045d2c0 ; src/entities/Poussee.h.
+- **Un piéton touché** (a3197bc) : FUN_0047c980, les drapeaux, 004853e0 et le ballon, le stimulus 0x12, l'événement de
+  005a47d0, le cri ; src/peds/PietonTouche.h.
+- **Les lignes d'un modèle contre un autre** (bc481e4) : FUN_00569c70, FUN_004126b0, FUN_00414c60, FUN_00414b30 ;
+  CCollisionBalayee::TestLignes, test_marche.
+- **La vibration** (c32af56) : FUN_00738530, FUN_0050b5b0 ; l'appel de 0047ef50 a quatre arguments (le 1 poussé avant
+  FUN_0040d9d0).
+- **Le vecteur normé et les sphères d'un véhicule** (aa5c252) : FUN_00429350, FUN_004786d0, FUN_004ce410, FUN_004c0d70.
+- **La bousculade du joueur** (63ea741) : FUN_0047c6d0, trouvée dans FUN_0047c980 : BUMPSHOVE ou SLIGHTBUMP, qui décide du
+  cri et de l'événement.
+- **Mes erreurs** : (1) le premier commit écrit 0046dbd0 nue alors que Projectiles.h la cite déjà comme FUN_0046dbd0 (sans
+  effet sur le compte) ; (2) aa5c252 compte trois fonctions, pas quatre : 004ce410 était déjà comptée par Projectiles.h (et
+  Ped.h la nomme FindPlayerPed, à tort : c'est la place i du composant +0x1c4 d'un véhicule ; non corrigé).
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque commit : 1 452, 1 453, 1 457, 1 459,
+  1 462, 1 463.
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; l'index lu par Python ; `verif.sh` et
+  `pe.py` copiés du dossier de la séance 2026-12-18a (la vérification complète, 52 s) ; le sens de `fdivrp` (de f1 :
+  st1 = st0 / st1) contrôlé par un essai x87 compilé dans le dossier de la séance. Aucun stash. REA amont : pas demandé.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à
+  182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, inchangés, réussies à chaque commit, 0 mort du joueur.
+- **Bilan** : 1 463 fonctions recréées (9,6 % du code), 2 381 comprises (14,0 %).
