@@ -4,9 +4,10 @@
 // du balayage d'un CPhysical (CVolProjectile::ContactBalaye, src/objects/Projectiles.h). Elle est lue en entier à l'assembleur
 // (de 0x47ef50 à 0x47fda5) et recréée ici par morceaux, dans l'ordre de l'assembleur : Tester (l'entrée), SansPietons (l'octet
 // 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle passent par `m` : non
-// lues, 00738530, 00569c70, 004ce410, 00429350 (par 004786d0) et la pose de la position (0041c390) ; lues, FUN_0046b880
-// (CPousseePhysique::Pousser, src/entities/Poussee.h : l'état physique du piéton n'est pas dans Etat) et FUN_0047c980
-// (CPietonTouche::Toucher, src/peds/PietonTouche.h). Elle n'est pas encore branchée dans l'outil.
+// lues, 00738530, 004ce410, 00429350 (par 004786d0) et la pose de la position (0041c390) ; lues, FUN_0046b880
+// (CPousseePhysique::Pousser, src/entities/Poussee.h : l'état physique du piéton n'est pas dans Etat), FUN_0047c980
+// (CPietonTouche::Toucher, src/peds/PietonTouche.h) et FUN_00569c70 (CCollisionBalayee::TestLignes, src/collision/Balayes.h ;
+// l'outil n'a pas le modèle 0xcf3124 du joueur ni ses lignes). Elle n'est pas encore branchée dans l'outil.
 #pragma once
 #include "../objects/Projectiles.h"
 #include "../collision/Balayes.h"
@@ -383,8 +384,9 @@ struct CContactPieton {
 	//   `m.Methode4786d0`, quatre mots), le haut H = le vecteur 0x9e33dc ((0, 0, 1) dans le fichier), la droite A × H (FUN_0041a420,
 	//   copiée par FUN_00412880) ; les lignes droite, avant (ses quatre mots), haut, et la position de arg1 (+0x30 à +0x3c, quatre
 	//   mots), le mot +0x40 de la matrice à 0 ; les quatrièmes mots des lignes droite et haut ne sont pas écrits (ici 0) ;
-	// - 00569c70(la matrice, le modèle 0xcf3124, la matrice de l'entité, le modèle de l'entité de l'entrée, &0xc2b150, &0xa3393c)
-	//   (cdecl, 661 octets, non lue ; `m.Test569c70`) ;
+	// - FUN_00569c70(la matrice, le modèle 0xcf3124, la matrice de l'entité, le modèle de l'entité de l'entrée, &0xc2b150, &0xa3393c)
+	//   (cdecl, 661 octets : les lignes du modèle du joueur contre celui de l'entité, un contact et une fraction par ligne ;
+	//   CCollisionBalayee::TestLignes ; `m.Test569c70`) ;
 	// - l'octet +0x20 revient à 0.
 	// FUN_00412880(source) (méthode d'un vecteur, lue de 0x412880 à 0x4128b9) : les trois réels copiés par la pile.
 	template<class E, class M>

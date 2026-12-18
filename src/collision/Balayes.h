@@ -896,6 +896,78 @@ struct CCollisionBalayee {
 		*fraction = (float)(*fraction * locale);
 		return 1;
 	}
+	// FUN_004126b0(b) (méthode d'une matrice, lue à l'assembleur de 0x4126b0 à 0x412841, 402 octets, ret 4) : la matrice devient
+	// elle-même × b, en place. Chaque colonne c de b passe par la rotation de la matrice, (t[r] · b[c][0] + t[4 + r] · b[c][1]) +
+	// t[8 + r] · b[c][2] (l'ordre des deux premiers produits change d'un réel à l'autre, sans effet sur la somme), et la position de
+	// la matrice s'ajoute à la quatrième ; chaque réel arrondi en float, gardé sur la pile et écrit à la fin (le premier écrit
+	// directement, après les onze autres). Les quatrièmes réels des lignes et le mot +0x40 ne sont pas touchés.
+	static void MultiplierEnPlace(float *t, const float *b) {
+		float r[16];
+		for(int c = 0; c < 4; c++)
+			for(int k = 0; k < 3; k++) {
+				double s = ((double)t[k] * b[c * 4] + (double)t[4 + k] * b[c * 4 + 1]) + (double)t[8 + k] * b[c * 4 + 2];
+				if(c == 3) s += t[12 + k];
+				r[c * 4 + k] = (float)s;
+			}
+		for(int c = 0; c < 4; c++) for(int k = 0; k < 3; k++) t[c * 4 + k] = r[c * 4 + k];
+	}
+	// FUN_00414c60(sortie, n, matrice, points, pas) (cdecl, lue à l'assembleur de 0x414c60 à 0x414cb9, 90 octets) : n points posés par
+	// la matrice, chacun tourné par FUN_00414b30 (lue de 0x414b30 à 0x414bc7, 152 octets : le vecteur copié d'abord, puis les mêmes
+	// sommes que FUN_00414560, Tourner ; le quatrième mot de la sortie est ce qui traînait sur sa pile), arrondi, puis la position
+	// de la matrice ajoutée (fadd, fstp : un second arrondi, à la différence de Point). La sortie avance de 0x10 octets, l'entrée de
+	// `pas` octets (ici en flottants).
+	static void PoserPoints(float *out, int n, const float *m, const float *points, int pas) {
+		for(int i = 0; i < n; i++) {
+			float *o = out + 4 * i;
+			Tourner(o, m, points + pas * i);
+			for(int k = 0; k < 3; k++) o[k] = (float)((double)o[k] + m[12 + k]);
+		}
+	}
+	// FUN_00569c70(m1, a, m3, b, contacts, fractions) (cdecl à six arguments, lue à l'assembleur de 0x569c70 à 0x569f05, 661 octets) :
+	// les lignes du modèle a, posé par m1, contre le modèle b, posé par m3 ; un contact (pas de 0x28) et une fraction (pas de 4) par
+	// ligne. La méthode +0xa4 de CPed (FUN_0047ef50, CContactPieton::Fin) l'appelle avec le modèle du joueur 0xcf3124, la matrice de
+	// sa marche, l'entité touchée, &0xc2b150 et &0xa3393c. Des données nulles (+0x38) chez a ou chez b : 0. M = l'inverse de m3
+	// (FUN_00413620, le mot +0x40 à 0) × m1 (FUN_004126b0) ; si a a des lignes (l'octet +0x20 des données, signé ; leurs points au
+	// pas de 0x10 en +4), leurs 2n points posés par M (FUN_00414c60) sur un tampon de 256 octets de la pile (huit lignes au plus :
+	// rien ne le vérifie). Pour chaque ligne i, un drapeau à 0, puis sans filtre de surface (à la différence de FUN_0056aee0) : chaque
+	// sphère de b (octet +0x1e, pas de 0x14) par FUN_00569240 (`sphere`, LigneSphere), chaque boîte (octet +0x1f, pas de 0x24) par
+	// 00569460 (2 050 octets, non lue ; `boite`), et, si le mot +0x1c (signé) est positif, les triangles : ceux de l'arbre +0x14 pour
+	// la ligne (00561700, le mode 2 : la ligne copiée en 0xcf2194, puis 00561080 et FUN_005615a0 ; puis FUN_00561750 jusqu'à 0xffff ;
+	// `candidats`), ou tous dans l'ordre, par FUN_00567640 (`triangle`, LigneTriangle, avec les sommets +0xc). Chaque primitive qui
+	// rend vrai lève le drapeau ; elles reçoivent toutes la ligne locale, le contact i et la fraction i. Drapeau levé : le rendu passe
+	// à 1, le point du contact posé par m3 (FUN_0041a850, Point) et sa normale tournée par m3 (FUN_00414b30). Rend 1 si une ligne a
+	// touché. `lignes` : les données de a (nulles si a n'en a pas), n lignes de huit flottants, les points en [0] et [4].
+	template<class C, class MB, class S, class X, class T, class K>
+	static uint8 TestLignes(const float *m1, const float *lignes, bool donneesA, int8 nLignes, const float *m3, const MB *b, C *contacts,
+	                        float *fractions, S &&sphere, X &&boite, T &&triangle, K &&candidats) {
+		if(!donneesA || !b) return 0;
+		Matrice M;
+		Inverser(m3, M.m);
+		MultiplierEnPlace(M.m, m1);
+		float tampon[64] = {0};
+		if(nLignes != 0) PoserPoints(tampon, nLignes * 2, M.m, lignes, 4);
+		uint8 rendu = 0;
+		for(int i = 0; i < nLignes; i++) {
+			const float *l = tampon + 8 * i;
+			C *c = &contacts[i];
+			float *f = &fractions[i];
+			bool touche = false;
+			for(int j = 0; j < b->nSpheres; j++) if(sphere(l, b->spheres[j], c, f)) touche = true;
+			for(int j = 0; j < b->nBoites; j++) if(boite(l, b->boites[j], c, f)) touche = true;
+			if(b->nTriangles > 0) {
+				auto visiter = [&](int k) { if(triangle(l, b->sommets, b->triangles[k], c, f)) touche = true; };
+				if(b->arbre) candidats(l, visiter);
+				else for(int k = 0; k < b->nTriangles; k++) visiter(k);
+			}
+			if(!touche) continue;
+			rendu = 1;
+			float pt[3], n[3];
+			Point(pt, m3, c->point);
+			Tourner(n, m3, c->normale);
+			for(int k = 0; k < 3; k++) { c->point[k] = pt[k]; c->normale[k] = n[k]; }
+		}
+		return rendu;
+	}
 	// FUN_00469f70(m1, m2, a, m4, b, contact) (méthode de l'entité qui balaie, ret 0x18, lue à l'assembleur de 0x469f70 à 0x46a333,
 	// 966 octets) : le test fin d'un projectile contre un piéton, que la méthode +0xa4 d'un CProjectile (FUN_0046a340) choisit pour
 	// un piéton qui n'est ni le rat ni un chien ; a est le modèle du projectile qui va de m1 à m2, b le modèle du piéton (le mot
