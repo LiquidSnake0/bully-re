@@ -7,6 +7,7 @@
 #include "../src/objects/Projectiles.h"
 #include "../src/peds/Sonde.h"
 #include "../src/peds/ContactPieton.h"
+#include "../src/entities/Poussee.h"
 #include "../src/peds/SpheresPieton.h"
 #include "../src/core/Manette.h"
 #include <cmath>
@@ -1087,6 +1088,42 @@ main(void)
 				    VERIF(m.j == "sp" && m.posee[2] == 1.0f); m.saute = true; P::Repousser(q, g, &k, a1, m); VERIF(m.posee[2] != 1.0f); g.c2b109 = false; g.c2b1a4 = 0.5f; }
 				  g.cf311c = 0.35f; }
 				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d), l'octet 0xc2b10b (le piéton reposé), le contact de côté +0x1864, le déplacement, la normale +0x188c et les compteurs, la fin du joueur, le piéton reposé (FUN_0047a5b0)\n");
+			}
+			{
+				// la poussée d'un CPhysical par un contact (FUN_0046b880), la force (FUN_0046a690) et le couple (FUN_0046a800)
+				typedef CPousseePhysique Q;
+				struct M { bool m14 = false, c1ae76 = false; float mat[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+				  bool Methode14(){ return m14; } const float *Matrice(){ return mat; } };
+				auto etat = [](){ Q::Etat s; s.vitesse[0] = 1.0f; s.masse = 2.0f; s.inertie = 4.0f; s.elasticite = 0.5f; s.o108 = 1; return s; };
+				CVolProjectile::ContactBalaye k; k.point[0] = 1.0f; k.point[1] = 1.0f; k.normale[0] = -1.0f;
+				// r = (1, 1, 0), v = −1, c = r × n = (0, 0, 1) : Me = 1 / (1/2 + 1/4), J = 1,5 × 4/3 = 2 ; F = (−2, 0, 0) × 0,5 → la vitesse
+				// perd 0,5 ; le couple prend x et y de F × b = 2 : t = (1, 1, 0) × (−2, 0, 0) = (0, 0, 2), sur l'inertie 4.
+				{ M m; Q::Etat s = etat(); float J = 0.0f; VERIF(Q::Pousser(s, &k, &J, 0.5f, 2.0f, (const float *)nullptr, m));
+				  VERIF(J == 2.0f && s.vitesse[0] == 0.5f && s.vitesse[1] == 0.0f && s.rotation[0] == 0.0f && s.rotation[1] == 0.0f && s.rotation[2] == 0.5f); }
+				// le centre de masse en (0, 1, 0) : d = r − C = (1, 0, 0), plus de couple ; la force inchangée
+				{ M m; Q::Etat s = etat(); s.centre[1] = 1.0f; float J = 0.0f; VERIF(Q::Pousser(s, &k, &J, 0.5f, 2.0f, (const float *)nullptr, m));
+				  VERIF(J == 2.0f && s.vitesse[0] == 0.5f && s.rotation[2] == 0.0f); }
+				// avec P = (0, 1, 0) : r = (1, 0, 0), L = 0, Me = 2, J = 3
+				{ M m; Q::Etat s = etat(); float J = 0.0f; const float P[3] = {0.0f, 1.0f, 0.0f}; VERIF(Q::Pousser(s, &k, &J, 0.5f, 2.0f, P, m));
+				  VERIF(J == 3.0f && s.vitesse[0] == 0.25f && s.rotation[2] == 0.0f); }
+				// le point s'éloigne (v = 1) : faux, rien d'écrit
+				{ M m; Q::Etat s = etat(); s.vitesse[0] = -1.0f; float J = 7.0f; VERIF(!Q::Pousser(s, &k, &J, 0.5f, 2.0f, (const float *)nullptr, m));
+				  VERIF(J == 7.0f && s.vitesse[0] == -1.0f && s.rotation[2] == 0.0f); }
+				// le bit 2 de +0x1bc : l'impulsion seule ; l'octet 0xc1ae76 : la force sans le couple
+				{ M m; Q::Etat s = etat(); s.o1bc = 4; float J = 0.0f; VERIF(Q::Pousser(s, &k, &J, 0.5f, 2.0f, (const float *)nullptr, m));
+				  VERIF(J == 2.0f && s.vitesse[0] == 1.0f && s.rotation[2] == 0.0f); }
+				{ M m; m.c1ae76 = true; Q::Etat s = etat(); float J = 0.0f; VERIF(Q::Pousser(s, &k, &J, 0.5f, 2.0f, (const float *)nullptr, m));
+				  VERIF(J == 2.0f && s.vitesse[0] == 0.5f && s.rotation[2] == 0.0f); }
+				// le genre 2 et nz = 0,6 (sous 0,7) : F.z × 0,3 ; le genre 1 non. r = 0, J = −1,5 × (−1,4) × 2 = 4,2, F.z = 2,52
+				{ CVolProjectile::ContactBalaye c; c.normale[0] = -0.8f; c.normale[2] = 0.6f;
+				  M m; Q::Etat s = etat(); s.vitesse[2] = -1.0f; float J = 0.0f; VERIF(Q::Pousser(s, &c, &J, 1.0f, 1.0f, (const float *)nullptr, m));
+				  VERIF(fabsf(J - 4.2f) < 1e-5f && fabsf(s.vitesse[2] - 0.26f) < 1e-5f);
+				  s = etat(); s.vitesse[2] = -1.0f; s.o108 = 2; VERIF(Q::Pousser(s, &c, &J, 1.0f, 1.0f, (const float *)nullptr, m));
+				  VERIF(fabsf(s.vitesse[2] - (-1.0f + 0.378f)) < 1e-5f); }
+				// la méthode +0x14 vraie : le centre perd x × 0 et y × 0, il ne bouge pas
+				{ M m; m.m14 = true; Q::Etat s = etat(); s.centre[0] = 0.1f; s.centre[1] = 0.2f; s.centre[2] = 0.3f; float f[3] = {-1.0f, 0.02f, 0.0f};
+				  Q::Force(s, f, m); VERIF(s.vitesse[0] == 0.5f && s.vitesse[1] == 0.01f && s.centre[0] == 0.1f && s.centre[1] == 0.2f && s.centre[2] == 0.3f); }
+				printf("  la poussée d'un CPhysical par un contact (FUN_0046b880) : l'impulsion, la force (FUN_0046a690), le couple (FUN_0046a800)\n");
 			}
 			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai

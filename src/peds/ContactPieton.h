@@ -3,9 +3,10 @@
 // ses filtres, avec arg1 (la matrice du piéton d'avant son déplacement), l'entité, un contact local et arg5. Le contact est celui
 // du balayage d'un CPhysical (CVolProjectile::ContactBalaye, src/objects/Projectiles.h). Elle est lue en entier à l'assembleur
 // (de 0x47ef50 à 0x47fda5) et recréée ici par morceaux, dans l'ordre de l'assembleur : Tester (l'entrée), SansPietons (l'octet
-// 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle sans qu'elles soient
-// lues passent par `m` : 0047c980, 0046b880, 00738530, 00569c70, 004ce410, 00429350 (par 004786d0), et la pose de la
-// position (0041c390). Elle n'est pas encore branchée dans l'outil.
+// 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle passent par `m` : non
+// lues, 0047c980, 00738530, 00569c70, 004ce410, 00429350 (par 004786d0) et la pose de la position (0041c390) ; lue, FUN_0046b880
+// (CPousseePhysique::Pousser, src/entities/Poussee.h : l'état physique du piéton n'est pas dans Etat). Elle n'est pas encore
+// branchée dans l'outil.
 #pragma once
 #include "../objects/Projectiles.h"
 #include "../collision/Balayes.h"
@@ -302,9 +303,9 @@ struct CContactPieton {
 	//     0x8ff1f0, 0, test ah,0x41, jne), P = −avant × le double 0x90d0b0 (1,2000000476837158, chaque produit arrondi en float) ;
 	//     sinon P = avant × le réel 0x900df8 (1,2 ; FUN_00412200). Puis P.z = le z du point du contact − celui du piéton.
 	//   · Avec +0x13a8 et la longueur de x et y de la vitesse (FUN_00424560) au plus le réel 0x90d0ac (0,19 ; test ah,0x41, jp :
-	//     strictement au-dessus ou non-ordonnée, non) : 0046b880(contact, &local, 1,1 (0x90cec8), 1,0, &P) (méthode du piéton,
-	//     646 octets, non lue ; `m.Methode46b880`), et c'est tout.
-	//   · Sinon 0046b880(contact, &local, 0,35 (0x90d0a8), 7,0 (0x900e14), &P) ; puis, si |z| de la normale du contact est
+	//     strictement au-dessus ou non-ordonnée, non) : FUN_0046b880(contact, &local, 1,1 (0x90cec8), 1,0, &P) (méthode du piéton,
+	//     lue : CPousseePhysique::Pousser ; `m.Methode46b880`, l'état physique n'est pas dans Etat), et c'est tout.
+	//   · Sinon FUN_0046b880(contact, &local, 0,35 (0x90d0a8), 7,0 (0x900e14), &P) ; puis, si |z| de la normale du contact est
 	//     strictement sous le double 0x900db8 (0,2 ; test ah,5, jp) et que le carré de la vitesse (FUN_0040d9d0) est strictement
 	//     au-dessus du réel 0x90d0a4 (0,0005 ; test ah,0x41, jne) : V = (vx, vy, 0) ; Vn = V normé (FUN_00472bf0) ; s = FUN_0041a320(
 	//     (−Vn) · normale (FUN_004144f0), 0, le réel 0x90d0a0 (0,999)) ; la vitesse devient vitesse − (s × V (FUN_004121d0)) ×
