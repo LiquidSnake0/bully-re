@@ -1146,3 +1146,9 @@ src/peds/ContactPieton.h mais pas encore branchées dans l'outil (docs/suite.md,
 sept commits de moteur, ne bougent pas : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s),
 `1_04` à 60,92 s, `1_05` à 182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, toutes réussies, le joueur ne mourant dans
 aucune.
+
+Le 18.12 (séance 2), aucune commande ne change : les appelées de la méthode +0xa4 de CPed (FUN_0046b880, FUN_0047c980 et
+FUN_0047c6d0, FUN_00569c70, FUN_00738530, FUN_004c0d70, FUN_004786d0) sont recréées mais pas branchées dans l'outil
+(docs/suite.md, point 0 d). Les temps, mesurés à chacun des six commits de moteur, ne bougent pas : `1_01` à 10,46 s, `1_02`
+à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à 182,00 s, `1_06_01` à 61,81 s et `1_07` à
+150,97 s, toutes réussies, le joueur ne mourant dans aucune.

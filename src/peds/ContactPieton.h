@@ -3,9 +3,13 @@
 // ses filtres, avec arg1 (la matrice du piéton d'avant son déplacement), l'entité, un contact local et arg5. Le contact est celui
 // du balayage d'un CPhysical (CVolProjectile::ContactBalaye, src/objects/Projectiles.h). Elle est lue en entier à l'assembleur
 // (de 0x47ef50 à 0x47fda5) et recréée ici par morceaux, dans l'ordre de l'assembleur : Tester (l'entrée), SansPietons (l'octet
-// 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle sans qu'elles soient
-// lues passent par `m` : 0047c980, 0046b880, 00738530, 00569c70, 004ce410, 00429350 (par 004786d0), et la pose de la
-// position (0041c390). Elle n'est pas encore branchée dans l'outil.
+// 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle passent par `m` : non
+// lue, la pose de la position (0041c390) ; lues, FUN_004c0d70 et FUN_004ce410 (SpheresVehicule, Place), FUN_004786d0 et
+// FUN_00429350 (Normee, Normer), FUN_0046b880
+// (CPousseePhysique::Pousser, src/entities/Poussee.h : l'état physique du piéton n'est pas dans Etat), FUN_0047c980
+// (CPietonTouche::Toucher, src/peds/PietonTouche.h), FUN_00569c70 (CCollisionBalayee::TestLignes, src/collision/Balayes.h ;
+// l'outil n'a pas le modèle 0xcf3124 du joueur ni ses lignes) et FUN_00738530 (CManette::Vibrer, src/core/Manette.h). Elle
+// n'est pas encore branchée dans l'outil.
 #pragma once
 #include "../objects/Projectiles.h"
 #include "../collision/Balayes.h"
@@ -83,14 +87,51 @@ struct CContactPieton {
 		o[1] = (float)((double)a[2] * b[0] - (double)a[0] * b[2]);
 		o[2] = (float)((double)b[1] * a[0] - (double)b[0] * a[1]);
 	}
+	// FUN_00429350 (méthode d'un vecteur, lue à l'assembleur de 0x429350 à 0x4293cc, 125 octets) : le vecteur normé. L = la racine
+	// (0085c4d0) de |(x² + y²) + z²|, chaque étape arrondie en float ; i = 1 / L (fld1, fdivrp st(1) : de f1), arrondi, ou 0 si L
+	// est nul (fucom, test ah,0x44, jp : une longueur non ordonnée prend 1 / L) ; chaque composante multipliée par i, arrondie. Elle
+	// rend L sur la pile x87.
+	static float Normer(float *v) {
+		float n2 = (float)(((double)v[0] * v[0] + (double)v[1] * v[1]) + (double)v[2] * v[2]);
+		float a = (float)std::fabs((double)n2);
+		float L = (float)std::sqrt((double)a);
+		float i = (L == 0.0f) ? 0.0f : (float)(1.0 / (double)L);
+		for(int k = 0; k < 3; k++) v[k] = (float)((double)i * v[k]);
+		return L;
+	}
+	// FUN_004786d0(sortie, v) (cdecl, lue à l'assembleur de 0x4786d0 à 0x4786f5, 38 octets) : les trois réels de v copiés dans la
+	// sortie, FUN_00429350 sur la sortie (sa longueur jetée : fstp st(0)) ; elle rend la sortie. Le quatrième mot de la sortie n'est
+	// pas écrit (Fin le lit : `m.Methode4786d0` le donne).
+	static float *Normee(float *sortie, const float *v) {
+		for(int k = 0; k < 3; k++) sortie[k] = v[k];
+		Normer(sortie);
+		return sortie;
+	}
+	// Le composant +0x1c4 d'un véhicule : quatre entrées de 0x30 octets à partir de son +8 ; de chacune, l'octet +0 et le mot +0xc
+	// (supposé : les places, l'octet « occupée » et le piéton assis).
+	struct PlacesVehicule {
+		struct Place { uint8 o0 = 0; uint32 oc = 0; } places[4];
+	};
+	// FUN_004ce410(i) (méthode de ce composant, lue à l'assembleur de 0x4ce410 à 0x4ce439, 42 octets, ret 4) : 0 si i est au-dessus
+	// de 3 (ja, sans signe) ou vaut −1, ou si l'octet +0 de l'entrée i est nul ; sinon son mot +0xc.
+	static uint32 Place(const PlacesVehicule &p, uint32 i) {
+		if(i > 3 || i == 0xffffffffu) return 0;
+		if(p.places[i].o0 == 0) return 0;
+		return p.places[i].oc;
+	}
+	// FUN_004c0d70 (méthode d'un véhicule, lue à l'assembleur de 0x4c0d70 à 0x4c0d9e, 47 octets) : l'octet +0x1e des données de
+	// collision (+0x38) de son modèle (la fiche du mot court +0x10e dans la table 0xc67738, son mot +0xc) reçoit 8 si
+	// FUN_004ce410(0) sur +0x1c4 n'est pas nul, sinon 5 (neg, sbb, and 3, add 5). Cet octet est le nombre de sphères du modèle
+	// (DonneesCol::nSpheres) ; `m.OctetVehicule` l'écrit.
+	static uint8 SpheresVehicule(const PlacesVehicule &p) { return Place(p, 0) != 0 ? 8 : 5; }
 	// FUN_00424560 (méthode d'un vecteur, lue à l'assembleur de 0x424560 à 0x424588, 41 octets) : la longueur de x et y, la somme
 	// x² + y² arrondie en float, sa valeur absolue, sa racine (0085c4d0) arrondie en float.
 	static float Longueur2D(const float *v) {
 		float n2 = (float)((double)v[0] * v[0] + (double)v[1] * v[1]);
 		return (float)std::sqrt((double)std::fabs(n2));
 	}
-	// FUN_0040d9d0 (méthode d'un vecteur, lue à l'assembleur de 0x40d9d0 à 0x40d9f0, 33 octets, ret sans argument : le mot que
-	// 0047ef50 pousse avant l'appel n'est pas lu) : le carré de la norme, (x² + y²) + z² arrondi en float.
+	// FUN_0040d9d0 (méthode d'un vecteur, lue à l'assembleur de 0x40d9d0 à 0x40d9f0, 33 octets, ret sans argument : le mot 1 que
+	// 0047ef50 pousse avant l'appel n'est pas lu ; c'est le quatrième argument de FUN_00738530) : le carré de la norme, (x² + y²) + z² arrondi en float.
 	static float Carre(const float *v) { return (float)(((double)v[0] * v[0] + (double)v[1] * v[1]) + (double)v[2] * v[2]); }
 	// FUN_0045d270 (méthode d'une entité, lue à l'assembleur de 0x45d270 à 0x45d287, 24 octets) : vrai si son +0x28 ou son +0xac
 	// n'est pas nul.
@@ -127,14 +168,14 @@ struct CContactPieton {
 	//   (0x47f043 à 0x47f383, SansPietons plus bas) qui rend le mot rendu.
 	// - Sinon : a8 du test (une seule sphère) quand arg5 est levé ou que le piéton n'est pas le joueur ; le modèle du piéton, le mot
 	//   0xcf3124 avec `joueurContrePieton`, sinon le mot +0xc de la fiche de son modèle (le mot court signé +0x10e, table
-	//   0xc67738). Un véhicule (genre 2) au +0x46c de 1 : 004c0d70 (lue : l'octet +0x1e des données de collision de son modèle
-	//   reçoit 8 si 004ce410(+0x1c4, 0) rend non nul, sinon 5 ; `m.OctetVehicule`). Les seize octets de `Octets` à 0 (les trois
+	//   0xc67738). Un véhicule (genre 2) au +0x46c de 1 : FUN_004c0d70 (SpheresVehicule : l'octet +0x1e des données de collision
+	//   de son modèle reçoit 8 si FUN_004ce410(+0x1c4, 0) rend non nul, sinon 5 ; `m.OctetVehicule`). Les seize octets de `Octets` à 0 (les trois
 	//   octets et la normale ; le quatrième octet garde sa valeur, ici 0). Le code des parties testées : 10 si la méthode +0x14 de
 	//   l'entité rend vrai et que le +0x1554 du piéton est nul, sinon 0xf.
 	// - Le test général (FUN_0056c770) : m1 = arg1, m2 = la matrice redressée du piéton, son modèle, m4 = m5 = la matrice de
 	//   l'entité, son modèle, le contact, a8, trois faux, a12 = 1, le code, les octets, a15 = 1.
-	// - Rien : la fin (0x47fb72) avec `touche` faux. Touché : le mot rendu passe à 1 ; un piéton touché passe par 0047c980
-	//   (non lue, méthode du piéton, avec l'entité ; `m.PietonTouche`) ; la référence +0xc du contact passe à l'entité (si elle
+	// - Rien : la fin (0x47fb72) avec `touche` faux. Touché : le mot rendu passe à 1 ; un piéton touché passe par FUN_0047c980
+	//   (méthode du piéton, avec l'entité ; CPietonTouche::Toucher, src/peds/PietonTouche.h ; `m.PietonTouche`) ; la référence +0xc du contact passe à l'entité (si elle
 	//   change : l'ancienne, non nulle, déliée par 00465690, la nouvelle posée puis liée par 00465680, sans test du nul) ; la paire
 	//   du contact (FUN_0046b720, méthode du piéton, avec l'entité, le contact et 0,0 ; `m.Paire`). La normale du contact (+0x10)
 	//   est gardée.
@@ -264,7 +305,9 @@ struct CContactPieton {
 	//   0x90d0b8 (0,16 ; fcomp, test ah,1, jne : dessous ou non-ordonnée, pas de prise) et que vitesse · H (FUN_004144f0) est strictement sous le
 	//   réel 0x900e84 (−0,15 ; test ah,5, jp). Puis, pour le joueur (+0x1310 = 0xd), prise ou non : le carré de la vitesse
 	//   (FUN_0040d9d0) fois le double 0x90d000 (200), tronqué en entier (fistp sous le mode d'arrondi 0xc00), son octet bas fois
-	//   0x19 (imul cl : ax, les seize bits hauts nuls), et 00738530(0, 0x4b, ce mot) (123 octets, non lue ; `m.Vibrer`).
+	//   0x19 (imul cl : ax, les seize bits hauts nuls), et FUN_00738530(0, 0x4b, ce mot, 1) (CManette::Vibrer, src/core/Manette.h ;
+	//   `m.Vibrer`). Le quatrième argument est le 1 poussé avant FUN_0040d9d0, qui ne le lit pas : `add esp,0x10` après l'appel ;
+	//   0050b5c0 n'en garde que l'octet bas, comme du mot.
 	template<class E, class M>
 	static void ContactDeCote(Etat &moi, const Globales &g, E *e, const Contact *contact, const float *n, M &m) {
 		if(g.ballon || m.Methode7c(e)) return;
@@ -288,7 +331,7 @@ struct CContactPieton {
 		if(moi.type == 0xd){
 			int32 k = (int32)((double)Carre(moi.vitesse) * 200.0);
 			int16 ax = (int16)((int8)(uint8)k * 25);
-			m.Vibrer(0, 0x4b, (uint32)(uint16)ax);
+			m.Vibrer(0, 0x4b, (uint32)(uint16)ax, 1);
 		}
 	}
 
@@ -302,9 +345,9 @@ struct CContactPieton {
 	//     0x8ff1f0, 0, test ah,0x41, jne), P = −avant × le double 0x90d0b0 (1,2000000476837158, chaque produit arrondi en float) ;
 	//     sinon P = avant × le réel 0x900df8 (1,2 ; FUN_00412200). Puis P.z = le z du point du contact − celui du piéton.
 	//   · Avec +0x13a8 et la longueur de x et y de la vitesse (FUN_00424560) au plus le réel 0x90d0ac (0,19 ; test ah,0x41, jp :
-	//     strictement au-dessus ou non-ordonnée, non) : 0046b880(contact, &local, 1,1 (0x90cec8), 1,0, &P) (méthode du piéton,
-	//     646 octets, non lue ; `m.Methode46b880`), et c'est tout.
-	//   · Sinon 0046b880(contact, &local, 0,35 (0x90d0a8), 7,0 (0x900e14), &P) ; puis, si |z| de la normale du contact est
+	//     strictement au-dessus ou non-ordonnée, non) : FUN_0046b880(contact, &local, 1,1 (0x90cec8), 1,0, &P) (méthode du piéton,
+	//     lue : CPousseePhysique::Pousser ; `m.Methode46b880`, l'état physique n'est pas dans Etat), et c'est tout.
+	//   · Sinon FUN_0046b880(contact, &local, 0,35 (0x90d0a8), 7,0 (0x900e14), &P) ; puis, si |z| de la normale du contact est
 	//     strictement sous le double 0x900db8 (0,2 ; test ah,5, jp) et que le carré de la vitesse (FUN_0040d9d0) est strictement
 	//     au-dessus du réel 0x90d0a4 (0,0005 ; test ah,0x41, jne) : V = (vx, vy, 0) ; Vn = V normé (FUN_00472bf0) ; s = FUN_0041a320(
 	//     (−Vn) · normale (FUN_004144f0), 0, le réel 0x90d0a0 (0,999)) ; la vitesse devient vitesse − (s × V (FUN_004121d0)) ×
@@ -378,12 +421,13 @@ struct CContactPieton {
 	// - si le test a touché : r = le réel 0xcf3110 si le mot +0x1c du contact (le rang de la sphère) vaut 1, 0xcf310c s'il vaut 2,
 	//   sinon 0xcf311c ; les réels +0x8, +0x18, +0x28 et +0x38 du tableau +0x4 de ces données le reçoivent (`m.ReelsCf3124` ;
 	//   supposé : les z des boîtes du modèle) ;
-	// - une matrice : l'avant A = 004786d0((vx, vy, 0)) (lue : le vecteur copié dans la sortie, puis 00429350 sur la sortie, non lue ;
-	//   `m.Methode4786d0`, quatre mots), le haut H = le vecteur 0x9e33dc ((0, 0, 1) dans le fichier), la droite A × H (FUN_0041a420,
+	// - une matrice : l'avant A = FUN_004786d0((vx, vy, 0)) (Normee ; `m.Methode4786d0`, quatre mots, le
+	//   quatrième ce que la pile portait), le haut H = le vecteur 0x9e33dc ((0, 0, 1) dans le fichier), la droite A × H (FUN_0041a420,
 	//   copiée par FUN_00412880) ; les lignes droite, avant (ses quatre mots), haut, et la position de arg1 (+0x30 à +0x3c, quatre
 	//   mots), le mot +0x40 de la matrice à 0 ; les quatrièmes mots des lignes droite et haut ne sont pas écrits (ici 0) ;
-	// - 00569c70(la matrice, le modèle 0xcf3124, la matrice de l'entité, le modèle de l'entité de l'entrée, &0xc2b150, &0xa3393c)
-	//   (cdecl, 661 octets, non lue ; `m.Test569c70`) ;
+	// - FUN_00569c70(la matrice, le modèle 0xcf3124, la matrice de l'entité, le modèle de l'entité de l'entrée, &0xc2b150, &0xa3393c)
+	//   (cdecl, 661 octets : les lignes du modèle du joueur contre celui de l'entité, un contact et une fraction par ligne ;
+	//   CCollisionBalayee::TestLignes ; `m.Test569c70`) ;
 	// - l'octet +0x20 revient à 0.
 	// FUN_00412880(source) (méthode d'un vecteur, lue de 0x412880 à 0x4128b9) : les trois réels copiés par la pile.
 	template<class E, class M>

@@ -37,4 +37,28 @@ struct CManette {
 	static int32 Index(int32 joueur, int32 index0, int32 index1) { return joueur == 0 ? index0 : joueur == 1 ? index1 : joueur; }
 	static constexpr uint32 kTaille = 0x914;
 	static constexpr uint32 kTable = 0x20cecf0;
+
+	// La vibration. L'octet +0x8ba : la vibration permise ; FUN_0050b5b0 (méthode, lue à l'assembleur de 0x50b5b0 à 0x50b5b6, 7
+	// octets) le rend.
+	uint8 o8ba = 0;
+	bool Vibrante() const { return o8ba != 0; }
+	// Ce que FUN_00738530 lit des globales.
+	struct GlobalesVibration {
+		int32 index0 = 0, index1 = 1;   // les mots 0x20cece8 et 0xbc7490 (les index des manettes des joueurs 0 et 1)
+		bool c18700 = true;             // l'octet 0xc18700 : non nul, la vibration passe (son nom n'est pas cherché)
+		bool o85d = false;              // l'octet +0x85d de l'objet que pointe le mot 0x9e4f4c : non nul, rien
+		bool c1a998 = false, c1a999 = false, c1a99a = false;   // les octets 0xc1a998, 0xc1a999, 0xc1a99a : non nuls, rien
+	};
+	// FUN_00738530(joueur, a, b, c) (cdecl, lue à l'assembleur de 0x738530 à 0x7385aa, 123 octets) : la manette du joueur (l'index
+	// comme FUN_007386f0, Index), puis, dans cet ordre, rien si FUN_0050b5b0 rend faux, si l'octet 0xc18700 est nul, si l'octet
+	// +0x85d de [0x9e4f4c] n'est pas nul, si l'un des octets 0xc1a99a, 0xc1a999, 0xc1a998 n'est pas nul ; sinon 0050b5c0(a, b, c)
+	// sur la manette (méthode, ret 0xc, non lue ; elle lit un mot court, un octet et un octet : le mot court va en +0x8bc, l'octet b
+	// en +0x8be ; `m.Secouer`). `m` porte aussi Manette(index).
+	template<class M>
+	static void Vibrer(int32 joueur, uint32 a, uint32 b, uint32 c, const GlobalesVibration &g, M &m) {
+		int32 i = Index(joueur, g.index0, g.index1);
+		if(!m.Manette(i).Vibrante()) return;
+		if(!g.c18700 || g.o85d || g.c1a99a || g.c1a999 || g.c1a998) return;
+		m.Secouer(i, (uint16)a, (uint8)b, (uint8)c);
+	}
 };

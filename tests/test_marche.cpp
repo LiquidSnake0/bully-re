@@ -433,6 +433,45 @@ main(void)
 				ml.arbre = true;
 				B::TestLigne(seg, m4.m, &ml, true, &c, &f, 0x200, false, englobe, sphere, boite, triangle, arbre);
 				Verifier(nE == 1 && nS == 0 && nB == 0 && nK == 1 && nT == 1, "FUN_0056aee0 : avec le bit 9, les triangles seuls, ceux que rend l'arbre");
+				// Les lignes d'un modèle contre un autre (FUN_00569c70) : deux lignes posées par l'identité, la première au-dessus de la sphère
+				// de surface 5 (la même que plus haut), la seconde loin ; sans filtre de surface, sans coupe par la fraction.
+				{
+					ml.arbre = false; raz();
+					B::Matrice id1;
+					id1.m[15] = 1;
+					const float lignes[16] = {10, 3, 4, 0, 10, 3, -2, 0, 20, 20, 4, 0, 20, 20, -2, 0};
+					Contact cs[2];
+					float fs[2] = {1.0f, 1.0f};
+					float vus[8];
+					auto sph = [&](const float *l, const B::SphereCol &sp, Contact *c, float *f) {
+						if(++nS == 1) for(int k = 0; k < 8; k++) vus[k] = l[k];
+						if(sp.surface == 5 && pres(l[0], 3.0f) && 0.5f < *f){ *f = 0.5f; c->point[0] = 3; c->point[1] = 0; c->point[2] = 2.5f; c->normale[0] = 1; c->normale[1] = 0; c->normale[2] = 0; return true; }
+						return false;
+					};
+					auto bte = [&](const float *, const B::BoiteCol &, Contact *, float *) { nB++; return false; };
+					auto tri = [&](const float *, const int16 *, const B::TriangleCol &, Contact *, float *) { nT++; return false; };
+					auto arb = [&](const float *, const std::function<void(int)> &v) { nK++; v(0); };
+					Verifier(B::TestLignes(id1.m, lignes, true, 2, m4.m, &ml, cs, fs, sph, bte, tri, arb) == 1 && nS == 6 && nB == 2 && nT == 4 && nK == 0
+					         && pres(vus[0], 3.0f) && pres(vus[1], 0.0f) && pres(vus[2], 4.0f) && pres(vus[6], -2.0f)
+					         && pres(cs[0].point[0], 10.0f) && pres(cs[0].point[1], 3.0f) && pres(cs[0].point[2], 2.5f) && pres(cs[0].normale[0], 0.0f) && pres(cs[0].normale[1], 1.0f)
+					         && fs[0] == 0.5f && fs[1] == 1.0f && cs[1].point[0] == 0.0f && cs[1].normale[0] == 0.0f,
+					         "FUN_00569c70 : chaque ligne contre toutes les formes, le contact de la ligne qui touche reposé par m3, l'autre intacte");
+					raz(); fs[0] = fs[1] = 1.0f; ml.arbre = true;
+					Verifier(B::TestLignes(id1.m, lignes, true, 1, m4.m, &ml, cs, fs, sph, bte, tri, arb) == 1 && nK == 1 && nT == 1
+					         && B::TestLignes(id1.m, lignes, false, 2, m4.m, &ml, cs, fs, sph, bte, tri, arb) == 0
+					         && B::TestLignes(id1.m, lignes, true, 2, m4.m, (const B::DonneesCol *)nullptr, cs, fs, sph, bte, tri, arb) == 0 && nK == 1,
+					         "FUN_00569c70 : les triangles de l'arbre ; des données nulles chez a ou b rendent 0");
+					raz(); fs[0] = 0.25f;
+					Verifier(B::TestLignes(id1.m, lignes, true, 1, m4.m, &ml, cs, fs, sph, bte, tri, arb) == 0 && fs[0] == 0.25f,
+					         "FUN_00569c70 : la primitive qui ne touche pas ne lève pas le drapeau");
+					// FUN_004126b0 : la matrice × b en place ; FUN_00414c60 : la rotation arrondie, puis la position.
+					float t[16] = {0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 5, 6, 7, 0}, bb[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 0};
+					B::MultiplierEnPlace(t, bb);
+					Verifier(t[0] == 0 && t[1] == 1 && t[4] == -1 && t[12] == 3 && t[13] == 7 && t[14] == 10, "FUN_004126b0 : la position de b passe par la rotation, plus la position");
+					float o[8]; const float pts[8] = {1, 0, 0, 0, 0, 0, 2, 0};
+					B::PoserPoints(o, 2, t, pts, 4);
+					Verifier(o[0] == 3 && o[1] == 8 && o[2] == 10 && o[4] == 3 && o[5] == 7 && o[6] == 12, "FUN_00414c60 : deux points posés");
+				}
 			}
 			// Une ligne contre une sphère (FUN_00569240) : la sphère de 0,5 m en (3, 0, 1), une ligne de 6 m qui descend sur elle.
 			{

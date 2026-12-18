@@ -5,20 +5,20 @@ Combien des fonctions de `bully.exe` le dépôt a recréées. Généré par
 
 | | Fonctions | % du nombre | Octets de code | % du code |
 |---|---:|---:|---:|---:|
-| **Recréées** (citées dans `src/`) | 1 448 | 7,0 % | 425 076 | **9,5 %** |
-| Comprises (code, docs, outils, noms) | 2 367 | 11,4 % | 625 284 | 14,0 % |
+| **Recréées** (citées dans `src/`) | 1 463 | 7,0 % | 429 442 | **9,6 %** |
+| Comprises (code, docs, outils, noms) | 2 381 | 11,4 % | 629 248 | 14,0 % |
 | Total de l'exe | 20 819 | 100 % | 4 480 993 | 100 % |
 
 ## Par sous-système (fonctions citées dans `src/`)
 
 | Dossier | Fonctions | Octets |
 |---|---:|---:|
-| `src/peds` | 601 | 154 648 |
-| `src/core` | 468 | 139 497 |
+| `src/peds` | 610 | 157 704 |
+| `src/core` | 470 | 139 627 |
 | `src/objects` | 241 | 85 178 |
-| `src/collision` | 63 | 32 051 |
+| `src/collision` | 68 | 37 028 |
 | `src/anim` | 96 | 30 270 |
-| `src/entities` | 84 | 19 513 |
+| `src/entities` | 93 | 25 085 |
 | `src/hud` | 67 | 15 569 |
 | `src/vehicles` | 46 | 12 299 |
 | `src/cutscene` | 4 | 8 383 |

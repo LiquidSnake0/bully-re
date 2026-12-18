@@ -7,6 +7,8 @@
 #include "../src/objects/Projectiles.h"
 #include "../src/peds/Sonde.h"
 #include "../src/peds/ContactPieton.h"
+#include "../src/entities/Poussee.h"
+#include "../src/peds/PietonTouche.h"
 #include "../src/peds/SpheresPieton.h"
 #include "../src/core/Manette.h"
 #include <cmath>
@@ -946,7 +948,7 @@ main(void)
 					float ab[2] = {0, 0}, pP[3] = {0, 0, 0};
 					void Methode46b880(P::Contact *, float *, float a, float b, const float *p){ j += "b"; ab[0] = a; ab[1] = b; for(int i = 0; i < 3; i++) pP[i] = p[i]; }
 					bool Methode7c(Ent *e){ return e->m7c; } float av[3] = {0.0f, 1.0f, 0.0f}; void Avant(float *o){ for(int i = 0; i < 3; i++) o[i] = av[i]; }
-					int vib = -1; void Vibrer(int a, int b, uint32 v){ VERIF(a == 0 && b == 0x4b); vib = (int)v; }
+					int vib = -1; void Vibrer(int a, int b, uint32 v, uint32 d){ VERIF(a == 0 && b == 0x4b && d == 1); vib = (int)v; }
 					float reels = -1.0f, mat[16] = {}; bool mjbC = false;
 					void OctetCf3124(int v){ j += v == 2 ? "F" : v == 0 ? "f" : "?"; } void ReelsCf3124(float r){ reels = r; }
 					void Methode4786d0(float *o, const float *v){ float n = std::sqrt(v[0] * v[0] + v[1] * v[1]); o[0] = v[0] / n; o[1] = v[1] / n; o[2] = 0.0f; o[3] = 7.0f; }
@@ -1087,6 +1089,110 @@ main(void)
 				    VERIF(m.j == "sp" && m.posee[2] == 1.0f); m.saute = true; P::Repousser(q, g, &k, a1, m); VERIF(m.posee[2] != 1.0f); g.c2b109 = false; g.c2b1a4 = 0.5f; }
 				  g.cf311c = 0.35f; }
 				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d), l'octet 0xc2b10b (le piéton reposé), le contact de côté +0x1864, le déplacement, la normale +0x188c et les compteurs, la fin du joueur, le piéton reposé (FUN_0047a5b0)\n");
+			}
+			{
+				// la poussée d'un CPhysical par un contact (FUN_0046b880), la force (FUN_0046a690) et le couple (FUN_0046a800)
+				typedef CPousseePhysique Q;
+				struct M { bool m14 = false, c1ae76 = false; float mat[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+				  bool Methode14(){ return m14; } const float *Matrice(){ return mat; } };
+				auto etat = [](){ Q::Etat s; s.vitesse[0] = 1.0f; s.masse = 2.0f; s.inertie = 4.0f; s.elasticite = 0.5f; s.o108 = 1; return s; };
+				CVolProjectile::ContactBalaye k; k.point[0] = 1.0f; k.point[1] = 1.0f; k.normale[0] = -1.0f;
+				// r = (1, 1, 0), v = −1, c = r × n = (0, 0, 1) : Me = 1 / (1/2 + 1/4), J = 1,5 × 4/3 = 2 ; F = (−2, 0, 0) × 0,5 → la vitesse
+				// perd 0,5 ; le couple prend x et y de F × b = 2 : t = (1, 1, 0) × (−2, 0, 0) = (0, 0, 2), sur l'inertie 4.
+				{ M m; Q::Etat s = etat(); float J = 0.0f; VERIF(Q::Pousser(s, &k, &J, 0.5f, 2.0f, (const float *)nullptr, m));
+				  VERIF(J == 2.0f && s.vitesse[0] == 0.5f && s.vitesse[1] == 0.0f && s.rotation[0] == 0.0f && s.rotation[1] == 0.0f && s.rotation[2] == 0.5f); }
+				// le centre de masse en (0, 1, 0) : d = r − C = (1, 0, 0), plus de couple ; la force inchangée
+				{ M m; Q::Etat s = etat(); s.centre[1] = 1.0f; float J = 0.0f; VERIF(Q::Pousser(s, &k, &J, 0.5f, 2.0f, (const float *)nullptr, m));
+				  VERIF(J == 2.0f && s.vitesse[0] == 0.5f && s.rotation[2] == 0.0f); }
+				// avec P = (0, 1, 0) : r = (1, 0, 0), L = 0, Me = 2, J = 3
+				{ M m; Q::Etat s = etat(); float J = 0.0f; const float P[3] = {0.0f, 1.0f, 0.0f}; VERIF(Q::Pousser(s, &k, &J, 0.5f, 2.0f, P, m));
+				  VERIF(J == 3.0f && s.vitesse[0] == 0.25f && s.rotation[2] == 0.0f); }
+				// le point s'éloigne (v = 1) : faux, rien d'écrit
+				{ M m; Q::Etat s = etat(); s.vitesse[0] = -1.0f; float J = 7.0f; VERIF(!Q::Pousser(s, &k, &J, 0.5f, 2.0f, (const float *)nullptr, m));
+				  VERIF(J == 7.0f && s.vitesse[0] == -1.0f && s.rotation[2] == 0.0f); }
+				// le bit 2 de +0x1bc : l'impulsion seule ; l'octet 0xc1ae76 : la force sans le couple
+				{ M m; Q::Etat s = etat(); s.o1bc = 4; float J = 0.0f; VERIF(Q::Pousser(s, &k, &J, 0.5f, 2.0f, (const float *)nullptr, m));
+				  VERIF(J == 2.0f && s.vitesse[0] == 1.0f && s.rotation[2] == 0.0f); }
+				{ M m; m.c1ae76 = true; Q::Etat s = etat(); float J = 0.0f; VERIF(Q::Pousser(s, &k, &J, 0.5f, 2.0f, (const float *)nullptr, m));
+				  VERIF(J == 2.0f && s.vitesse[0] == 0.5f && s.rotation[2] == 0.0f); }
+				// le genre 2 et nz = 0,6 (sous 0,7) : F.z × 0,3 ; le genre 1 non. r = 0, J = −1,5 × (−1,4) × 2 = 4,2, F.z = 2,52
+				{ CVolProjectile::ContactBalaye c; c.normale[0] = -0.8f; c.normale[2] = 0.6f;
+				  M m; Q::Etat s = etat(); s.vitesse[2] = -1.0f; float J = 0.0f; VERIF(Q::Pousser(s, &c, &J, 1.0f, 1.0f, (const float *)nullptr, m));
+				  VERIF(fabsf(J - 4.2f) < 1e-5f && fabsf(s.vitesse[2] - 0.26f) < 1e-5f);
+				  s = etat(); s.vitesse[2] = -1.0f; s.o108 = 2; VERIF(Q::Pousser(s, &c, &J, 1.0f, 1.0f, (const float *)nullptr, m));
+				  VERIF(fabsf(s.vitesse[2] - (-1.0f + 0.378f)) < 1e-5f); }
+				// la méthode +0x14 vraie : le centre perd x × 0 et y × 0, il ne bouge pas
+				{ M m; m.m14 = true; Q::Etat s = etat(); s.centre[0] = 0.1f; s.centre[1] = 0.2f; s.centre[2] = 0.3f; float f[3] = {-1.0f, 0.02f, 0.0f};
+				  Q::Force(s, f, m); VERIF(s.vitesse[0] == 0.5f && s.vitesse[1] == 0.01f && s.centre[0] == 0.1f && s.centre[1] == 0.2f && s.centre[2] == 0.3f); }
+				printf("  la poussée d'un CPhysical par un contact (FUN_0046b880) : l'impulsion, la force (FUN_0046a690), le couple (FUN_0046a800)\n");
+			}
+			{
+				// un piéton touché par un autre (FUN_0047c980) : les drapeaux, 004853e0, le ballon, le stimulus, la bousculade (FUN_0047c6d0), l'événement, le cri
+				typedef CPietonTouche T;
+				struct M { std::string j; bool r48 = false, r4748 = false, chien = false, r4853 = false, ballon = false, r485 = false;
+				  int stim = 0; const void *ex = nullptr, *ey = nullptr; std::string nom, joue, nom3c; const float *pos = nullptr; float R[3] = {0, 0, 0};
+				  bool Composant48f9f0(const void *){ j += "a"; return r48; } bool Methode4748e0(const void *){ j += "b"; return r4748; }
+				  bool Chien(const void *){ j += "c"; return chien; } bool Methode4853e0(const void *){ j += "d"; return r4853; }
+				  bool Ballon(){ j += "B"; return ballon; } int Stimulus(const void *, int t, int n){ j += "s"; return t == 0x12 && n == -1 ? stim : 9; }
+				  void CreerStimulus(int t, const void *, const void *, int z, float u, float v){ j += (t == 0x12 && z == 0 && u == -1.0f && v == -1.0f) ? "S" : "?"; }
+				  bool Methode485440(const void *, const void *){ j += "x"; return r485; } bool Joue(const void *, const char *n){ j += n[0]; return joue == n; }
+				  void Methode3c(const void *, const char *n, const float *r){ j += "3"; nom3c = n; for(int k = 0; k < 3; k++) R[k] = r[k]; }
+				  void Methode4950d0(const void *, const void *){ j += "W"; }
+				  void Evenement(const void *x, const void *y){ j += "E"; ex = x; ey = y; }
+				  uint32 Son(const char *n){ j += "V"; nom = n; return 77; } void Jouer(uint32 s, const float *p){ j += s == 77 ? "J" : "?"; pos = p; } };
+				int x1 = 0, x2 = 0;
+				T::Globales g; g.bf42dc = 50; g.bf42d8 = 60;
+				T::Pieton moi, o; moi.id = &x1; o.id = &x2; moi.o14d0 = o.o14d0 = 1; moi.modele = 10; o.modele = 11; moi.position[0] = 1.0f; o.position[0] = 2.0f;
+				{ M m; T::Toucher(moi, (const T::Pieton *)nullptr, g, m); VERIF(m.j.empty()); }
+				{ M m; T::Toucher(moi, &o, g, m); VERIF(m.j == "abccxBxB"); }                  // A sans drapeau : la suite ; ni l'un ni l'autre n'est le joueur
+				{ M m; T::Pieton p = o; p.o14d0 = 0; T::Toucher(moi, &p, g, m); VERIF(m.j == "abccdB"); }   // sans A : 004853e0 puis le ballon
+				{ M m; m.r4853 = true; T::Pieton p = o; p.o14d0 = 0; T::Toucher(moi, &p, g, m); VERIF(m.j == "abccdxBxB"); }
+				{ M m; T::Pieton p = o; p.modele = 50; T::Toucher(moi, &p, g, m); VERIF(m.j == "abdB"); }   // le rat : pas de test du chien
+				{ M m; T::Pieton p = o; p.o1348 = 1; m.ballon = true; T::Toucher(moi, &p, g, m); VERIF(m.j == "abccdBxBxB"); }
+				{ M m; T::Pieton p = o; p.type = 3; p.o1570 = 2; T::Toucher(moi, &p, g, m); VERIF(m.j == "abccdB"); }   // g
+				{ M m; T::Pieton p = o; p.type = 0xd; p.o1570 = 2; T::Toucher(moi, &p, g, m); VERIF(m.j == "abccxBxB"); }   // le joueur : pas g ; moi derrière lui
+				{ M m; T::Pieton p = o, q = moi; p.o153c = q.o153c = 1; m.ballon = true; T::Toucher(q, &p, g, m); VERIF(m.j == "abccBxBxB"); }   // k : le ballon seul
+				{ M m; T::Globales h = g; h.c2c1a0 = true; T::Toucher(moi, &o, h, m); VERIF(m.j == "abccsSxBxB"); m.j.clear(); m.stim = 1; T::Toucher(moi, &o, h, m); VERIF(m.j == "abccsxBxB"); }
+				// moi est le joueur, o devant lui à 1 m, la vitesse +0x1720 de 0,5 : BUMPSHOVE, cri et A ; R = o − (moi + avant × 1 × 0,4)
+				T::Pieton j = moi; j.type = 0xd; j.avant[0] = 1.0f; j.avant[1] = 0.0f; j.o1720[0] = 0.5f;
+				{ M m; T::Toucher(j, &o, g, m); VERIF(m.j == "abccxBHO3WxBEVJ" && m.nom3c == "BUMPSHOVE" && fabsf(m.R[0] - 0.6f) < 1e-6f && m.R[1] == 0.0f && m.R[2] == 0.0f
+				  && m.ex == &x2 && m.ey == &x1 && m.nom == "MaleHitVox" && m.pos == o.position); }
+				{ M m; T::Pieton p = o; p.fiche50 = 1; T::Toucher(j, &p, g, m); VERIF(m.nom == "FemaleHitVox"); }
+				{ M m; T::Pieton p = o; p.type = 0xd; T::Toucher(j, &p, g, m); VERIF(m.ex == &x1 && m.ey == &x2 && m.pos == j.position); }
+				{ M m; T::Pieton q = j; q.o1720[0] = 0.25f; T::Toucher(q, &o, g, m); VERIF(m.j == "abccxBHO3xB" && m.nom3c == "SLIGHTBUMP"); }   // entre 0,2 et 0,28
+				{ M m; T::Pieton q = j; q.o1720[0] = 0.15f; T::Toucher(q, &o, g, m); VERIF(m.j == "abccxBHOxB"); }                             // sous 0,2
+				{ M m; m.joue = "HitTree"; T::Toucher(j, &o, g, m); VERIF(m.j == "abccxBHxB"); m.j.clear(); m.joue = "Offense"; T::Toucher(j, &o, g, m); VERIF(m.j == "abccxBHOxB"); }
+				{ M m; T::Pieton q = j; q.avant[0] = -1.0f; T::Toucher(q, &o, g, m); VERIF(m.j == "abccxBxB"); }                                // o derrière
+				{ M m; T::Pieton q = j; q.o1474 = true; q.vitesse[0] = 0.07f; T::Toucher(q, &o, g, m); VERIF(m.nom3c == "SLIGHTBUMP");          // +0x1474 : 0,06 et 0,09
+				  m.nom3c.clear(); q.vitesse[0] = 0.1f; T::Toucher(q, &o, g, m); VERIF(m.nom3c == "BUMPSHOVE"); }
+				{ M m; m.r485 = true; T::Pieton q = j; q.o1720[0] = 0.08f; T::Toucher(q, &o, g, m); VERIF(m.j == "abccxHOx");                   // 00485440 : 0,1 et 0,1
+				  m.j.clear(); q.o1720[0] = 0.12f; T::Toucher(q, &o, g, m); VERIF(m.j == "abccxHO3WxEVJ"); }
+				printf("  un piéton touché par un autre (FUN_0047c980) : les drapeaux, 004853e0, le ballon, le stimulus 0x12, la bousculade du joueur (FUN_0047c6d0 : BUMPSHOVE, SLIGHTBUMP), l'événement, le cri\n");
+			}
+			{
+				// la vibration d'une manette (FUN_00738530) : l'index du joueur, FUN_0050b5b0, les octets qui l'empêchent, 0050b5c0
+				struct M { CManette p[3]; std::string j; int i = -1; uint32 a = 0, b = 0, c = 0;
+				  const CManette &Manette(int k){ j += "m"; return p[k]; } void Secouer(int k, uint16 x, uint8 y, uint8 z){ j += "S"; i = k; a = x; b = y; c = z; } };
+				CManette::GlobalesVibration g; g.index0 = 2; g.index1 = 0;
+				{ M m; m.p[2].o8ba = 1; CManette::Vibrer(0, 0x4b, 0x5dc, 1, g, m); VERIF(m.j == "mS" && m.i == 2 && m.a == 0x4b && m.b == 0xdc && m.c == 1); }   // l'octet bas du mot
+				{ M m; m.p[0].o8ba = 1; CManette::Vibrer(1, 1, 2, 3, g, m); VERIF(m.j == "mS" && m.i == 0); m.j.clear(); m.p[1].o8ba = 1; CManette::Vibrer(1, 1, 2, 3, g, m); VERIF(m.i == 0); }
+				{ M m; m.p[1].o8ba = 1; CManette::Vibrer(1, 1, 2, 3, g, m); VERIF(m.j == "m"); CManette::Vibrer(2, 1, 2, 3, g, m); VERIF(m.j == "mm"); }   // 2 : l'index lui-même
+				{ M m; m.p[2].o8ba = 1; CManette::GlobalesVibration h = g; h.c18700 = false; CManette::Vibrer(0, 1, 2, 3, h, m); VERIF(m.j == "m");
+				  h = g; h.o85d = true; CManette::Vibrer(0, 1, 2, 3, h, m); h = g; h.c1a998 = true; CManette::Vibrer(0, 1, 2, 3, h, m);
+				  h = g; h.c1a999 = true; CManette::Vibrer(0, 1, 2, 3, h, m); h = g; h.c1a99a = true; CManette::Vibrer(0, 1, 2, 3, h, m); VERIF(m.j == "mmmmm"); }
+				printf("  la vibration d'une manette (FUN_00738530) : l'index du joueur, FUN_0050b5b0, les octets 0xc18700, +0x85d, 0xc1a998 à 0xc1a99a\n");
+			}
+			{
+				// le vecteur normé (FUN_00429350, FUN_004786d0) ; les places d'un véhicule (FUN_004ce410) et ses sphères (FUN_004c0d70)
+				typedef CContactPieton P;
+				{ float v[3] = {3.0f, 0.0f, 4.0f}; VERIF(P::Normer(v) == 5.0f && v[0] == 0.6f && v[1] == 0.0f && v[2] == 0.8f); }
+				{ float v[3] = {0.0f, 0.0f, 0.0f}; VERIF(P::Normer(v) == 0.0f && v[0] == 0.0f && v[1] == 0.0f && v[2] == 0.0f); }
+				{ const float v[3] = {0.0f, -2.0f, 0.0f}; float o[4] = {9, 9, 9, 7}; VERIF(P::Normee(o, v) == o && o[0] == 0.0f && o[1] == -1.0f && o[2] == 0.0f && o[3] == 7.0f && v[1] == -2.0f); }
+				P::PlacesVehicule pv; pv.places[0].oc = 0x1234; pv.places[3].o0 = 1; pv.places[3].oc = 0x55;
+				VERIF(P::Place(pv, 0) == 0 && P::Place(pv, 3) == 0x55 && P::Place(pv, 4) == 0 && P::Place(pv, 0xffffffffu) == 0 && P::SpheresVehicule(pv) == 5);
+				pv.places[0].o0 = 1; VERIF(P::Place(pv, 0) == 0x1234 && P::SpheresVehicule(pv) == 8);
+				pv.places[0].oc = 0; VERIF(P::SpheresVehicule(pv) == 5);   // occupée, mais le mot +0xc nul
+				printf("  le vecteur normé (FUN_00429350, FUN_004786d0), les places d'un véhicule (FUN_004ce410) et ses sphères (FUN_004c0d70)\n");
 			}
 			{
 				// le lancer sur une liste de secteur (FUN_00563aa0) sur un monde d'essai
