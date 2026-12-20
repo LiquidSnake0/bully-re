@@ -1152,3 +1152,12 @@ FUN_0047c6d0, FUN_00569c70, FUN_00738530, FUN_004c0d70, FUN_004786d0) sont recr�
 (docs/suite.md, point 0 d). Les temps, mesurés à chacun des six commits de moteur, ne bougent pas : `1_01` à 10,46 s, `1_02`
 à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à 182,00 s, `1_06_01` à 61,81 s et `1_07` à
 150,97 s, toutes réussies, le joueur ne mourant dans aucune.
+
+Le 20.12 (séance 1), aucune commande ne change. L'outil relève à chaque image les objets proches de chaque piéton
+(FUN_0047a890) et appelle la sonde du joueur (FUN_0047fdb0, avec la méthode +0xa4 de CPed) en observation : elle n'agit sur
+rien. Les journaux gagnent « les proches du joueur (FUN_0047a890) » (1_02 à 4,82 s ; 1_03 à 6,73 s, 19,07 s, 22,04 s,
+102,99 s ; 1_05 à 63,33 s et 116,33 s ; 1_07 à 9,57 s, 18,02 s, 103,88 s), « la sonde du joueur (FUN_0047fdb0) touche
+dpe_pumpkin » dans 1_05 à 117,35 s et 117,51 s, et ses passages par les listes des secteurs à chaque fondu ; la ligne « la
+collision du monde » vient à 0,00 s. Les temps, mesurés à chacun des neuf commits de moteur, ne bougent pas : `1_01` à
+10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à 182,00 s, `1_06_01` à
+61,81 s et `1_07` à 150,97 s, toutes réussies, le joueur ne mourant dans aucune.
