@@ -8,7 +8,7 @@
 // FUN_00429350 (Normee, Normer), FUN_0046b880
 // (CPousseePhysique::Pousser, src/entities/Poussee.h : l'état physique du piéton n'est pas dans Etat), FUN_0047c980
 // (CPietonTouche::Toucher, src/peds/PietonTouche.h), FUN_00569c70 (CCollisionBalayee::TestLignes, src/collision/Balayes.h ;
-// l'outil n'a pas le modèle 0xcf3124 du joueur ni ses lignes) et FUN_00738530 (CManette::Vibrer, src/core/Manette.h). Elle
+// le modèle 0xcf3124 du joueur et ses lignes sont posés par CModelesTemporaires, src/collision/ModelesTemporaires.h) et FUN_00738530 (CManette::Vibrer, src/core/Manette.h). Elle
 // n'est pas encore branchée dans l'outil.
 #pragma once
 #include "../objects/Projectiles.h"

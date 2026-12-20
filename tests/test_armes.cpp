@@ -8,6 +8,7 @@
 #include "../src/peds/Sonde.h"
 #include "../src/peds/ContactPieton.h"
 #include "../src/entities/Poussee.h"
+#include "../src/collision/ModelesTemporaires.h"
 #include "../src/peds/PietonTouche.h"
 #include "../src/peds/SpheresPieton.h"
 #include "../src/core/Manette.h"
@@ -1156,6 +1157,25 @@ main(void)
 				    VERIF(m.j == "sp" && m.posee[2] == 1.0f); m.saute = true; P::Repousser(q, g, &k, a1, m); VERIF(m.posee[2] != 1.0f); g.c2b109 = false; g.c2b1a4 = 0.5f; }
 				  g.cf311c = 0.35f; }
 				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d), l'octet 0xc2b10b (le piéton reposé), le contact de côté +0x1864, le déplacement, la normale +0x188c et les compteurs, la fin du joueur, le piéton reposé (FUN_0047a5b0)\n");
+			}
+			{
+				// les modèles 0xcf3124, 0xcf3128 et 0xcf312c de CTempColModels::Initialise (005712f0)
+				typedef CModelesTemporaires T;
+				T::Reels r; T::Joueur j; T::Deux d; T::Trois t;
+				memset(&j, 0x55, sizeof j); memset(&d, 0x55, sizeof d); memset(&t, 0x55, sizeof t);
+				T::PoserCf3124(&j, r); T::PoserCf3128(&d, r); T::PoserCf312c(&t, r);
+				VERIF(sizeof(T::Sphere) == 0x14 && sizeof(T::Ligne) == 0x20);   // le modèle et ses données portent des pointeurs : leur taille dépend de l'hôte
+				VERIF(r.cf311c == 0.35f && r.cf3110 == 0.95f && r.cf310c == 1.55f && r.cf3118 == 0.54f);
+				for(const T::Modele *m : {&j.m, &d.m, &t.m})
+					VERIF(m->centre[2] == 1.0f && m->centre[0] == 0.0f && m->rayon == 1.0f && m->min[0] == -0.35f && m->min[2] == 0.0f &&
+					      m->max[1] == 0.35f && m->max[2] == 1.9f && m->o30 == 0 && m->o32 == 0 && m->o34 == 0 && m->o3c == 0);
+				VERIF(j.m.donnees == &j.d && j.d.nSpheres == 4 && j.d.spheres == j.s && j.d.lignes == j.l && j.d.nLignes == 0 && j.d.nTriangles == 0 && j.d.nBoites == 0);
+				VERIF(j.s[0].centre[2] == 0.35f && j.s[1].centre[2] == 0.95f && j.s[2].centre[2] == 1.55f && j.s[3].centre[2] == 1.1f);
+				VERIF(j.s[0].rayon == 0.35f && j.s[3].rayon == 0.54f && j.s[2].surface == 0x1a && j.s[2].o11 == 0);
+				VERIF(j.l[0].a[2] == 0.95f && j.l[0].b[0] == -0.707f && j.l[0].b[1] == 0.707f && j.l[0].b[2] == 0.95f && j.l[1].b[0] == 0.707f);
+				VERIF(d.d.nSpheres == 2 && d.d.lignes == nullptr && d.s[0].centre[2] == 0.95f && d.s[1].centre[2] == 1.55f && d.s[1].rayon == 0.35f);
+				VERIF(t.d.nSpheres == 3 && t.s[0].centre[2] == 0.35f && t.s[2].centre[2] == 1.55f && t.d.spheres == t.s);
+				printf("  les modèles du joueur (0xcf3124 : 4 sphères, 2 lignes), 0xcf3128 et des piétons (0xcf312c) : englobante (0, 0, 1) de rayon 1, boîte de 0 à %.2f\n", j.m.max[2]);
 			}
 			{
 				// la poussée d'un CPhysical par un contact (FUN_0046b880), la force (FUN_0046a690) et le couple (FUN_0046a800)
