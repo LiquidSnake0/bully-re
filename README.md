@@ -100,7 +100,7 @@ outside the repository.
 
 ## Status
 
-**9.6 % of `bully.exe`'s code recreated** (1470 of 20,819 functions), 14.1 %
+**9.6 % of `bully.exe`'s code recreated** (1471 of 20,819 functions), 14.1 %
 understood (code, docs, names). Breakdown in [docs/avancement.md](docs/avancement.md),
 regenerated on every commit by `tools/avancement.py`.
 

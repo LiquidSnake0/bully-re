@@ -9,6 +9,7 @@
 #include "../src/peds/ContactPieton.h"
 #include "../src/entities/Poussee.h"
 #include "../src/collision/ModelesTemporaires.h"
+#include "../src/entities/Placement.h"
 #include "../src/peds/PietonTouche.h"
 #include "../src/peds/SpheresPieton.h"
 #include "../src/core/Manette.h"
@@ -1157,6 +1158,19 @@ main(void)
 				    VERIF(m.j == "sp" && m.posee[2] == 1.0f); m.saute = true; P::Repousser(q, g, &k, a1, m); VERIF(m.posee[2] != 1.0f); g.c2b109 = false; g.c2b1a4 = 0.5f; }
 				  g.cf311c = 0.35f; }
 				printf("  la méthode +0xa4 d'un piéton (0047ef50) : l'entrée, le test général, la référence, arg5 (+0x130c, +0x130d), l'octet 0xc2b10b (le piéton reposé), le contact de côté +0x1864, le déplacement, la normale +0x188c et les compteurs, la fin du joueur, le piéton reposé (FUN_0047a5b0)\n");
+			}
+			{
+				// la matrice d'un placement : FUN_00412ad0, FUN_0046db50, FUN_0046dbd0
+				typedef CPlacementMatrice M;
+				float m[16]; for(float &x : m) x = 9.0f;
+				M::TournerZ(m, 0.0f);
+				VERIF(m[0] == 1.0f && m[1] == 0.0f && m[4] == -0.0f && m[5] == 1.0f && m[10] == 1.0f && m[8] == 0.0f && m[12] == 9.0f && m[3] == 9.0f);
+				const float pl[4] = {1.0f, 2.0f, 3.0f, 1.5707963267948966f};
+				M::Matrice(pl, m);
+				VERIF(fabsf(m[0]) < 1e-6f && m[1] == 1.0f && m[4] == -1.0f && fabsf(m[5]) < 1e-6f && m[12] == 1.0f && m[13] == 2.0f && m[14] == 3.0f && m[15] == 9.0f);
+				float g[16] = {}, propre[16] = {}; propre[12] = 7.0f;
+				VERIF(M::MatriceEntite(propre, pl, g) == propre && g[12] == 0.0f && M::MatriceEntite(nullptr, pl, g) == g && g[13] == 2.0f && g[1] == 1.0f);
+				printf("  la matrice d'un placement (FUN_0046db50 par FUN_00412ad0) et celle d'une entité (FUN_0046dbd0)\n");
 			}
 			{
 				// les modèles 0xcf3124, 0xcf3128 et 0xcf312c de CTempColModels::Initialise (005712f0)

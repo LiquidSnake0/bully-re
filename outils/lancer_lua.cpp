@@ -87,6 +87,7 @@
 #include "../src/peds/Sonde.h"
 #include "../src/peds/ContactPieton.h"
 #include "../src/collision/ModelesTemporaires.h"
+#include "../src/entities/Placement.h"
 #include "../src/core/World.h"
 #include "../tests/hote/Chemins.h"
 #include <algorithm>
@@ -9041,8 +9042,9 @@ struct CRelevePieton {
 // éteint ; la cible du composant de visée : le `verrou` du joueur, +0x13b4 nul (supposés). +0x15f8 levé (le fondu, ou plus de
 // vingt-quatre proches) : le balayage des listes (0046c4b0 avec 1) n'est pas suivi, il ne touche rien. Le centre et le
 // rayon : FUN_00466b50 et FUN_00465cc0 sur le modèle 0xcf312c, (0, 0, 1) au-dessus des pieds et 1 ; arg1 : la matrice du joueur à
-// la sonde de l'image d'avant (supposé : « d'avant son déplacement »), la matrice redressée : celle de maintenant. Les deux sans rotation (supposé,
-// sans effet : les sphères du modèle sont sur son axe z). Le test général (FUN_0056c770) : le modèle du joueur est celui de sa
+// la sonde de l'image d'avant (supposé : « d'avant son déplacement »), la matrice redressée : celle de maintenant ; les deux posées
+// depuis le placement par FUN_0046db50 avec le cap de maintenant (les sphères du modèle sont sur son axe z : la rotation ne change
+// pas le test). Le test général (FUN_0056c770) : le modèle du joueur est celui de sa
 // fiche, 0xcf312c (b374073 ; 0xcf3124 seulement contre un piéton), a8 levé (arg5) : sa seule première sphère, celle des pieds ;
 // le modèle .col de l'objet posé par son placement ; la méthode +0x14 d'un CObject est 00828240 (« xor al,al ; ret » : faux), le
 // code 0xf. Non suivi : la paire du contact (FUN_0046b720) et ses contacts. Rien n'agit : le journal dit ce que la sonde touche.
@@ -9131,9 +9133,12 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 	s.modele.spheres = cf312c.s; s.modele.nSpheres = cf312c.d.nSpheres;
 	s.cf3124.spheres = cf3124.s; s.cf3124.nSpheres = cf3124.d.nSpheres;
 	s.etat.type = 0xd;
+	// les deux matrices par FUN_0046db50 (le placement : la position et le cap (lacet − 90) × π / 180, comme PedSetPosPoint)
 	CCollisionBalayee::Matrice arg1;
-	arg1.m[12] = avant.x; arg1.m[13] = avant.y; arg1.m[14] = avant.z;
-	s.mp.m[12] = q->pos.x; s.mp.m[13] = q->pos.y; s.mp.m[14] = q->pos.z;
+	const float h = (float)((q->cap - 90.0) * 3.14159265358979323846 / 180.0);
+	const float pa[4] = {avant.x, avant.y, avant.z, h}, pm[4] = {q->pos.x, q->pos.y, q->pos.z, h};
+	CPlacementMatrice::Matrice(pa, arg1.m);
+	CPlacementMatrice::Matrice(pm, s.mp.m);
 	float centre[3] = {q->pos.x, q->pos.y, q->pos.z + 1.0f};
 	CRelevePieton::Ent moi; moi.o108 = 3; moi.type = 0xd;
 	CVolProjectile::ContactBalaye meilleur;
