@@ -853,6 +853,18 @@ main(void)
 				  m2.listes[0] = &m2.n4[0]; m2.pos[0] = 3.0f; S::ReleverProches(&moi, q, m2);
 				  VERIF(q.o15f4 == 24 && q.o15f8 && q.o1588[23] == &beaucoup[23] && beaucoup[24].o10a == 8 && beaucoup[25].o10a == 0); }
 				printf("  le relevé des proches (FUN_0047a890) : trois des cinq gardées, rien sous un mètre, le fondu, le plafond de vingt-quatre\n");
+				// la méthode +0x78 (FUN_0044bea0, FUN_004cf210, FUN_0044cbc0) et les effets d'une fiche (FUN_00512610, FUN_0050ec20)
+				VERIF(S::Methode78Entite(1) && !S::Methode78Entite(0) && S::Methode78PropAnim(5) && !S::Methode78PropAnim(0));
+				VERIF(S::Methode78Objet(0, 0) == 1 && S::Methode78Objet(1, 0) == 0 && S::Methode78Objet(0, 1) == 0);
+				{ struct Effet { uint8 pad[0x10]; uint16 o10; uint8 pad2[0x26]; uint8 o38; uint8 pad3[3]; };
+				  static Effet effets[4]; uint8 octets[4] = {0, 0, 0x80, 0};
+				  CPool pool; pool.m_entries = (uint8 *)effets; pool.m_flags = octets; pool.m_size = 4; pool.m_entrySize = sizeof(Effet);
+				  VERIF(sizeof(Effet) == 0x3c && S::EntreeDuPool(0xffff, pool) == nullptr && S::EntreeDuPool(2, pool) == nullptr && S::EntreeDuPool(3, pool) == &effets[3]);
+				  auto entree = [&](uint16 r){ return (const Effet *)S::EntreeDuPool(r, pool); };
+				  // la chaîne 0 → 1 → 3 → fin : l'octet +0x38 de 3 ; puis 0 → 1 → 2 (libre) : faux
+				  effets[0].o10 = 1; effets[1].o10 = 3; effets[3].o10 = 0xffff; effets[3].o38 = 1;
+				  VERIF(S::EffetActif(0, entree) && !S::EffetActif(0xffff, entree));
+				  effets[1].o10 = 2; VERIF(!S::EffetActif(0, entree)); effets[0].o38 = 2; VERIF(S::EffetActif(0, entree)); }
 			}
 			{
 				// la sonde des secteurs d'un piéton (FUN_0047af60) sur un monde d'essai

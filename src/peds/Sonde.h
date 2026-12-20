@@ -3,6 +3,7 @@
 // (CVolProjectile::ContactBalaye, src/objects/Projectiles.h) : la fraction +0x24 la plus petite gagne.
 #pragma once
 #include "../objects/Projectiles.h"
+#include "../core/Pools.h"
 
 struct CSondePieton {
 	typedef CVolProjectile::ContactBalaye Contact;
@@ -14,6 +15,34 @@ struct CSondePieton {
 		bool o15f8 = false;               // +0x15f8 : levé, la sonde (Sonder) balaie les listes des secteurs au lieu de ce tableau
 		const void *o1588[24] = {};       // +0x1588 : vingt-quatre références d'entités (0x18, le plafond lu en 0x47ab03)
 	};
+
+	// La méthode +0x78 d'une entité (l'emplacement 30 de sa table), que FUN_0047a890 lit : trois corps, lus à l'assembleur.
+	// - FUN_0044bea0 (CEntity, et ce qui en hérite sans la redéfinir : CBuilding, CDummy, CPhysical, CPed, CPlayerPed, CVehicle,
+	//   CAutomobile, CBike… ; de 0x44bea0 à 0x44beaa) : « cmp [ecx+0xcc],0 ; setne al » : son +0xcc n'est pas nul.
+	static bool Methode78Entite(uint32 occ) { return occ != 0; }
+	// - FUN_004cf210 (CObject, CCutsceneObject, CProjectile ; de 0x4cf210 à 0x4cf224) : 1 si son +0x48 et son +0x20 sont nuls tous
+	//   deux, sinon 0 (eax entier).
+	static int Methode78Objet(uint32 o48, uint32 o20) { return o48 == 0 && o20 == 0 ? 1 : 0; }
+	// - FUN_0044cbc0 (CPropAnim ; de 0x44cbc0 à 0x44cbca) : son +0x174 n'est pas nul.
+	static bool Methode78PropAnim(uint32 o174) { return o174 != 0; }
+
+	// FUN_0050ec20 (ecx = un objet qui porte un rang de 16 bits en +0x10 : la fiche d'un modèle ou un effet ; lue à l'assembleur de
+	// 0x50ec20 à 0x50ec49, 42 octets) : l'entrée de ce rang dans le pool 0xa76b28 (un CPool : ses entrées au mot 0xa76b28, ses
+	// octets au mot 0xa76b2c, la taille d'une entrée au mot 0xa76b34). Nulle si le rang vaut 0xffff ou si l'octet de l'entrée (le
+	// rang signé, movsx) a le bit 0x80 (libre).
+	static const void *EntreeDuPool(uint16 rang, const CPool &pool) {
+		if(rang == 0xffff) return nullptr;
+		return pool.GetAt((int16)rang);
+	}
+	// FUN_00512610 (ecx = l'entité ; lue à l'assembleur de 0x512610 à 0x51263d, 46 octets) : l'emplacement 31 de la table de CEntity.
+	// La fiche de son modèle (le mot signé +0x10e, table 0xc67738) ; sa première entrée par FUN_0050ec20, puis de chaque entrée la
+	// suivante par FUN_0050ec20 sur elle (son +0x10). Vrai dès qu'une entrée a l'octet +0x38 non nul ; faux au bout de la chaîne.
+	// `entree(rang)` rend l'entrée (FUN_0050ec20), avec `o10` et `o38`.
+	template<class F> static bool EffetActif(uint16 premier, F &&entree) {
+		for(const auto *e = entree(premier); e; e = entree(e->o10))
+			if(e->o38 != 0) return true;
+		return false;
+	}
 
 	// FUN_00478400(e) (méthode d'une référence, lue à l'assembleur de 0x478400 à 0x478430, 49 octets, ret 4) : la référence reçoit
 	// l'entité. Rien si c'est déjà elle ; sinon l'ancienne, non nulle, est déliée (00465690), la nouvelle posée et, non nulle, liée
@@ -44,7 +73,7 @@ struct CSondePieton {
 	//   le contraire de SondeSecteurs, qui passe celles qui n'y sont pas), si son +0x10a vaut déjà le code ; sinon elle le reçoit.
 	//   Puis les données de son modèle de collision (le +0x38 de FUN_0051ae00) : passée si elles sont nulles, si leurs nombres de
 	//   triangles (+0x1c, 16 bits), de sphères (+0x1e) et de boîtes (+0x1f) sont tous nuls, ou si leur mot +0x18 n'est pas nul.
-	//   Puis sa méthode +0x78 (non lue) : 1 → gardée si elle est de genre 1 et que 00512610 puis FUN_0041c3f0 (CVolProjectile::Entre)
+	//   Puis sa méthode +0x78 (Methode78Entite, Methode78Objet, Methode78PropAnim selon sa classe) : 1 → gardée si elle est de genre 1 et que FUN_00512610 puis FUN_0041c3f0 (CVolProjectile::Entre)
 	//   rendent vrai, ou de genre 6 et que l'octet +0x2c de FUN_00520080 (sur la fiche de son modèle, table 0xc67738) n'est pas nul ;
 	//   toute autre réponse que 0 et 1 la passe ; 0 → gardée. Gardée : passée si FUN_00465a50(centre, 4) (le réel 0x900b0c ;
 	//   CVolProjectile::SphereTouche) est faux. Puis, avec déjà vingt-quatre entrées (+0x15f4 ≥ 0x18) : +0x15f8 levé et la fonction
@@ -52,7 +81,7 @@ struct CSondePieton {
 	// Les entrées au-delà du nouveau compte ne sont pas déliées. `m` porte Fondu() (FUN_004f11a0 non nul), Position(moi, sortie),
 	// Centre(moi, sortie) (FUN_00466b50), Rayon(moi) (FUN_00465cc0), Code(), PoserCode(code), ViderCodes(), NombreSecteurs(moi),
 	// Liste(moi, s, rang), Entite(piscine, indice), Noeud(suivant), Recherche(e), Volume(e) (les données +0x38 du modèle,
-	// CVolProjectile::VolumeBalaye), Methode78(e), Effets(e) (00512610), Entre(e) (FUN_0041c3f0), Octet2c(e) (FUN_00520080),
+	// CVolProjectile::VolumeBalaye), Methode78(e), Effets(e) (FUN_00512610, EffetActif), Entre(e) (FUN_0041c3f0), Octet2c(e) (FUN_00520080),
 	// Sphere(e, centre, rayon), Lier(e), Delier(e).
 	template<class E, class M>
 	static void ReleverProches(E *moi, Proches &p, M &m) {
