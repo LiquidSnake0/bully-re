@@ -2469,3 +2469,44 @@ d'abord donner au piéton de l'outil les champs physiques que ces pièces lisent
 - **Chronos** : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à
   182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, inchangés, réussies à chaque commit, 0 mort du joueur.
 - **Bilan** : 1 463 fonctions recréées (9,6 % du code), 2 381 comprises (14,0 %).
+
+## 20.12.2026, séance 1 (de 20 h 24 à 21 h 10)
+
+Le chantier : le point 0 de « Suite, dans l'ordre » de `docs/suite.md`, son point d : brancher la sonde et le contact des
+piétons dans l'outil, dans l'ordre du message de lancement. Neuf commits de moteur et celui-ci (le message de lancement en
+permettait dix).
+
+- **Les champs physiques d'un piéton** (7087642) : le constructeur de CPhysical (00468d40, lu en entier) et celui de CPed
+  (FUN_0047ffe0, de 0x480825 à 0x4808ab) : la masse 70, l'inertie 100, +0x160 = 0,4 / 70, l'élasticité 0,05, la vitesse, la
+  rotation et le centre de masse à 0 ; CScriptPed::physique. L'étiquette « FindPlayerPed » de 0x4ce410 retirée de Ped.h.
+- **0041c390** : déjà recréée depuis le 12.11 (CVolProjectile::PoserPosition) ; relue, rien à faire.
+- **Le tableau +0x1588** (746ab0f) : FUN_0047a890 (le relevé, le seul à l'écrire) et FUN_00478400 ; puis **la méthode +0x78**
+  (3a8ae12) : FUN_0044bea0, FUN_004cf210, FUN_0044cbc0, FUN_00512610, FUN_0050ec20.
+- **Les modèles 0xcf3124, 0xcf3128, 0xcf312c** (b374073) : posés par 005712f0 (CTempColModels::Initialise), lue de son début
+  à 0x571a48 ; FUN_0056e650, FUN_005647d0.
+- **Le relevé branché** (cfe3181) : les secteurs dans l'outil (CRelevePieton), les objets cassables au rang 1 ; les proches du
+  joueur au journal dans 1_02, 1_03, 1_05, 1_07.
+- **La sonde branchée en observation** (f94bd21, puis 88d386e pour la sonde entière) : FUN_0047fdb0, ses deux parcours et la
+  méthode +0xa4 (arg5 = 1 : le test seul) ; dans 1_05, le pied du joueur touche une citrouille à 117,35 s. Mesuré : le second
+  parcours (FUN_0047af60) ne teste jamais un piéton ; +0x15f8 se lève à chaque fondu.
+- **FUN_004853e0** (1bd90f6) : un meneur est-il le joueur ; FUN_00485440 relue, déjà recréée (DansSonGroupe).
+- **La matrice d'un placement** (619ea9e) : FUN_0046db50, FUN_00412ad0, FUN_0046dbd0 ; la sonde du joueur s'en sert.
+- **Lu sans recréer** : 004950d0 et 0050b5c0 (XInputSetState, ordinal 3 de XINPUT1_3.dll, ou CreateEffect de DirectInput :
+  de la plateforme ; son dwSize n'est pas trouvé), le début de la réponse de 00481f20 après la sonde (docs/suite.md).
+- **Mes erreurs** : (1) deux adresses de fonction non recréées écrites avec 0x dans un commentaire (0x468d40, 0x5712f0) : vues
+  par `tools/avancement.py` avant les commits, corrigées, sans effet sur les comptes ; (2) un premier DuGroupe écrit pour
+  00485440 avant de trouver DansSonGroupe, retiré avant le commit ; PoserSphere et PoserBoite de ModelesTemporaires.h doublent
+  CModelePieton::Englobante et Boite (gardés, dit dans l'en-tête) ; (3) un essai des tailles du modèle et de ses données
+  faux sur l'hôte 64 bits (des pointeurs), retiré avant le commit ; (4) la première sonde prenait la position du début de
+  l'image : le pas était nul, rien ne touchait ; (5) le message de cfe3181 dit les vitres du bus de 1_04 à plus de 4 m du
+  joueur : mesuré seulement que des objets sont dans ses secteurs sans passer la sphère ; lesquels, non regardé.
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque commit : 1 463, 1 465, 1 467, 1 469,
+  1 469, 1 469, 1 469, 1 470, 1 471.
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; l'index lu par Python ; `verif.sh` copié
+  de la séance 2026-12-18b (son dossier changé), `pe.py` de 2026-12-18a ; écrits dans le dossier de la séance : `asm.py`
+  (l'assembleur d'une fonction), `qui.sh` (où le dépôt cite une adresse), `compte.sh` (le compte dans les deux README) ; les
+  imports de bully.exe lus par Python. Aucun stash. REA amont : pas demandé. Disque : 3,6 To libres.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à
+  182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, inchangés, réussies à chaque commit, 0 mort du joueur.
+- **Bilan** : 1 471 fonctions recréées (9,6 % du code), 2 390 comprises (14,2 %).
+

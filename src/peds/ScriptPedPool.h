@@ -10,6 +10,7 @@
 #pragma once
 #include "../common.h"
 #include "Armes.h"
+#include "../entities/Poussee.h"
 #include <vector>
 
 enum { SCRIPT_PED_POOL_SIZE = 24, SCRIPT_PED_JOUEUR = 0 };
@@ -213,6 +214,10 @@ struct CScriptPed {
 	float sante = 100;           // +0x1cb8 ; le constructeur de CPed (FUN_0047ffe0) la pose à 100, comme +0x1cbc
 	float santeMax = 100;        // +0x1ca4, PedSetMaxHealth (0x5c8de0), PedGetMaxHealth (0x5c8d80)
 	float santeMin = 0;          // +0x1ca8, PedSetMinHealth (0x5c8ef0)
+	// L'état physique du CPhysical (+0x124 à +0x174 ; CPousseePhysique::Etat, src/entities/Poussee.h), posé à la création par
+	// PoserCPhysical puis PoserCPed (le constructeur de CPhysical, 00468d40, puis celui de CPed, FUN_0047ffe0) : la masse 70,
+	// l'inertie 100, l'élasticité 0,05. Sa position n'est pas tenue (c'est `pos`).
+	CPousseePhysique::Etat physique;
 	float regeneration = 0;      // +0x1cac : la colonne G de pedstats.dat (taux de régénération, n/100)
 	int32 stats[64] = {};        // +0x1900 : les 64 colonnes B à BM de son entrée de pedstats.dat (GameGetPedStat)
 	bool statsLues = false;      // l'outil : une entrée de pedstats.dat posée (PoserStats)
@@ -644,6 +649,12 @@ public:
 	bool RenvoyerAllie(int meneur, int allie);
 	// FUN_00485410 : le premier meneur de la chaîne (en remontant les +0x2f4), -1 sans meneur.
 	int PremierMeneur(int handle) const;
+	// FUN_004853e0 (ecx = le groupe +0x2f0 d'un piéton ; lue à l'assembleur de 0x4853e0 à 0x48540f, 48 octets) : faux sans meneur
+	// (+0x2f4). Sinon, en remontant la chaîne des meneurs (chacun par son +0x2f4) : le piéton lui-même (le mot +0 du groupe) est-il
+	// d'abord le joueur (+0x1310 = 0xd : la boucle va au bout sans rien tester, faux) ; sinon, vrai dès qu'un meneur de la chaîne
+	// est le joueur. Appelée par FUN_0047c980 (CPietonTouche::Toucher, `m.Methode4853e0`). Ici le type de l'outil (`type`, 13 pour
+	// PLAYER1) tient lieu de +0x1310.
+	bool MeneurEstJoueur(int handle) const;
 	// FUN_00477ab0(genre, &point) (CPed, lu dans l'index) : l'entité qu'un piéton vise selon un genre, celle des pistes FaceTarget
 	// (FUN_00620dc0, le genre +0x20) et SeekEntityPosition (FUN_0062a720, le genre +0x1c), de FUN_005feed0, FUN_005ff1d0… : 0 sa cible
 	// (PedGetTargetPed : dans l'outil, la cible verrouillée), 1 son partenaire de prise (+0x155c), 4 son objet visé (+0x438, et son
@@ -662,7 +673,9 @@ public:
 	bool EstDuModele(int handle, int32 modele) const;
 	// FUN_004853b0 (ecx = le meneur + 0x2f0) : `autre` est dans la chaîne des suiveurs du meneur.
 	bool DansSesSuiveurs(int meneur, int autre) const;
-	// FUN_00485440 (ecx = le piéton + 0x2f0) : `autre` est le piéton, un de ses meneurs ou un de ses suiveurs.
+	// FUN_00485440 (ecx = le piéton + 0x2f0) : `autre` est le piéton, un de ses meneurs ou un de ses suiveurs. Relue le 20.12 à
+	// l'assembleur (de 0x485440 à 0x485480, ret 4) : faux pour un `autre` nul ; les meneurs depuis le +0x2f4 du piéton, chacun par
+	// son +0x2f4 ; les suiveurs depuis son +0x2f8, chacun par son +0x2f8 (FUN_004853b0) ; CPietonTouche::Bousculer s'en sert.
 	bool DansSonGroupe(int handle, int autre) const;
 	// lua_PedClearObjectives (0x5ca8e0) : la file des objectifs vidée (FUN_00470200, du premier au dernier : le rappel Lua
 	// d'un objectif qui en a un est appelé avec son type, non suivi), le dernier agresseur oublié (FUN_004973d0(0) : +0x1dbc

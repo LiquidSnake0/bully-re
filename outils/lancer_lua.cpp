@@ -84,6 +84,11 @@
 #include "../src/peds/PedStats.h"
 #include "../src/core/ModelInfo.h"
 #include "../src/entities/SuiviTrajet.h"
+#include "../src/peds/Sonde.h"
+#include "../src/peds/ContactPieton.h"
+#include "../src/collision/ModelesTemporaires.h"
+#include "../src/entities/Placement.h"
+#include "../src/core/World.h"
 #include "../tests/hote/Chemins.h"
 #include <algorithm>
 #include <cstdio>
@@ -6876,13 +6881,14 @@ GarderColMonde(int32 id, const char *nom, CColModel *m, uint8)
 	if(k.empty() || colsMonde.count(k)){ m->RemoveCollisionVolumes(); free(m); return; }
 	colsMonde[k] = m;
 }
-static const CMondeCollision *
-CollisionDuMonde(int zone)
+
+// Les modèles de collision de Stream/World.img (colsMonde), lus une fois : par la première collision du monde demandée, ou par
+// le premier objet dont on cherche le modèle (DonneesObjet). Rien avec LANCER_SANS_MONDE.
+static void
+ChargerColsMonde(void)
 {
 	static const bool coupe = getenv("LANCER_SANS_MONDE") != nil;
-	if(coupe) return nil;
-	auto dj = collisionsMonde.find(zone);
-	if(dj != collisionsMonde.end()) return &dj->second;
+	if(coupe) return;
 	static bool lues = false;
 	if(!lues){
 		lues = true;
@@ -6911,6 +6917,16 @@ CollisionDuMonde(int zone)
 			printf("%6.2f s  la collision du monde : %zu modèles de collision dans %d .col de Stream/World.img\n", maintenant / 1000.0, colsMonde.size(), fichiers);
 		}
 	}
+}
+
+static const CMondeCollision *
+CollisionDuMonde(int zone)
+{
+	static const bool coupe = getenv("LANCER_SANS_MONDE") != nil;
+	if(coupe) return nil;
+	auto dj = collisionsMonde.find(zone);
+	if(dj != collisionsMonde.end()) return &dj->second;
+	ChargerColsMonde();
 	CMondeCollision &m = collisionsMonde[zone];
 	int poses = 0, sans = 0;
 	for(const CIplInst &e : placementsMonde){
@@ -7220,6 +7236,7 @@ DonneesObjet(int32 modele)
 	static std::map<int32, bool> absents;
 	auto dj = vues.find(modele);
 	if(dj != vues.end()) return &dj->second;
+	ChargerColsMonde();
 	if(absents.count(modele) || colsMonde.empty()) return nil;
 	std::string k = NomDeModeleMonde(modele);
 	for(char &c : k) c = (char)tolower((unsigned char)c);
@@ -8237,6 +8254,10 @@ TesterPieton(const CScriptPed &p, int indice, int32 modeleProjectile, const CVec
 	return CB::TestPieton(m1.m, m2.m, &proj, m4.m, &ped, contact) ? 1 : 0;
 }
 
+// Le mot 0xc1ae88 : le code du balayage en cours, que le balayage d'une liste par un projectile (FUN_0046c4b0) et le relevé des
+// proches d'un piéton (FUN_0047a890) font monter tous deux.
+static uint16 codeDeBalayage = 0;
+
 struct CBalayageOutil {
 	enum { MOI, PIETON, OBJET, MONDE };
 	struct Ent : CVolProjectile::EntiteBalayee { int sorte = MOI, indice = -1; };
@@ -8489,7 +8510,6 @@ AvancerProjectiles(float pas)
 			q.pos = CVector(pt[0], pt[1], pt[2]); q.vitesse = CVector(v[0], v[1], v[2]);
 		}
 		// Le balayage de la liste (FUN_0046c4b0 : voir CBalayageOutil) : les piétons vivants, les objets cassables qui restent, le monde.
-		static uint16 codeDeBalayage = 0;
 		codeDeBalayage = CVolProjectile::CodeDeBalayage(codeDeBalayage);
 		CBalayageOutil b;
 		b.q = &q; b.avant = avant; b.pas = pas; b.code = codeDeBalayage; b.temps = maintenant;
@@ -8896,6 +8916,290 @@ SuivreDeclencheurs(void)
 	}
 }
 
+// Le relevé des entités proches de chaque piéton (FUN_0047a890, CSondePieton::ReleverProches, src/peds/Sonde.h), à chaque image,
+// le tableau +0x1588 que la sonde FUN_0047ab70 parcourra. Dans le jeu, 00481f20 (la collision d'un piéton, appelée par
+// ProcessCollision) l'appelle en 0x482409 ; ici après le pas des piétons (supposé : une fois par image et par piéton).
+// - Les secteurs du piéton (+0x178) : ceux que CPhysical::Add (src/entities/Physical.cpp) couvre de son rectangle, le centre de
+//   la sphère englobante de son modèle (0xcf312c : (0, 0, 1) au-dessus de ses pieds, posé droit) ± son rayon (1) ; les lignes
+//   de secteurs en y, chacune en x, l'entrée de chaque secteur insérée en tête (la liste est donc à rebours).
+// - Les listes de rang 0 (les bâtiments) sont vides : l'outil n'a pas les bâtiments en entités (son monde est un modèle de
+//   collision par zone). Celles de rang 1 (les objets) tiennent les objets cassables de l'outil (`objets`) qui ne sont pas
+//   détruits, inscrits de même dans les secteurs de leur rectangle (le centre de la sphère de leur modèle .col posé par leur
+//   placement ± son rayon), en tête, dans l'ordre de `objets` (supposé : l'ordre de leur création).
+// - D'un objet : le genre 4 ; +0xc4 nul ; 005ebb10 faux (aucun objet cassable ne suit de trajet dans l'outil) ; son volume, les
+//   comptes de son modèle .col (triangles, sphères, boîtes) et le mot +0x18 à 0 (supposé, comme le balayage des projectiles) ;
+//   un objet sans modèle .col n'a pas de volume (passé) ; la méthode +0x78 de CObject (FUN_004cf210) avec +0x48 nul (supposé) et
+//   +0x20 à 1 (posé par le constructeur de CPhysical, 00468d40, en 0x468f3e) : 0, gardé ; la sphère, FUN_00465a50 (le centre de
+//   sa sphère dans le monde et son rayon contre le centre du piéton et 4).
+// - Le fondu : FUN_004f11a0 de l'outil (`fondu.Etat()`).
+// Rien ne lit encore le tableau : le journal dit les proches du joueur quand ils changent.
+static CSondePieton::Proches prochesPietons[SCRIPT_PED_POOL_SIZE];
+struct CRelevePieton {
+	struct Ent : CVolProjectile::EntiteBalayee { int objet = -1; CVolProjectile::VolumeBalaye volume; bool avecVolume = false; float centre[3] = {0, 0, 0}; float rayon = 0;
+	                                             int32 type = 0; uint32 o13f4 = 0, o46c = 0, oac = 0; CCollisionBalayee::Matrice matrice; int pieton = -1; };
+	std::vector<Ent> ents;                       // une par objet de l'outil, puis une par piéton (après les objets)
+	std::vector<uint32> noeuds;
+	std::vector<const uint32 *> listes;          // quatre par secteur du piéton : les rangs 0 (bâtiments), 1 (objets), 2 (véhicules), 3 (piétons)
+	const CScriptPed *p = nil;
+	static void Secteurs(const float *centre, float rayon, int *x0, int *x1, int *y0, int *y1) {
+		*x0 = CWorld::GetSectorIndexX(centre[0] - rayon); *x1 = CWorld::GetSectorIndexX(centre[0] + rayon);
+		*y0 = CWorld::GetSectorIndexY(centre[1] - rayon); *y1 = CWorld::GetSectorIndexY(centre[1] + rayon);
+	}
+	void Preparer(const CScriptPed *q) {
+		p = q;
+		ents.assign(objets.size() + SCRIPT_PED_POOL_SIZE, Ent());
+		float c[3] = {q->pos.x, q->pos.y, q->pos.z + 1.0f};
+		int x0, x1, y0, y1;
+		Secteurs(c, 1.0f, &x0, &x1, &y0, &y1);
+		// les objets de chaque secteur, à rebours (insérés en tête)
+		std::vector<std::vector<int>> parSecteur;
+		std::vector<std::pair<int, int>> secteurs;
+		for(int y = y1; y >= y0; y--) for(int x = x1; x >= x0; x--){ secteurs.push_back({x, y}); parSecteur.push_back({}); }
+		for(size_t i = objets.size(); i-- > 0;){
+			const CObjetOutil &o = objets[i];
+			Ent &e = ents[i];
+			e.objet = (int)i; e.o108 = 4; e.o20 = 1; e.o1c = 1;
+			if(o.detruit) continue;
+			CVueObjet *d = DonneesObjet(o.modele);
+			if(d == nil) continue;
+			e.avecVolume = true; e.volume.o1c = (uint16)d->nb[2]; e.volume.o1e = (uint8)d->nb[0]; e.volume.o1f = (uint8)d->nb[1];
+			float r[3][3]; NifPlacementRotation(o.rot, r);
+			CCollisionBalayee::Matrice mo;
+			for(int a = 0; a < 3; a++) for(int b = 0; b < 3; b++) mo.m[4 * b + a] = r[a][b];
+			mo.m[12] = o.pos.x; mo.m[13] = o.pos.y; mo.m[14] = o.pos.z;
+			float ce[3] = {d->centre.x, d->centre.y, d->centre.z};
+			CCollisionBalayee::Point(e.centre, mo.m, ce);
+			e.rayon = d->rayon;
+			e.matrice = mo;
+			int a0, a1, b0, b1;
+			Secteurs(e.centre, e.rayon, &a0, &a1, &b0, &b1);
+			for(size_t k = 0; k < secteurs.size(); k++)
+				if(secteurs[k].first >= a0 && secteurs[k].first <= a1 && secteurs[k].second >= b0 && secteurs[k].second <= b1) parSecteur[k].push_back((int)i);
+		}
+		// les piétons : chacun dans les secteurs de son rectangle (son modèle 0xcf312c : (0, 0, 1) ± 1), en tête, dans l'ordre des
+		// poignées (supposé : l'ordre de leur création), le joueur compris (la sonde des secteurs se passe elle-même)
+		std::vector<std::vector<int>> pietonsParSecteur(secteurs.size());
+		for(int h = SCRIPT_PED_POOL_SIZE; h-- > 0;){
+			const CScriptPed *a = pietons.Acceder(h);
+			if(a == nil) continue;
+			Ent &e = ents[objets.size() + h];
+			e.pieton = h; e.o108 = 3; e.o20 = 1; e.o1c = 1; e.type = h == SCRIPT_PED_JOUEUR ? 0xd : 0;
+			e.centre[0] = a->pos.x; e.centre[1] = a->pos.y; e.centre[2] = a->pos.z + 1.0f; e.rayon = 1.0f;
+			CVector v = VitessePieton(h); e.vitesse[0] = v.x; e.vitesse[1] = v.y; e.vitesse[2] = v.z;
+			e.matrice.m[12] = a->pos.x; e.matrice.m[13] = a->pos.y; e.matrice.m[14] = a->pos.z;
+			int a0, a1, b0, b1;
+			Secteurs(e.centre, e.rayon, &a0, &a1, &b0, &b1);
+			for(size_t k = 0; k < secteurs.size(); k++)
+				if(secteurs[k].first >= a0 && secteurs[k].first <= a1 && secteurs[k].second >= b0 && secteurs[k].second <= b1)
+					pietonsParSecteur[k].push_back((int)objets.size() + h);
+		}
+		noeuds.clear(); listes.clear();
+		size_t total = 0;
+		for(auto &v : parSecteur) total += v.size();
+		for(auto &v : pietonsParSecteur) total += v.size();
+		noeuds.reserve(total);
+		auto chaine = [&](const std::vector<int> &v) -> const uint32 * {
+			size_t debut = noeuds.size();
+			for(size_t k = 0; k < v.size(); k++)
+				noeuds.push_back((uint32)2 | (uint32)v[k] << 4 | (uint32)(k + 1 < v.size() ? debut + k + 1 : 0x3fff) << 18);
+			return v.empty() ? nil : &noeuds[debut];
+		};
+		for(size_t k = 0; k < secteurs.size(); k++){
+			listes.push_back(nil);                       // le rang 0 : aucun bâtiment
+			listes.push_back(chaine(parSecteur[k]));     // le rang 1 : les objets
+			listes.push_back(nil);                       // le rang 2 : aucun véhicule
+			listes.push_back(chaine(pietonsParSecteur[k]));   // le rang 3 : les piétons
+		}
+	}
+	bool Fondu() { return fondu.Etat() != 0; }
+	void Position(Ent *, float *o) { o[0] = p->pos.x; o[1] = p->pos.y; o[2] = p->pos.z; }
+	void Centre(Ent *, float *o) { o[0] = p->pos.x; o[1] = p->pos.y; o[2] = p->pos.z + 1.0f; }
+	float Rayon(Ent *) { return 1.0f; }
+	uint16 Code() { return codeDeBalayage; }
+	void PoserCode(uint16 c) { codeDeBalayage = c; }
+	void ViderCodes() {}
+	int NombreSecteurs(Ent *) { return (int)listes.size() / 4; }
+	const uint32 *Liste(Ent *, int s, int rang) { return listes[4 * s + rang]; }
+	Ent *Entite(int, int i) { return &ents[i]; }
+	const uint32 *Noeud(uint32 n) { return &noeuds[n]; }
+	bool Recherche(Ent *) { return false; }
+	const CVolProjectile::VolumeBalaye *Volume(Ent *e) { return e->avecVolume ? &e->volume : nil; }
+	int Methode78(Ent *e) { return CSondePieton::Methode78Objet(0, e->o20); }
+	bool Effets(Ent *) { return false; }
+	bool Entre(Ent *) { return false; }
+	uint8 Octet2c(Ent *) { return 0; }
+	bool Sphere(Ent *e, const float *c, float r) { return CVolProjectile::SphereTouche(e->centre, e->rayon, c, r); }
+	void Lier(const void *) {}
+	void Delier(const void *) {}
+};
+// La sonde du joueur (FUN_0047fdb0, CSondePieton::Sonder) observée, telle que 00481f20 l'appelle en 0x48294e (arg5 = 0, le
+// meilleur remis à FLT_MAX avant), avec ses deux parcours : les proches (FUN_0047ab70, le tableau +0x1588) et les secteurs
+// (FUN_0047af60, les rangs 1 à 3), et la méthode +0xa4 de CPed (FUN_0047ef50, CContactPieton::Tester) sur chaque entité qui
+// passe leurs filtres. Les deux parcours reçoivent 1 en arg5 : la méthode ne fait que le test, sans réponse ni fin, et
+// FUN_0047af60 passe tous les piétons (et les objets qui ne suivent pas de trajet). Ses filtres d'outil : le +0x1e25 du joueur
+// nul, l'octet 0xc2b10b baissé, la méthode +0x10 (00828240 pour CObject et CPed : faux), la sphère FUN_00465bc0 qui grandit de
+// la vitesse (+0xf0 à 1 par le constructeur de CPhysical), les filtres 004760b0, 004761a0, 00476160, 00476270 faux, le ballon
+// éteint ; la cible du composant de visée : le `verrou` du joueur, +0x13b4 nul (supposés). +0x15f8 levé (le fondu, ou plus de
+// vingt-quatre proches) : le balayage des listes (0046c4b0 avec 1) n'est pas suivi, il ne touche rien. Le centre et le
+// rayon : FUN_00466b50 et FUN_00465cc0 sur le modèle 0xcf312c, (0, 0, 1) au-dessus des pieds et 1 ; arg1 : la matrice du joueur à
+// la sonde de l'image d'avant (supposé : « d'avant son déplacement »), la matrice redressée : celle de maintenant ; les deux posées
+// depuis le placement par FUN_0046db50 avec le cap de maintenant (les sphères du modèle sont sur son axe z : la rotation ne change
+// pas le test). Le test général (FUN_0056c770) : le modèle du joueur est celui de sa
+// fiche, 0xcf312c (b374073 ; 0xcf3124 seulement contre un piéton), a8 levé (arg5) : sa seule première sphère, celle des pieds ;
+// le modèle .col de l'objet posé par son placement ; la méthode +0x14 d'un CObject est 00828240 (« xor al,al ; ret » : faux), le
+// code 0xf. Non suivi : la paire du contact (FUN_0046b720) et ses contacts. Rien n'agit : le journal dit ce que la sonde touche.
+struct CSondeOutil : CRelevePieton {
+	typedef CContactPieton P;
+	const CSondePieton::Proches *pr = nil;
+	CCollisionBalayee::Matrice mp;
+	CCollisionBalayee::DonneesCol modele;
+	P::Etat etat; P::Globales g;
+	int NombreProches(Ent *) { return pr->o15f4; }
+	Ent *Proche(Ent *, int i) { int r = (int)(intptr_t)pr->o1588[i] - 1; return r >= 0 && r < (int)ents.size() ? &ents[r] : nil; }
+	bool BitDuModele(Ent *) { return true; }
+	// FUN_0047af60 (SondeSecteurs) et FUN_0047fdb0 (Sonder)
+	const CScriptPed *joueur = nil;
+	bool HorsSecteurs(Ent *) { return false; }
+	bool Mort(Ent *) { return joueur->mort; }
+	bool SansPietons() { return false; }
+	bool Methode10(Ent *) { return false; }
+	bool Spheres(Ent *e, const float *c, float r) { return CVolProjectile::SpheresSeTouchent(e->centre, e->rayon, true, e->vitesse, c, r); }
+	bool IgnorePieton(Ent *, Ent *) { return false; }
+	bool ProjectileIgnore(Ent *, Ent *) { return false; }
+	bool SansCibleTenue(Ent *) { return true; }
+	Ent *Cible(Ent *) { return joueur->verrou >= 0 && joueur->verrou < SCRIPT_PED_POOL_SIZE ? &ents[objets.size() + joueur->verrou] : nil; }
+	bool IgnoreSonGenre2(Ent *, Ent *) { return false; }
+	bool IgnoreGenre2Lie(Ent *, Ent *) { return false; }
+	bool BallonActif() { return false; }
+	uint8 Octet20a(Ent *) { return 0; }
+	bool ParListes(Ent *) { return pr->o15f8; }
+	int listesBalayees = 0;
+	bool BalayerListe(Ent *, const float *, const uint32 *, P::Contact *) { listesBalayees++; return false; }
+	CCollisionBalayee::DonneesCol cf3124;
+	Ent *courant = nil;   // l'entité que la méthode +0xa4 teste (le test général ne la reçoit pas)
+	int Tester(Ent *, const float *arg1, Ent *e, P::Contact *c, bool arg5) { courant = e; return P::Tester(etat, g, arg1, e, c, arg5, *this); }
+	const float *MatricePieton() { return mp.m; }
+	const float *MatriceEntite(Ent *e) { return e->matrice.m; }
+	void OctetVehicule(Ent *) {}
+	bool Methode14(Ent *) { return false; }
+	int TestGeneral(const float *m1, const float *m2, bool jcp, const float *m4, const float *m5, bool mjb, P::Contact *c, bool a8, bool a9, bool a10,
+	                bool a11, bool a12, uint8 code, uint8 *oct, bool a15) {
+		typedef CCollisionBalayee CB;
+		const CCollisionBalayee::DonneesCol *a = jcp ? &cf3124 : &modele;
+		if(courant && courant->pieton >= 0){
+			// un piéton : le modèle de sa fiche, 0xcf312c, ou 0xcf3124 quand c'est le joueur (`modeleJoueurB`)
+			auto rien = [](const CB::BoiteCol &, const float *, const float *, float *, float *, float *, uint8 *, int32 *) { return false; };
+			auto aucun = [](const float *, float, auto &&) {};
+			return CB::TestGeneral(m1, m2, a, m4, m5, mjb ? &cf3124 : &modele, c, a8, a9, a10, a11, a12, code, oct, a15, rien, aucun);
+		}
+		CVueObjet *d = courant ? DonneesObjet(objets[courant->objet].modele) : nil;
+		if(d == nil) return 0;
+		auto boites = [](const CB::BoiteCol &bx, const float *sp, const float *dep, float *f, float *nc, float *pc, uint8 *face, int32 *compte) {
+			return CB::BoiteBalayee(bx.min, bx.max, sp, dep, f, nc, pc, face, compte);
+		};
+		auto candidats = [&](const float *centre, float r, auto &&visiter) {
+			CArbreCollision parcours;
+			for(uint16 k = parcours.Debut(&d->arbreD, centre, r, false); k != 0xffff; k = parcours.Suivant()){ visiter((int)k); }
+		};
+		return CB::TestGeneral(m1, m2, a, m4, m5, d, c, a8, a9, a10, a11, a12, code, oct, a15, boites, candidats);
+	}
+	CCollisionBalayee::SphereCol *SpheresCf3128() { return nil; }
+	int TestDeuxSpheres(const float *, const float *, const float *, const float *, bool, P::Contact *, bool, bool, bool, bool, bool, uint8, uint8 *, bool) { return 0; }
+	void PoserPosition(const float *) {}
+	void PietonTouche(Ent *) {}
+	void Paire(Ent *, P::Contact *, float) {}
+	bool EstPieton(const void *) { return false; }
+	void PositionEntite(const void *, float *o) { o[0] = o[1] = o[2] = 0.0f; }
+	bool SauteOuGrimpe() { return false; }
+	void Methode46b880(P::Contact *, float *, float, float, const float *) {}
+	bool Methode7c(Ent *) { return false; }
+	void Avant(float *o) { o[0] = 0.0f; o[1] = 1.0f; o[2] = 0.0f; }
+	void Vibrer(int, int, uint32, uint32) {}
+	void OctetCf3124(int) {}
+	void ReelsCf3124(float) {}
+	void Methode4786d0(float *o, const float *v) { o[0] = v[0]; o[1] = v[1]; o[2] = 0.0f; o[3] = 0.0f; }
+	void Test569c70(const float *, const float *, bool) {}
+};
+static void
+SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector &avant, const CScriptPed *q)
+{
+	static CModelesTemporaires::Trois cf312c;
+	static CModelesTemporaires::Joueur cf3124;
+	static bool pose = false;
+	if(!pose){ pose = true; CModelesTemporaires::PoserCf312c(&cf312c, CModelesTemporaires::Reels()); CModelesTemporaires::PoserCf3124(&cf3124, CModelesTemporaires::Reels()); }
+	CSondeOutil s;
+	static_cast<CRelevePieton &>(s) = r;
+	s.pr = &pr; s.joueur = q;
+	s.modele.spheres = cf312c.s; s.modele.nSpheres = cf312c.d.nSpheres;
+	s.cf3124.spheres = cf3124.s; s.cf3124.nSpheres = cf3124.d.nSpheres;
+	s.etat.type = 0xd;
+	// les deux matrices par FUN_0046db50 (le placement : la position et le cap (lacet − 90) × π / 180, comme PedSetPosPoint)
+	CCollisionBalayee::Matrice arg1;
+	const float h = (float)((q->cap - 90.0) * 3.14159265358979323846 / 180.0);
+	const float pa[4] = {avant.x, avant.y, avant.z, h}, pm[4] = {q->pos.x, q->pos.y, q->pos.z, h};
+	CPlacementMatrice::Matrice(pa, arg1.m);
+	CPlacementMatrice::Matrice(pm, s.mp.m);
+	float centre[3] = {q->pos.x, q->pos.y, q->pos.z + 1.0f};
+	CRelevePieton::Ent moi; moi.o108 = 3; moi.type = 0xd;
+	CVolProjectile::ContactBalaye meilleur;
+	meilleur.fraction = 3.4028234663852886e+38f;   // l'appelante (00481f20, 0x48290d) remet le meilleur à FLT_MAX
+	bool touche = CSondePieton::Sonder(&moi, (const float *)arg1.m, centre, 1.0f, &meilleur, false, s);
+	static int avantObjet = -1, avantPieton = -1;
+	static bool parListes = false;
+	const CRelevePieton::Ent *te = touche && meilleur.entite ? (const CRelevePieton::Ent *)meilleur.entite : nil;
+	int objet = te ? te->objet : -1, pieton = te ? te->pieton : -1;
+	if(objet != avantObjet || pieton != avantPieton){
+		avantObjet = objet; avantPieton = pieton;
+		if(te == nil) printf("%6.2f s  la sonde du joueur (FUN_0047fdb0) ne touche rien\n", maintenant / 1000.0);
+		else {
+			const CVueObjet *d = objet >= 0 ? DonneesObjet(objets[objet].modele) : nil;
+			std::string nom = pieton >= 0 ? "le piéton " + std::to_string(pieton) : d ? d->nom : "?";
+			printf("%6.2f s  la sonde du joueur (FUN_0047fdb0) touche %s : fraction %.3f, normale (%.2f, %.2f, %.2f)\n", maintenant / 1000.0,
+			       nom.c_str(), meilleur.fraction, meilleur.normale[0], meilleur.normale[1], meilleur.normale[2]);
+		}
+	}
+	if(pr.o15f8 != parListes){
+		parListes = pr.o15f8;
+		printf("%6.2f s  la sonde du joueur (FUN_0047fdb0) %s\n", maintenant / 1000.0, parListes ? "passe par les listes des secteurs (+0x15f8 levé ; le balayage 0046c4b0 n'est pas suivi : rien n'y touche)" : "revient aux proches et aux secteurs");
+	}
+}
+static void
+ReleverProchesDesPietons(void)
+{
+	static std::vector<int> avantJoueur;
+	for(int i = 0; i < SCRIPT_PED_POOL_SIZE; i++){
+		const CScriptPed *q = pietons.Acceder(i);
+		if(q == nil) continue;
+		CRelevePieton r;
+		r.Preparer(q);
+		CRelevePieton::Ent moi; moi.o108 = 3;
+		CSondePieton::Proches &pr = prochesPietons[i];
+		// l'outil garde les références du tableau en rangs d'objets plus 1 (`r.ents` est refait à chaque relevé) : elles redeviennent
+		// des pointeurs le temps du relevé
+		for(int k = 0; k < 24; k++){
+			int rang = (int)(intptr_t)pr.o1588[k] - 1;
+			pr.o1588[k] = rang >= 0 && rang < (int)r.ents.size() ? &r.ents[rang] : nil;
+		}
+		CSondePieton::ReleverProches(&moi, pr, r);
+		std::vector<int> apres;
+		for(int k = 0; k < pr.o15f4; k++) apres.push_back(((const CRelevePieton::Ent *)pr.o1588[k])->objet);
+		for(int k = 0; k < 24; k++) pr.o1588[k] = pr.o1588[k] ? (const void *)(intptr_t)(((const CRelevePieton::Ent *)pr.o1588[k])->objet + 1) : nil;
+		if(i == SCRIPT_PED_JOUEUR){
+			// arg1 : la position du joueur à la sonde de l'image d'avant (l'outil le déplace hors d'AvancerPietons : au début de
+			// celle-ci, il n'a pas encore bougé dans l'image)
+			static bool vu = false; static CVector avant;
+			SonderLeJoueur(r, pr, vu ? avant : q->pos, q);
+			vu = true; avant = q->pos;
+		}
+		if(i == SCRIPT_PED_JOUEUR && apres != avantJoueur){
+			std::string noms;
+			for(int k : apres){ const CVueObjet *d = DonneesObjet(objets[k].modele); noms += " " + (d ? d->nom : std::to_string(objets[k].modele)); }
+			printf("%6.2f s  les proches du joueur (FUN_0047a890) : %d objet(s)%s%s\n", maintenant / 1000.0, (int)apres.size(), noms.c_str(), pr.o15f8 ? ", +0x15f8 levé" : "");
+			avantJoueur = apres;
+		}
+	}
+}
+
 // Une image des piétons : les gestes avancent, et ce qui aboutit se journalise.
 static int TirerVue(void *);
 static void
@@ -8904,6 +9208,7 @@ AvancerPietons(void)
 	for(int i = 0; i < SCRIPT_PED_POOL_SIZE; i++) if(const CScriptPed *q = pietons.Acceder(i)) positionsImage[i] = q->pos;
 	pietons.Avancer(0.033f);
 	if(etatLua) AvancerSuivis(etatLua);   // les pistes FollowPath
+	ReleverProchesDesPietons();   // FUN_0047a890 : le tableau +0x1588 de chaque piéton (voir CRelevePieton)
 	// CPed (FUN_004812d0), pour chaque piéton : les proches (FUN_0047d1d0, refaits au tirage de l'image FUN_00465910(16)), puis
 	// le composant de combat (FUN_00487780) et ses jetons (FUN_00486e40), avec le dernier coup du piéton (+0x550).
 	{

@@ -35,7 +35,7 @@ Seuls les slots redéfinis ou ajoutés sont listés ; les autres sont ceux de
 
 | Décalage | Rôle |
 |---|---|
-| +0x1310 | état du piéton ; 0xd = état joueur contrôlé (testé partout avec `FindPlayerPed`, 0x4ce410) |
+| +0x1310 | état du piéton ; 0xd = état joueur contrôlé (0x4ce410, nommée `FindPlayerPed` jusqu'au 20.12, est la place i du composant +0x1c4 d'un véhicule) |
 | +0x1d40 | `m_nPunishmentPoints`, les points de punition (API Lua `PedSetPunishmentPoints`, `PlayerIncPunishmentPoints`) |
 | +0x1d48 | dernier tick de décroissance |
 | +0x1ebc | `m_nMinPunishmentPoints` (API Lua `PlayerSetMinPunishmentPoints`) |

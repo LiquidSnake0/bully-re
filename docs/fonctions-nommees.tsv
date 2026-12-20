@@ -175,7 +175,7 @@ adresse	nom_propose	source
 00477530	CPed::ProcessPunishmentDecay	lecture du corps
 0049a6a0	CPlayerPed::ProcessPunishmentDecay	lecture du corps
 004773d0	CPed::SetPunishmentPoints	lecture du corps
-004ce410	FindPlayerPed	lecture du corps
+004ce410	CContactPieton::Place	lecture du corps (la place i du composant +0x1c4 d'un véhicule ; FindPlayerPed jusqu'au 20.12, à tort)
 0085c6f0	_ftol	lecture du corps : conversion flottant → entier, appelée partout ; d'abord prise à tort pour CWorld::GetSectorIndex
 005ee6d0	GameMalloc	lecture du corps
 00471240	CPed::PushObjective	lecture du corps

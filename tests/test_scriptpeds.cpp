@@ -28,6 +28,21 @@ main(void)
 	VERIF(pa && pa->modele == 85 && pa->cap == 185 && pa->script == 1 && pa->sante == 100 && !pa->mort);
 	int b = p.Creer(99, CVector(), 0, 1);
 	VERIF(b == 2);
+	// le groupe +0x2f0 : FUN_004853e0 (un meneur est-il le joueur) et FUN_00485440 (DansSonGroupe, relue)
+	{ CScriptPedPool g; int x = g.Creer(85, CVector(), 0, 1), y = g.Creer(85, CVector(), 0, 1), z = g.Creer(85, CVector(), 0, 1), w = g.Creer(85, CVector(), 0, 1);
+	  CScriptPed *px = (CScriptPed *)g.Acceder(x), *py = (CScriptPed *)g.Acceder(y), *pz = (CScriptPed *)g.Acceder(z), *pj = (CScriptPed *)g.Acceder(0);
+	  VERIF(!g.MeneurEstJoueur(x) && !g.DansSonGroupe(x, -1) && g.DansSonGroupe(x, x) && !g.DansSonGroupe(x, y));
+	  // z mène y qui mène x ; le joueur mène z ; x suit y ; y a pour suiveur x
+	  px->meneur = y; py->meneur = z; pz->meneur = 0; py->suiveur = x; pz->suiveur = y; pj->suiveur = z;
+	  VERIF(g.MeneurEstJoueur(x) && g.MeneurEstJoueur(y) && g.MeneurEstJoueur(z) && !g.MeneurEstJoueur(0) && !g.MeneurEstJoueur(w));
+	  VERIF(g.DansSonGroupe(x, z) && g.DansSonGroupe(x, 0) && g.DansSonGroupe(z, x) && g.DansSonGroupe(0, x) && !g.DansSonGroupe(x, w) && !g.DansSonGroupe(y, w));
+	  // le joueur lui-même, mené : la boucle va au bout, faux
+	  pj->meneur = w; VERIF(!g.MeneurEstJoueur(0)); pz->meneur = -1; VERIF(!g.MeneurEstJoueur(x)); (void)pj; }
+	// l'état physique posé par les constructeurs de CPhysical (00468d40) et de CPed (FUN_0047ffe0) : 70, 100, 0,4 / 70, 0,05
+	{ const CPousseePhysique::Etat &f = pa->physique, &j = p.Acceder(0)->physique;
+	  VERIF(f.masse == 70.0f && f.inertie == 100.0f && f.elasticite == 0.05f && f.o160 == 0.0057142856530845165f && f.o154 == 1.0f);
+	  VERIF((f.o108 & 7) == 3 && f.o1bc == 2 && f.vitesse[0] == 0.0f && f.rotation[2] == 0.0f && f.centre[1] == 0.0f);
+	  VERIF(j.masse == 70.0f && j.inertie == 100.0f && j.elasticite == 0.05f); }
 
 	// Le joueur ne se supprime pas ; un piéton oui, et son handle devient invalide puis repris.
 	VERIF(!p.Supprimer(SCRIPT_PED_JOUEUR) && p.Valide(SCRIPT_PED_JOUEUR));

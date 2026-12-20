@@ -147,7 +147,11 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             0. **le prochain chantier : brancher la sonde d'un piéton dans l'outil (d)**, puis les points suivants. **Faits le
+             0. **le prochain chantier : la réponse de 00481f20 au contact de la sonde, pour que la sonde agisse (d, « Le 20.12 »
+                plus bas)**, puis les points suivants. **Faits le 20.12 (séance 1)** (voir « Fait ») : les champs physiques
+                d'un piéton (7087642), le relevé +0x1588 (746ab0f, 3a8ae12), les modèles 0xcf3124, 0xcf3128, 0xcf312c
+                (b374073), la sonde du joueur branchée dans l'outil en observation (cfe3181, f94bd21, 88d386e, 619ea9e),
+                004853e0 (1bd90f6). **Faits le
                 18.12 (séance 2)** (voir « Fait ») : toutes les appelées que la méthode +0xa4 de CPed passait par `m` sans les
                 avoir lues, sauf la pose de la position (bd75aed, a3197bc, bc481e4, c32af56, aa5c252, 63ea741). **Fait le
                 18.12 (séance 1)** : la méthode +0xa4 de CPed, FUN_0047ef50, recréée en entier
@@ -254,6 +258,51 @@ chantier. Un point fini passe en bas, avec son commit.
                    0x4830f0 ; +0x18b0. Lu en passant : 005ebb10 (sur 0xd13730) est la recherche d'une entité dans la table des
                    suiveurs de trajet (le compte +0x580, des entrées de 0x2c octets : CSuiveursTrajet::Trouver,
                    src/entities/SuiviTrajet.h) ; la méthode +0x10 de CPed est 00828240 (« xor al,al ; ret »).
+                   **Le 20.12 (séance 1)** (voir « Fait ») : les champs physiques sont posés (CPousseePhysique::PoserCPhysical,
+                   PoserCPed : la masse 70, l'inertie 100, +0x160 = 0,4 / 70, l'élasticité 0,05 ; le constructeur de CPhysical
+                   00468d40 met la vitesse, la rotation et le centre de masse à 0 et +0x20 et +0xf0 à 1) et portés par
+                   CScriptPed::physique ; 0041c390 était déjà recréée (CVolProjectile::PoserPosition) ; les modèles 0xcf3124
+                   (quatre sphères, deux lignes), 0xcf3128 et 0xcf312c (le modèle des piétons : sphère englobante (0, 0, 1) de
+                   rayon 1) sont posés comme 005712f0 le fait (src/collision/ModelesTemporaires.h ; rien ne les donne encore à
+                   la méthode +0xa4 hors de l'outil) ; l'octet +0x50 de la fiche est déjà dans l'outil (CModelEnum::femme) ;
+                   le tableau +0x1588 est relevé par FUN_0047a890 (CSondePieton::ReleverProches, et la méthode +0x78 d'une
+                   entité, FUN_0044bea0, FUN_004cf210, FUN_0044cbc0, et FUN_00512610) et branché (outils/lancer_lua.cpp,
+                   CRelevePieton, ReleverProchesDesPietons : chaque piéton, chaque image, les objets cassables de ses
+                   secteurs) ; **la sonde entière du joueur** (FUN_0047fdb0 avec ses deux parcours et la méthode +0xa4, arg5 = 1
+                   dans les deux : le test seul) **est appelée à chaque image en observation** (CSondeOutil, SonderLeJoueur) :
+                   le journal dit ce qu'elle touche (1_05 : dpe_pumpkin à 117,35 s, fraction 0,304) et quand +0x15f8 change
+                   (à chaque fondu). Mesuré : FUN_0047af60 ne teste jamais un piéton (arg5 levé : elle passe tout piéton) ni un
+                   objet qui ne suit pas de trajet ; la sonde du sol ne voit donc que les objets du tableau +0x1588 (rangs 0 et
+                   1 : les bâtiments, que l'outil n'a pas en entités, et les objets), les véhicules et les objets sur un trajet.
+                   **Ce qui reste, dans l'ordre** :
+                   - **la réponse de 00481f20** (5 656 octets, appelée par ProcessCollision 004839c0 et par 00483540) : lire de
+                     0x482953 à la suite. Touché (« test al,al ; jne 0x482a22 ») : de 0x482a22, la position moins le point du
+                     contact local (FUN_00414a20 en 0x482a6c), la fraction moins le double 0x90c740 (0,005), puis des produits
+                     (non lus au-delà de 0x482ac8). Rien touché, [esp+0x18] nul et FUN_00476c20 (SauteOuGrimpe) faux : une
+                     seconde sonde (0x482a15) part du point [esp+0xf0] avec z + la méthode +0x70 du piéton × le double 0x90cee0,
+                     avec **arg5 = 1** (« push 0x1 » en 0x4829a5 : sans FUN_0047af60, et par les listes, les rangs 0 et 1
+                     seulement) ; ni l'une ni l'autre : 0x4830fc (+0x1324 : à 1 en 0x483103 après « test +0x1e24, 1 », à 0 en
+                     0x4830e2 et 0x4830f0). Ce qui précède l'appel (de 0x481f20 à 0x48294e : arg1 est la matrice locale de
+                     [esp+0xcc] redressée par FUN_004134b0 en 0x482858, le z de la position monte de [esp+0x44] en 0x4828c7
+                     avant la sonde) n'est lu qu'en partie : le lire, c'est savoir ce que l'outil doit passer en arg1 (il prend
+                     la position du joueur à la sonde d'avant, supposé) et à quel moment de l'image (supposé : après le pas,
+                     dans AvancerPietons ; l'outil déplace le joueur hors de cette fonction, d'où la position d'avant) ;
+                   - puis faire agir la sonde sur la position du joueur (la réponse lue), mission par mission, en mesurant ; si
+                     une mission échoue, défaire et écrire la cause ;
+                   - non suivis par l'outil (CSondeOutil) : le balayage des listes FUN_0046c4b0 quand +0x15f8 est levé (pendant
+                     les fondus : rien n'y touche), la paire du contact (FUN_0046b720), les bâtiments (rang 0) et les véhicules
+                     (rang 2) en entités, la cible du composant de visée (le `verrou`, supposé) ; Methode14 d'un CObject est
+                     00828240 (faux) ;
+                   - non lues, toujours par `m` : 00569460 (une ligne contre une boîte, 2 050 octets), 00561700 et 00564d40 (le
+                     mode 2 de l'arbre), 004a6000 et 004a6520 (les stimuli sur 0xc2c1a0), 005a47d0 (sur 0xcf4378), 00595a30 et
+                     0059b750 (les sons), 0048f9f0, 004950d0 (lue le 20.12 : seulement pour le joueur et une entité non nulle,
+                     00494ea0, puis 0049d950 sur 0xc2c108 avec l'entité ; faux : 004a6520 sur 0xc2c1a0 avec 0x38, le piéton,
+                     l'entité et deux fois le réel 0x9009ac ; ses trois appelées non lues), 0050b5c0 (lue le 20.12 : la
+                     vibration elle-même, XInputSetState, l'ordinal 3 de XINPUT1_3.dll, sur une manette XInput (l'octet +0) avec
+                     b × le double 0x9147d8 (255,996) sur un moteur selon c, réessayé 5 fois, 0x7d00 si l'un des octets
+                     0xc1a99a, 0xc1a999, 0xc1a998 est levé ; sinon CreateEffect (+0x48) de DirectInput, GUID_ConstantForce
+                     0x9a20d4, sur chacune des +0xfc entrées de 0x30 octets en +0x18 ; le champ dwSize de la structure n'a pas
+                     été trouvé : non recréée, c'est de la plateforme).
                 e. **la sortie de l'outil qui changeait avec sa construction : faite le 06.12** (3e8ce91, voir « Fait ») ;
              1. **la rotation de l'image : faite le 29.11** (voir « Fait »). 006b6900 est recréée (`AgrRotationImage`,
                 `AgrDeplacementRotation`, src/anim/Agr.h) et branchée (`DeplacementDuLecteur`) ; la rotation atteint
@@ -576,6 +625,17 @@ chantier. Un point fini passe en bas, avec son commit.
 
 ## Fait
 
+- La sonde d'un piéton, ses champs et son branchement en observation (20.12, séance 1 ; 7087642, 746ab0f, 3a8ae12, b374073,
+  cfe3181, f94bd21, 88d386e, 1bd90f6, 619ea9e) : **l'état physique d'un piéton** posé comme les constructeurs de CPhysical
+  (00468d40) et de CPed (FUN_0047ffe0) le font, porté par CScriptPed::physique (test_scriptpeds) ; l'étiquette fausse
+  « FindPlayerPed » de 0x4ce410 retirée de Ped.h ; **le relevé des proches** FUN_0047a890 et la référence FUN_00478400
+  (test_armes) ; **la méthode +0x78** d'une entité (FUN_0044bea0, FUN_004cf210, FUN_0044cbc0) et les effets d'une fiche
+  (FUN_00512610, FUN_0050ec20) ; **les modèles 0xcf3124, 0xcf3128 et 0xcf312c** de 005712f0, avec FUN_0056e650 et FUN_005647d0
+  (test_armes) ; **le relevé branché dans l'outil** (les proches du joueur au journal : 1_02, 1_03, 1_05, 1_07) ; **la sonde du
+  joueur branchée en observation** : FUN_0047ab70 puis la sonde entière FUN_0047fdb0, avec la méthode +0xa4 (1_05 : la
+  citrouille à 117,35 s ; +0x15f8 levé à chaque fondu ; FUN_0047af60 ne teste aucun piéton) ; FUN_004853e0 (MeneurEstJoueur,
+  test_scriptpeds) ; **la matrice d'un placement** FUN_0046db50 avec FUN_00412ad0 et FUN_0046dbd0 (test_armes). Les temps des
+  missions ne changent pas.
 - Les appelées de la méthode +0xa4 de CPed (18.12, séance 2 ; bd75aed, a3197bc, bc481e4, c32af56, aa5c252, 63ea741), lues à
   l'assembleur et recréées, chacune vue dans un essai : **la poussée d'un CPhysical** par un contact (FUN_0046b880,
   CPousseePhysique::Pousser, src/entities/Poussee.h : J = −(1 + e) v Me, la force FUN_0046a690 et le couple FUN_0046a800 par
