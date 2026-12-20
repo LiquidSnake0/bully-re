@@ -84,6 +84,8 @@
 #include "../src/peds/PedStats.h"
 #include "../src/core/ModelInfo.h"
 #include "../src/entities/SuiviTrajet.h"
+#include "../src/peds/Sonde.h"
+#include "../src/core/World.h"
 #include "../tests/hote/Chemins.h"
 #include <algorithm>
 #include <cstdio>
@@ -6876,13 +6878,14 @@ GarderColMonde(int32 id, const char *nom, CColModel *m, uint8)
 	if(k.empty() || colsMonde.count(k)){ m->RemoveCollisionVolumes(); free(m); return; }
 	colsMonde[k] = m;
 }
-static const CMondeCollision *
-CollisionDuMonde(int zone)
+
+// Les modèles de collision de Stream/World.img (colsMonde), lus une fois : par la première collision du monde demandée, ou par
+// le premier objet dont on cherche le modèle (DonneesObjet). Rien avec LANCER_SANS_MONDE.
+static void
+ChargerColsMonde(void)
 {
 	static const bool coupe = getenv("LANCER_SANS_MONDE") != nil;
-	if(coupe) return nil;
-	auto dj = collisionsMonde.find(zone);
-	if(dj != collisionsMonde.end()) return &dj->second;
+	if(coupe) return;
 	static bool lues = false;
 	if(!lues){
 		lues = true;
@@ -6911,6 +6914,16 @@ CollisionDuMonde(int zone)
 			printf("%6.2f s  la collision du monde : %zu modèles de collision dans %d .col de Stream/World.img\n", maintenant / 1000.0, colsMonde.size(), fichiers);
 		}
 	}
+}
+
+static const CMondeCollision *
+CollisionDuMonde(int zone)
+{
+	static const bool coupe = getenv("LANCER_SANS_MONDE") != nil;
+	if(coupe) return nil;
+	auto dj = collisionsMonde.find(zone);
+	if(dj != collisionsMonde.end()) return &dj->second;
+	ChargerColsMonde();
 	CMondeCollision &m = collisionsMonde[zone];
 	int poses = 0, sans = 0;
 	for(const CIplInst &e : placementsMonde){
@@ -7220,6 +7233,7 @@ DonneesObjet(int32 modele)
 	static std::map<int32, bool> absents;
 	auto dj = vues.find(modele);
 	if(dj != vues.end()) return &dj->second;
+	ChargerColsMonde();
 	if(absents.count(modele) || colsMonde.empty()) return nil;
 	std::string k = NomDeModeleMonde(modele);
 	for(char &c : k) c = (char)tolower((unsigned char)c);
@@ -8237,6 +8251,10 @@ TesterPieton(const CScriptPed &p, int indice, int32 modeleProjectile, const CVec
 	return CB::TestPieton(m1.m, m2.m, &proj, m4.m, &ped, contact) ? 1 : 0;
 }
 
+// Le mot 0xc1ae88 : le code du balayage en cours, que le balayage d'une liste par un projectile (FUN_0046c4b0) et le relevé des
+// proches d'un piéton (FUN_0047a890) font monter tous deux.
+static uint16 codeDeBalayage = 0;
+
 struct CBalayageOutil {
 	enum { MOI, PIETON, OBJET, MONDE };
 	struct Ent : CVolProjectile::EntiteBalayee { int sorte = MOI, indice = -1; };
@@ -8489,7 +8507,6 @@ AvancerProjectiles(float pas)
 			q.pos = CVector(pt[0], pt[1], pt[2]); q.vitesse = CVector(v[0], v[1], v[2]);
 		}
 		// Le balayage de la liste (FUN_0046c4b0 : voir CBalayageOutil) : les piétons vivants, les objets cassables qui restent, le monde.
-		static uint16 codeDeBalayage = 0;
 		codeDeBalayage = CVolProjectile::CodeDeBalayage(codeDeBalayage);
 		CBalayageOutil b;
 		b.q = &q; b.avant = avant; b.pas = pas; b.code = codeDeBalayage; b.temps = maintenant;
@@ -8896,6 +8913,126 @@ SuivreDeclencheurs(void)
 	}
 }
 
+// Le relevé des entités proches de chaque piéton (FUN_0047a890, CSondePieton::ReleverProches, src/peds/Sonde.h), à chaque image,
+// le tableau +0x1588 que la sonde FUN_0047ab70 parcourra. Dans le jeu, 00481f20 (la collision d'un piéton, appelée par
+// ProcessCollision) l'appelle en 0x482409 ; ici après le pas des piétons (supposé : une fois par image et par piéton).
+// - Les secteurs du piéton (+0x178) : ceux que CPhysical::Add (src/entities/Physical.cpp) couvre de son rectangle, le centre de
+//   la sphère englobante de son modèle (0xcf312c : (0, 0, 1) au-dessus de ses pieds, posé droit) ± son rayon (1) ; les lignes
+//   de secteurs en y, chacune en x, l'entrée de chaque secteur insérée en tête (la liste est donc à rebours).
+// - Les listes de rang 0 (les bâtiments) sont vides : l'outil n'a pas les bâtiments en entités (son monde est un modèle de
+//   collision par zone). Celles de rang 1 (les objets) tiennent les objets cassables de l'outil (`objets`) qui ne sont pas
+//   détruits, inscrits de même dans les secteurs de leur rectangle (le centre de la sphère de leur modèle .col posé par leur
+//   placement ± son rayon), en tête, dans l'ordre de `objets` (supposé : l'ordre de leur création).
+// - D'un objet : le genre 4 ; +0xc4 nul ; 005ebb10 faux (aucun objet cassable ne suit de trajet dans l'outil) ; son volume, les
+//   comptes de son modèle .col (triangles, sphères, boîtes) et le mot +0x18 à 0 (supposé, comme le balayage des projectiles) ;
+//   un objet sans modèle .col n'a pas de volume (passé) ; la méthode +0x78 de CObject (FUN_004cf210) avec +0x48 nul (supposé) et
+//   +0x20 à 1 (posé par le constructeur de CPhysical, 00468d40, en 0x468f3e) : 0, gardé ; la sphère, FUN_00465a50 (le centre de
+//   sa sphère dans le monde et son rayon contre le centre du piéton et 4).
+// - Le fondu : FUN_004f11a0 de l'outil (`fondu.Etat()`).
+// Rien ne lit encore le tableau : le journal dit les proches du joueur quand ils changent.
+static CSondePieton::Proches prochesPietons[SCRIPT_PED_POOL_SIZE];
+struct CRelevePieton {
+	struct Ent : CVolProjectile::EntiteBalayee { int objet = -1; CVolProjectile::VolumeBalaye volume; bool avecVolume = false; float centre[3] = {0, 0, 0}; float rayon = 0; };
+	std::vector<Ent> ents;                       // une par objet de l'outil
+	std::vector<uint32> noeuds;
+	std::vector<const uint32 *> listes;          // deux par secteur du piéton : les rangs 0 et 1
+	const CScriptPed *p = nil;
+	static void Secteurs(const float *centre, float rayon, int *x0, int *x1, int *y0, int *y1) {
+		*x0 = CWorld::GetSectorIndexX(centre[0] - rayon); *x1 = CWorld::GetSectorIndexX(centre[0] + rayon);
+		*y0 = CWorld::GetSectorIndexY(centre[1] - rayon); *y1 = CWorld::GetSectorIndexY(centre[1] + rayon);
+	}
+	void Preparer(const CScriptPed *q) {
+		p = q;
+		ents.assign(objets.size(), Ent());
+		float c[3] = {q->pos.x, q->pos.y, q->pos.z + 1.0f};
+		int x0, x1, y0, y1;
+		Secteurs(c, 1.0f, &x0, &x1, &y0, &y1);
+		// les objets de chaque secteur, à rebours (insérés en tête)
+		std::vector<std::vector<int>> parSecteur;
+		std::vector<std::pair<int, int>> secteurs;
+		for(int y = y1; y >= y0; y--) for(int x = x1; x >= x0; x--){ secteurs.push_back({x, y}); parSecteur.push_back({}); }
+		for(size_t i = objets.size(); i-- > 0;){
+			const CObjetOutil &o = objets[i];
+			Ent &e = ents[i];
+			e.objet = (int)i; e.o108 = 4; e.o20 = 1; e.o1c = 1;
+			if(o.detruit) continue;
+			CVueObjet *d = DonneesObjet(o.modele);
+			if(d == nil) continue;
+			e.avecVolume = true; e.volume.o1c = (uint16)d->nb[2]; e.volume.o1e = (uint8)d->nb[0]; e.volume.o1f = (uint8)d->nb[1];
+			float r[3][3]; NifPlacementRotation(o.rot, r);
+			CCollisionBalayee::Matrice mo;
+			for(int a = 0; a < 3; a++) for(int b = 0; b < 3; b++) mo.m[4 * b + a] = r[a][b];
+			mo.m[12] = o.pos.x; mo.m[13] = o.pos.y; mo.m[14] = o.pos.z;
+			float ce[3] = {d->centre.x, d->centre.y, d->centre.z};
+			CCollisionBalayee::Point(e.centre, mo.m, ce);
+			e.rayon = d->rayon;
+			int a0, a1, b0, b1;
+			Secteurs(e.centre, e.rayon, &a0, &a1, &b0, &b1);
+			for(size_t k = 0; k < secteurs.size(); k++)
+				if(secteurs[k].first >= a0 && secteurs[k].first <= a1 && secteurs[k].second >= b0 && secteurs[k].second <= b1) parSecteur[k].push_back((int)i);
+		}
+		noeuds.clear(); listes.clear();
+		size_t total = 0; for(auto &v : parSecteur) total += v.size();
+		noeuds.reserve(total);
+		for(auto &v : parSecteur){
+			listes.push_back(nil);   // le rang 0 : aucun bâtiment
+			size_t debut = noeuds.size();
+			for(size_t k = 0; k < v.size(); k++)
+				noeuds.push_back((uint32)2 | (uint32)v[k] << 4 | (uint32)(k + 1 < v.size() ? debut + k + 1 : 0x3fff) << 18);
+			listes.push_back(v.empty() ? nil : &noeuds[debut]);
+		}
+	}
+	bool Fondu() { return fondu.Etat() != 0; }
+	void Position(Ent *, float *o) { o[0] = p->pos.x; o[1] = p->pos.y; o[2] = p->pos.z; }
+	void Centre(Ent *, float *o) { o[0] = p->pos.x; o[1] = p->pos.y; o[2] = p->pos.z + 1.0f; }
+	float Rayon(Ent *) { return 1.0f; }
+	uint16 Code() { return codeDeBalayage; }
+	void PoserCode(uint16 c) { codeDeBalayage = c; }
+	void ViderCodes() {}
+	int NombreSecteurs(Ent *) { return (int)listes.size() / 2; }
+	const uint32 *Liste(Ent *, int s, int rang) { return listes[2 * s + rang]; }
+	Ent *Entite(int, int i) { return &ents[i]; }
+	const uint32 *Noeud(uint32 n) { return &noeuds[n]; }
+	bool Recherche(Ent *) { return false; }
+	const CVolProjectile::VolumeBalaye *Volume(Ent *e) { return e->avecVolume ? &e->volume : nil; }
+	int Methode78(Ent *e) { return CSondePieton::Methode78Objet(0, e->o20); }
+	bool Effets(Ent *) { return false; }
+	bool Entre(Ent *) { return false; }
+	uint8 Octet2c(Ent *) { return 0; }
+	bool Sphere(Ent *e, const float *c, float r) { return CVolProjectile::SphereTouche(e->centre, e->rayon, c, r); }
+	void Lier(const void *) {}
+	void Delier(const void *) {}
+};
+static void
+ReleverProchesDesPietons(void)
+{
+	static std::vector<int> avantJoueur;
+	for(int i = 0; i < SCRIPT_PED_POOL_SIZE; i++){
+		const CScriptPed *q = pietons.Acceder(i);
+		if(q == nil) continue;
+		CRelevePieton r;
+		r.Preparer(q);
+		CRelevePieton::Ent moi; moi.o108 = 3;
+		CSondePieton::Proches &pr = prochesPietons[i];
+		// l'outil garde les références du tableau en rangs d'objets plus 1 (`r.ents` est refait à chaque relevé) : elles redeviennent
+		// des pointeurs le temps du relevé
+		for(int k = 0; k < 24; k++){
+			int rang = (int)(intptr_t)pr.o1588[k] - 1;
+			pr.o1588[k] = rang >= 0 && rang < (int)r.ents.size() ? &r.ents[rang] : nil;
+		}
+		CSondePieton::ReleverProches(&moi, pr, r);
+		std::vector<int> apres;
+		for(int k = 0; k < pr.o15f4; k++) apres.push_back(((const CRelevePieton::Ent *)pr.o1588[k])->objet);
+		for(int k = 0; k < 24; k++) pr.o1588[k] = pr.o1588[k] ? (const void *)(intptr_t)(((const CRelevePieton::Ent *)pr.o1588[k])->objet + 1) : nil;
+		if(i == SCRIPT_PED_JOUEUR && apres != avantJoueur){
+			std::string noms;
+			for(int k : apres){ const CVueObjet *d = DonneesObjet(objets[k].modele); noms += " " + (d ? d->nom : std::to_string(objets[k].modele)); }
+			printf("%6.2f s  les proches du joueur (FUN_0047a890) : %d objet(s)%s%s\n", maintenant / 1000.0, (int)apres.size(), noms.c_str(), pr.o15f8 ? ", +0x15f8 levé" : "");
+			avantJoueur = apres;
+		}
+	}
+}
+
 // Une image des piétons : les gestes avancent, et ce qui aboutit se journalise.
 static int TirerVue(void *);
 static void
@@ -8904,6 +9041,7 @@ AvancerPietons(void)
 	for(int i = 0; i < SCRIPT_PED_POOL_SIZE; i++) if(const CScriptPed *q = pietons.Acceder(i)) positionsImage[i] = q->pos;
 	pietons.Avancer(0.033f);
 	if(etatLua) AvancerSuivis(etatLua);   // les pistes FollowPath
+	ReleverProchesDesPietons();   // FUN_0047a890 : le tableau +0x1588 de chaque piéton (voir CRelevePieton)
 	// CPed (FUN_004812d0), pour chaque piéton : les proches (FUN_0047d1d0, refaits au tirage de l'image FUN_00465910(16)), puis
 	// le composant de combat (FUN_00487780) et ses jetons (FUN_00486e40), avec le dernier coup du piéton (+0x550).
 	{
