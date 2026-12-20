@@ -35,8 +35,8 @@ struct CPietonTouche {
 
 	// FUN_0047c6d0(p, q, &cri, &A, &femme) (cdecl, lue à l'assembleur de 0x47c6d0 à 0x47c973, 676 octets) : la bousculade de q par
 	// le joueur p.
-	// - Les seuils s1 = le réel 0x900484 (0,2) et s2 = 0x90cfd0 (0,28) ; tous deux 0x900170 (0,1) si 00485440(q) sur le composant
-	//   +0x2f0 de p (67 octets, non lue : q est p, un de ses meneurs ou un de ses suiveurs, voir ScriptPedPool.h ;
+	// - Les seuils s1 = le réel 0x900484 (0,2) et s2 = 0x90cfd0 (0,28) ; tous deux 0x900170 (0,1) si FUN_00485440(q) sur le composant
+	//   +0x2f0 de p (q est p, un de ses meneurs ou un de ses suiveurs : CScriptPedPool::DansSonGroupe, ScriptPedPool.h ;
 	//   `m.Methode485440`) ou, sinon, FUN_006838d0 (le ballon prisonnier ; `m.Ballon`) rend vrai ; sinon, avec le +0x1474 de p,
 	//   s1 = 0x90cfcc (0,06) et s2 = 0x90cfc8 (0,09). Ces appels viennent avant le test du joueur.
 	// - Rien si p n'est pas le joueur (+0x1310 ≠ 0xd). D = la position de q − celle de p (FUN_00414a20) ; l'avant F de p
@@ -94,8 +94,9 @@ struct CPietonTouche {
 	//   e = pour o puis pour moi, +0x1d24 non nul dont le mot +0x70 vaut 3, ou +0x14cc non nul ; f = le modèle de o ou de moi égal au
 	//   mot 0xbf42d8. g = o n'est pas le joueur (+0x1310 ≠ 0xd) et son octet +0x1570 vaut 2 ; h = de même pour moi ; k = les +0x153c
 	//   de o et de moi tous deux non nuls.
-	// - Avec A : k → le ballon ; un seul de a à h → 004853e0 ; aucun → la suite. Sans A : k → le ballon ; sinon 004853e0.
-	//   004853e0 : sur le composant +0x2f0 de o (48 octets, non lue ; `m.Methode4853e0`), vrai → la suite, faux → le ballon. Le
+	// - Avec A : k → le ballon ; un seul de a à h → FUN_004853e0 ; aucun → la suite. Sans A : k → le ballon ; sinon FUN_004853e0.
+	//   FUN_004853e0 : sur le composant +0x2f0 de o (un de ses meneurs est le joueur : CScriptPedPool::MeneurEstJoueur ;
+	//   `m.Methode4853e0`), vrai → la suite, faux → le ballon. Le
 	//   ballon : FUN_006838d0 (le ballon prisonnier actif, CVolProjectile::BallonActif ; `m.Ballon`), faux → rien.
 	// - La suite. Si le mot 0xc2c1a0 n'est pas nul et que 004a6000(moi, 0x12, -1) (méthode de ce gestionnaire, 70 octets, non lue ;
 	//   `m.Stimulus`) rend 0 : 004a6520(0x12, moi, o, 0, −1, −1) (le réel 0x9009ac ; Ghidra la nomme PedCreateStimulus, 349 octets,

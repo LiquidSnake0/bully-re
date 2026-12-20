@@ -574,6 +574,21 @@ CScriptPedPool::SuivreCibles(float dt, uint32 maintenantMs, const ButesCibles &b
 	}
 }
 
+bool
+CScriptPedPool::MeneurEstJoueur(int h) const
+{
+	const CScriptPed *p = Acceder(h);
+	if(p == nil) return false;
+	int m = p->meneur;
+	for(int garde = 0; m >= 0 && garde < SCRIPT_PED_POOL_SIZE; garde++){
+		const CScriptPed *q = Acceder(m);
+		if(q == nil) return false;
+		if(p->type != SCRIPT_PED_TYPE_JOUEUR && q->type == SCRIPT_PED_TYPE_JOUEUR) return true;
+		m = q->meneur;
+	}
+	return false;
+}
+
 int
 CScriptPedPool::PremierMeneur(int h) const
 {
