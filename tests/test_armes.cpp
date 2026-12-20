@@ -800,6 +800,61 @@ main(void)
 				printf("  la sonde des proches (FUN_0047ab70) : le plus proche des quatre à %.2f, le local jamais lié, aucun code de balayage\n", meilleur.fraction);
 			}
 			{
+				// le relevé des entités proches d'un piéton (FUN_0047a890) et la référence (FUN_00478400) sur un monde d'essai
+				typedef CSondePieton S;
+				struct Ent : V::EntiteBalayee { V::VolumeBalaye vol; bool avecVol = true, recherche = false, effets = true, entre = true, sphere = true; int m78 = 0; uint8 o2c = 1; };
+				struct Monde {
+					Ent *piscines[2][8] = {}; uint32 noeuds[40] = {}; const uint32 *listes[4] = {}; uint16 code = 7; bool fondu = false, vide = false;
+					float pos[3] = {0, 0, 0}; std::string j; float rayonSphere = 0.0f;
+					bool Fondu(){ return fondu; } void Position(Ent *, float *o){ o[0] = pos[0]; o[1] = pos[1]; o[2] = pos[2]; }
+					void Centre(Ent *, float *o){ o[0] = pos[0]; o[1] = pos[1] + 1.0f; o[2] = pos[2]; } float Rayon(Ent *){ j += "r"; return 1.0f; }
+					uint16 Code(){ return code; } void PoserCode(uint16 c){ code = c; } void ViderCodes(){ vide = true; }
+					int NombreSecteurs(Ent *){ return 2; }
+					const uint32 *Liste(Ent *, int s, int r){ return listes[s * 2 + r]; }
+					Ent *Entite(int p, int i){ return piscines[p][i]; } const uint32 *Noeud(uint32 n){ return &noeuds[n]; }
+					bool Recherche(Ent *e){ return e->recherche; } const V::VolumeBalaye *Volume(Ent *e){ return e->avecVol ? &e->vol : nullptr; }
+					int Methode78(Ent *e){ return e->m78; } bool Effets(Ent *e){ return e->effets; } bool Entre(Ent *e){ return e->entre; }
+					uint8 Octet2c(Ent *e){ return e->o2c; }
+					bool Sphere(Ent *e, const float *c, float r){ rayonSphere = r; return e->sphere && c[1] == pos[1] + 1.0f; }
+					void Lier(const void *){ j += "+"; } void Delier(const void *){ j += "-"; }
+				};
+				auto mot = [](int piscine, int indice, int suivant){ return (uint32)piscine | (uint32)indice << 4 | (uint32)suivant << 18; };
+				auto entite = [](int genre){ Ent e; e.o108 = (uint8)genre; e.vol.o1c = 1; return e; };
+				Monde m; Ent moi = entite(3), a = entite(1), b = entite(3), c = entite(1), d = entite(6), e = entite(1);
+				// a : le secteur 0, rang 0 ; b et c : rang 1 ; d et e : le secteur 1, rang 0 ; la liste de rang 1 du secteur 1 non lue
+				m.piscines[0][1] = &a; m.piscines[0][2] = &b; m.piscines[1][3] = &c; m.piscines[0][4] = &d; m.piscines[1][5] = &e;
+				m.noeuds[0] = mot(0, 1, 0x3fff); m.noeuds[1] = mot(0, 2, 2); m.noeuds[2] = mot(1, 3, 0x3fff); m.noeuds[3] = mot(0, 4, 4); m.noeuds[4] = mot(1, 5, 0x3fff);
+				m.listes[0] = &m.noeuds[0]; m.listes[1] = &m.noeuds[1]; m.listes[2] = &m.noeuds[3];
+				c.recherche = true; d.m78 = 1; d.o2c = 0; e.m78 = 1;
+				S::Proches p; p.o15e8[0] = 5.0f; p.o15f8 = true;
+				m.pos[0] = 4.0f; m.pos[1] = 0.5f;
+				// d² = 1 + 0,25 : relevé ; a, b gardés (genre 1 et 3 avec la méthode +0x78 à 0), c suit un trajet, d de genre 6 sans
+				// l'octet +0x2c, e de genre 1 avec la méthode +0x78 à 1, ses effets et son entrée : gardé ; le rayon demandé
+				S::ReleverProches(&moi, p, m);
+				VERIF(p.o15f4 == 3 && !p.o15f8 && p.o1588[0] == &a && p.o1588[1] == &b && p.o1588[2] == &e && m.j == "r+++" && m.code == 8);
+				VERIF(p.o15e8[0] == 4.0f && p.o15e8[1] == 0.5f && m.rayonSphere == 4.0f && a.o10a == 8 && c.o10a == 0 && d.o10a == 8);
+				// moins d'un mètre : rien ne change, le code non plus
+				m.pos[0] = 4.5f; m.j.clear(); S::ReleverProches(&moi, p, m); VERIF(p.o15f4 == 3 && m.code == 8 && m.j.empty() && p.o15e8[0] == 4.0f);
+				// d² = 1 tout juste : relevé ; e n'a plus d'entrée (FUN_0041c3f0) ; a et b à la même place, rien de délié ; l'entrée 2 reste e
+				m.pos[0] = 5.0f; e.entre = false; m.j.clear(); S::ReleverProches(&moi, p, m);
+				VERIF(p.o15f4 == 2 && p.o1588[1] == &b && p.o1588[2] == &e && m.j == "r" && m.code == 9);
+				// les données du modèle : nulles, ou tous les comptes nuls, ou le mot +0x18 ; la sphère (00465a50) ; la méthode +0x78 à 2
+				m.pos[0] = 7.0f; a.avecVol = false; b.vol.o1c = 0; e.entre = true; e.vol.o18 = 1; S::ReleverProches(&moi, p, m); VERIF(p.o15f4 == 0);
+				m.pos[0] = 9.0f; a.avecVol = true; b.vol.o1f = 1; e.vol.o18 = 0; e.sphere = false; a.m78 = 2; m.j.clear(); S::ReleverProches(&moi, p, m);
+				VERIF(p.o15f4 == 1 && p.o1588[0] == &b && m.j == "r-+");
+				// une entité déjà vue par ce code est passée ; le code au plafond repart de 1 après FUN_0045d6f0
+				m.pos[0] = 11.0f; m.code = 0xffff; b.o10a = 1; S::ReleverProches(&moi, p, m); VERIF(m.vide && m.code == 1 && p.o15f4 == 0);
+				// le fondu : +0x15f8 levé, la position à 1000, le tableau intact
+				m.fondu = true; p.o15f4 = 1; S::ReleverProches(&moi, p, m); VERIF(p.o15f8 && p.o15e8[0] == 1000.0f && p.o15e8[2] == 1000.0f && p.o15f4 == 1);
+				// le plafond de vingt-quatre : la vingt-cinquième lève +0x15f8 et arrête le relevé
+				{ struct M4 : Monde { Ent *grand[30]; uint32 n4[30]; Ent *Entite(int, int i){ return grand[i]; } const uint32 *Noeud(uint32 n){ return &n4[n]; } };
+				  static Ent beaucoup[30]; M4 m2; S::Proches q;
+				  for(int i = 0; i < 30; i++){ beaucoup[i] = entite(1); m2.grand[i] = &beaucoup[i]; m2.n4[i] = mot(0, i, i + 1 < 30 ? i + 1 : 0x3fff); }
+				  m2.listes[0] = &m2.n4[0]; m2.pos[0] = 3.0f; S::ReleverProches(&moi, q, m2);
+				  VERIF(q.o15f4 == 24 && q.o15f8 && q.o1588[23] == &beaucoup[23] && beaucoup[24].o10a == 8 && beaucoup[25].o10a == 0); }
+				printf("  le relevé des proches (FUN_0047a890) : trois des cinq gardées, rien sous un mètre, le fondu, le plafond de vingt-quatre\n");
+			}
+			{
 				// la sonde des secteurs d'un piéton (FUN_0047af60) sur un monde d'essai
 				typedef CSondePieton S;
 				struct Ent : V::EntiteBalayee { float fraction = 0.5f; int touche = 1; uint8 o20a = 0; bool m10 = false, recherche = true; };

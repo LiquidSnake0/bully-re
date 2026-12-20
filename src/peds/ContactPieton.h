@@ -3,8 +3,8 @@
 // ses filtres, avec arg1 (la matrice du piéton d'avant son déplacement), l'entité, un contact local et arg5. Le contact est celui
 // du balayage d'un CPhysical (CVolProjectile::ContactBalaye, src/objects/Projectiles.h). Elle est lue en entier à l'assembleur
 // (de 0x47ef50 à 0x47fda5) et recréée ici par morceaux, dans l'ordre de l'assembleur : Tester (l'entrée), SansPietons (l'octet
-// 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle passent par `m` : non
-// lue, la pose de la position (0041c390) ; lues, FUN_004c0d70 et FUN_004ce410 (SpheresVehicule, Place), FUN_004786d0 et
+// 0xc2b10b), Reponse (ContactDeCote, Deplacement, NormaleEtCompteurs) et Fin. Les fonctions qu'elle appelle passent par `m` : la
+// pose de la position (FUN_0041c390, recréée : CVolProjectile::PoserPosition, src/objects/Projectiles.h), FUN_004c0d70 et FUN_004ce410 (SpheresVehicule, Place), FUN_004786d0 et
 // FUN_00429350 (Normee, Normer), FUN_0046b880
 // (CPousseePhysique::Pousser, src/entities/Poussee.h : l'état physique du piéton n'est pas dans Etat), FUN_0047c980
 // (CPietonTouche::Toucher, src/peds/PietonTouche.h), FUN_00569c70 (CCollisionBalayee::TestLignes, src/collision/Balayes.h ;
