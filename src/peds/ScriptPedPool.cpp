@@ -26,12 +26,22 @@ ScriptPedIntentionVitesse(int allure, float defaut)
 	}
 }
 
+// L'état physique d'un piéton neuf : le constructeur de CPhysical (00468d40), puis celui de CPed (FUN_0047ffe0, de 0x480825 à
+// 0x4808ab) ; voir CPousseePhysique::PoserCPhysical et PoserCPed.
+static void
+PoserPhysique(CScriptPed &p)
+{
+	CPousseePhysique::PoserCPhysical(p.physique);
+	CPousseePhysique::PoserCPed(p.physique);
+}
+
 CScriptPedPool::CScriptPedPool(void)
 {
 	// Le joueur existe toujours, à l'entrée 0.
 	peds[SCRIPT_PED_JOUEUR].vivant = true;
 	peds[SCRIPT_PED_JOUEUR].modele = 0;
 	peds[SCRIPT_PED_JOUEUR].type = SCRIPT_PED_TYPE_JOUEUR;   // le modèle 0 (player) est PLAYER1
+	PoserPhysique(peds[SCRIPT_PED_JOUEUR]);
 }
 
 int
@@ -45,6 +55,7 @@ CScriptPedPool::Creer(int32 modele, const CVector &pos, float cap, int32 script)
 		peds[i].pos = pos;
 		peds[i].cap = cap;
 		peds[i].script = script;
+		PoserPhysique(peds[i]);
 		return i;
 	}
 	return -1;

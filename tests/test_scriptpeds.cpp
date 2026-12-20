@@ -28,6 +28,11 @@ main(void)
 	VERIF(pa && pa->modele == 85 && pa->cap == 185 && pa->script == 1 && pa->sante == 100 && !pa->mort);
 	int b = p.Creer(99, CVector(), 0, 1);
 	VERIF(b == 2);
+	// l'état physique posé par les constructeurs de CPhysical (00468d40) et de CPed (FUN_0047ffe0) : 70, 100, 0,4 / 70, 0,05
+	{ const CPousseePhysique::Etat &f = pa->physique, &j = p.Acceder(0)->physique;
+	  VERIF(f.masse == 70.0f && f.inertie == 100.0f && f.elasticite == 0.05f && f.o160 == 0.0057142856530845165f && f.o154 == 1.0f);
+	  VERIF((f.o108 & 7) == 3 && f.o1bc == 2 && f.vitesse[0] == 0.0f && f.rotation[2] == 0.0f && f.centre[1] == 0.0f);
+	  VERIF(j.masse == 70.0f && j.inertie == 100.0f && j.elasticite == 0.05f); }
 
 	// Le joueur ne se supprime pas ; un piéton oui, et son handle devient invalide puis repris.
 	VERIF(!p.Supprimer(SCRIPT_PED_JOUEUR) && p.Valide(SCRIPT_PED_JOUEUR));

@@ -3,7 +3,7 @@
 #include "../entities/Physical.h"
 
 enum ePedState {
-	PED_STATE_PLAYER_CONTROLLED = 0xd     // +0x1310, testé avec FindPlayerPed
+	PED_STATE_PLAYER_CONTROLLED = 0xd     // +0x1310 : 0xd pour le joueur
 };
 
 class CPed : public CPhysical
@@ -38,6 +38,5 @@ public:
 	void OnSmallPunishment(void);               // 0x474480, nom ?
 	void SetPunishmentPoints(int32 points);     // 0x4773d0 (Lua : PedSetPunishmentPoints → 0x5ccdf0 → 0x4773d0)
 
-	static CPed *FindPlayerPed(int32 index);    // 0x4ce410
 	static int16 ms_reservedPedModel[5];        // 0xbf42d4, 0xbf42d0, 0xbf42cc, 0xbf42dc, 0xbf42d8
 };

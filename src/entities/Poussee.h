@@ -1,7 +1,8 @@
 // La poussée d'un CPhysical par un contact : FUN_0046b880 (méthode d'un CPhysical, 646 octets, ret 0x14), que la méthode +0xa4 de
 // CPed (FUN_0047ef50, CContactPieton::Deplacement, src/peds/ContactPieton.h) appelle deux fois, et les deux méthodes qu'elle
-// appelle : la force (FUN_0046a690) et le couple (FUN_0046a800, par FUN_0045d2c0). Toutes lues à l'assembleur. Le piéton de l'outil
-// n'a ni vitesse de rotation, ni masse, ni centre de masse : rien n'est branché dans l'outil ; essai dans test_armes.
+// appelle : la force (FUN_0046a690) et le couple (FUN_0046a800, par FUN_0045d2c0). Toutes lues à l'assembleur. Essai dans
+// test_armes. Le piéton de l'outil porte cet état (CScriptPed::physique, src/peds/ScriptPedPool.h), posé comme le font le
+// constructeur de CPhysical (00468d40) puis celui de CPed (FUN_0047ffe0) : PoserCPhysical, PoserCPed ; rien ne pousse encore.
 //
 // Ce que ces méthodes lisent et écrivent du CPhysical, sous le nom de son offset (les noms de reVC sont supposés : m_vecMoveSpeed,
 // m_vecTurnSpeed, m_fMass, m_fTurnMass, m_fElasticity, m_vecCentreOfMass).
@@ -20,7 +21,34 @@ struct CPousseePhysique {
 		float centre[3] = {0, 0, 0};     // +0x16c, +0x170, +0x174 : le centre de masse, dans le repère de l'entité
 		uint8 o108 = 0;                  // +0x108 : le genre dans ses trois bits bas
 		uint8 o1bc = 0;                  // +0x1bc : le bit 2 coupe la force et le couple
+		float o154 = 0.0f;               // +0x154 (1 par le constructeur de CPhysical ; non lu ici)
+		float o160 = 0.0f;               // +0x160 (0,4 / 70 pour un piéton : supposé la résistance de l'air de reVC ; non lu ici)
 	};
+
+	// Ce que le constructeur de CPhysical (00468d40, ecx = l'entité, lu à l'assembleur en entier, 538 octets, jusqu'au ret de 0x468f59) pose de
+	// cet état, après le constructeur de CEntity (00465550, non recréé) : la vitesse +0x124 et la vitesse de rotation +0x130 à 0
+	// (deux fois : fst en 0x468d54…0x468d6e, puis des mots copiés d'un 0 de la pile en 0x468e03…0x468e35), le centre de masse +0x16c
+	// à 0 (de même, 0x468da6…0x468db2 puis 0x468f04…0x468f45), +0x154 à 1 (fld1 en 0x468e5f), l'octet +0x1bc à 2 (0x468f4b : le bit
+	// 2 baissé, la poussée garde sa force et son couple). Il n'écrit ni la masse +0x158, ni l'inertie +0x15c, ni +0x160, ni
+	// l'élasticité +0x164 : la classe fille les pose. Les autres champs qu'il pose (+0x13c à +0x150, +0x178, +0x17c, +0x180 à
+	// +0x1b8, +0x1bd, +0x20, +0xf0, puis 0046dbf0) ne sont pas dans cet état.
+	static void PoserCPhysical(Etat &s) {
+		for(int k = 0; k < 3; k++){ s.vitesse[k] = 0.0f; s.rotation[k] = 0.0f; s.centre[k] = 0.0f; }
+		s.o154 = 1.0f;
+		s.o1bc = 2;
+	}
+	// Ce que le constructeur de CPed (FUN_0047ffe0) pose ensuite de cet état, lu à l'assembleur de 0x480825 à 0x4808ab : le genre
+	// (and 0xfb, or 3 sur l'octet +0x108 : 3, le piéton), la masse +0x158 au réel 0x90d0c8 (70), l'inertie +0x15c au réel 0x900490
+	// (100), +0x160 au réel 0x90d0c4 (0,0057142857), l'élasticité +0x164 au réel 0x9068b8 (0,05). Les mêmes valeurs que le CPed de
+	// reVC (m_fMass 70, m_fTurnMass 100, m_fAirResistance 0,4 / m_fMass, m_fElasticity 0,05). Lu en passant : 008fb960 (18 octets)
+	// copie ces champs mot à mot (0x445ac1, 0x488d0a), non suivi.
+	static void PoserCPed(Etat &s) {
+		s.o108 = (uint8)((s.o108 & 0xfb) | 3);
+		s.masse = 70.0f;
+		s.inertie = 100.0f;
+		s.o160 = 0.0057142856530845165f;
+		s.elasticite = 0.05000000074505806f;
+	}
 
 	// FUN_004145e0(sortie, a, b) (cdecl, lue à l'assembleur de 0x4145e0 à 0x41461a, 59 octets) : a × b, chaque composante arrondie
 	// en float (fsubp st(1) : le premier produit moins le second).

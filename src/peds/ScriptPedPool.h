@@ -10,6 +10,7 @@
 #pragma once
 #include "../common.h"
 #include "Armes.h"
+#include "../entities/Poussee.h"
 #include <vector>
 
 enum { SCRIPT_PED_POOL_SIZE = 24, SCRIPT_PED_JOUEUR = 0 };
@@ -213,6 +214,10 @@ struct CScriptPed {
 	float sante = 100;           // +0x1cb8 ; le constructeur de CPed (FUN_0047ffe0) la pose à 100, comme +0x1cbc
 	float santeMax = 100;        // +0x1ca4, PedSetMaxHealth (0x5c8de0), PedGetMaxHealth (0x5c8d80)
 	float santeMin = 0;          // +0x1ca8, PedSetMinHealth (0x5c8ef0)
+	// L'état physique du CPhysical (+0x124 à +0x174 ; CPousseePhysique::Etat, src/entities/Poussee.h), posé à la création par
+	// PoserCPhysical puis PoserCPed (le constructeur de CPhysical, 00468d40, puis celui de CPed, FUN_0047ffe0) : la masse 70,
+	// l'inertie 100, l'élasticité 0,05. Sa position n'est pas tenue (c'est `pos`).
+	CPousseePhysique::Etat physique;
 	float regeneration = 0;      // +0x1cac : la colonne G de pedstats.dat (taux de régénération, n/100)
 	int32 stats[64] = {};        // +0x1900 : les 64 colonnes B à BM de son entrée de pedstats.dat (GameGetPedStat)
 	bool statsLues = false;      // l'outil : une entrée de pedstats.dat posée (PoserStats)
