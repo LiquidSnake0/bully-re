@@ -9041,7 +9041,7 @@ struct CRelevePieton {
 // nul, l'octet 0xc2b10b baissé, la méthode +0x10 (00828240 pour CObject et CPed : faux), la sphère FUN_00465bc0 qui grandit de
 // la vitesse (+0xf0 à 1 par le constructeur de CPhysical), les filtres 004760b0, 004761a0, 00476160, 00476270 faux, le ballon
 // éteint ; la cible du composant de visée : le `verrou` du joueur, +0x13b4 nul (supposés). +0x15f8 levé (le fondu, ou plus de
-// vingt-quatre proches) : le balayage des listes (0046c4b0 avec 1) n'est pas suivi, il ne touche rien. Le centre et le
+// vingt-quatre proches) : le balayage des listes (FUN_0046c4b0 avec 1, CSondeOutil::BalayerListe). Le centre et le
 // rayon : FUN_00466b50 et FUN_00465cc0 sur le modèle 0xcf312c, (0, 0, 1) au-dessus des pieds et 1 ; arg1 : la matrice du joueur à
 // la sonde de l'image d'avant (supposé : « d'avant son déplacement »), la matrice redressée : celle de maintenant ; les deux posées
 // depuis le placement par FUN_0046db50 avec le cap de maintenant (les sphères du modèle sont sur son axe z : la rotation ne change
@@ -9074,8 +9074,15 @@ struct CSondeOutil : CRelevePieton {
 	bool BallonActif() { return false; }
 	uint8 Octet20a(Ent *) { return 0; }
 	bool ParListes(Ent *) { return pr->o15f8; }
+	// +0x15f8 levé : le balayage de chaque liste par FUN_0046c4b0 (CVolProjectile::BalayerListe), son 4e argument à 1 (les piétons
+	// passés). Ce qu'il demande en plus : le pas (0xc1a9a4, ms_fTimeStep : kPasTimer), et, pour un projectile qui balaie (jamais
+	// ici : le +0xc4 du joueur est nul), FUN_00469f10, les modèles serrés et l'avant d'une entité, sans effet.
 	int listesBalayees = 0;
-	bool BalayerListe(Ent *, const float *, const uint32 *, P::Contact *) { listesBalayees++; return false; }
+	float Pas() { return kPasTimer; }
+	bool VehiculeIgnore(Ent *, Ent *) { return false; }
+	bool ModeleSerre(int) { return false; }
+	void Avant(Ent *, float *a) { a[0] = 0.0f; a[1] = 1.0f; a[2] = 0.0f; }
+	bool BalayerListe(Ent *moi, const float *arg1, const uint32 *noeud, P::Contact *c) { listesBalayees++; return CVolProjectile::BalayerListe(moi, arg1, noeud, c, true, *this); }
 	CCollisionBalayee::DonneesCol cf3124;
 	Ent *courant = nil;   // l'entité que la méthode +0xa4 teste (le test général ne la reçoit pas)
 	int Tester(Ent *, const float *arg1, Ent *e, P::Contact *c, bool arg5) { courant = e; return P::Tester(etat, g, arg1, e, c, arg5, *this); }
@@ -9142,6 +9149,7 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 	CPlacementMatrice::Matrice(pm, s.mp.m);
 	float centre[3] = {q->pos.x, q->pos.y, q->pos.z + 1.0f};
 	CRelevePieton::Ent moi; moi.o108 = 3; moi.type = 0xd;
+	{ const CVector v = VitessePieton(SCRIPT_PED_JOUEUR); moi.vitesse[0] = v.x; moi.vitesse[1] = v.y; moi.vitesse[2] = v.z; }   // le rayon du balayage des listes en grandit
 	CVolProjectile::ContactBalaye meilleur;
 	meilleur.fraction = 3.4028234663852886e+38f;   // l'appelante (00481f20, 0x48290d) remet le meilleur à FLT_MAX
 	// La sonde du sol de 00481f20 (CSolDuPieton::SondeDuSol) : la première sonde, puis la seconde montée de 0,77 avec arg5.
@@ -9192,7 +9200,7 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 	}
 	if(pr.o15f8 != parListes){
 		parListes = pr.o15f8;
-		printf("%6.2f s  la sonde du joueur (FUN_0047fdb0) %s\n", maintenant / 1000.0, parListes ? "passe par les listes des secteurs (+0x15f8 levé ; le balayage 0046c4b0 n'est pas suivi : rien n'y touche)" : "revient aux proches et aux secteurs");
+		printf("%6.2f s  la sonde du joueur (FUN_0047fdb0) %s\n", maintenant / 1000.0, parListes ? "passe par les listes des secteurs (+0x15f8 levé : le balayage FUN_0046c4b0)" : "revient aux proches et aux secteurs");
 	}
 }
 static void
