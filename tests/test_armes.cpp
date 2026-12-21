@@ -13,6 +13,7 @@
 #include "../src/peds/PietonTouche.h"
 #include "../src/peds/SpheresPieton.h"
 #include "../src/core/Manette.h"
+#include "../src/peds/SolDuPieton.h"
 #include <cmath>
 #include <vector>
 #include <cstring>
@@ -1674,6 +1675,34 @@ main(void)
 		auto juste = [&](int32 i, float *ce, float *ra){ if(i != 0) return false; ce[0] = 1.5f; ce[1] = 0.0f; ce[2] = 0.0f; *ra = 0.5f; return true; };
 		VERIF(!PresDesSpheresDeLaCible(moi, avant, droite, cible, juste, 1.0f, 0.0f, pi / 2.0f));
 		printf("TargetRelativePedCollisionSpheres : la première sphère à moins du seuil plus son rayon décide, par la direction de la cible\n");
+	}
+	{
+		// La réponse d'un piéton à la sonde du sol (00481f20, de 0x482953 à 0x482a1c et de 0x4830fc à 0x483128).
+		typedef CSolDuPieton S;
+		struct Monde {
+			std::string j; bool t[2] = {false, false}, saute = false; float z[2] = {0, 0};
+			bool Sonder(float *mat, const float *, float, S::Contact *, bool a5){ j += a5 ? "S" : "s"; z[a5] = mat[14]; return t[a5]; }
+			bool SauteOuGrimpe(){ j += "g"; return saute; }
+			float Methode70(){ return S::Methode70(0.35f); }
+		};
+		VERIF(S::Methode70(0.35f) == 0.7f);
+		float centre[3] = {0, 0, 1};
+		auto essai = [&](Monde &m, uint32 compte, uint8 o1e24, S::Etat &e, float *mat){
+			for(int i = 0; i < 16; i++) mat[i] = 0.0f;
+			mat[14] = 5.0f; e.position[2] = 4.5f; e.o1e24 = o1e24; e.o1324 = 7;
+			S::Contact c; return S::SondeDuSol(e, mat, centre, 1.0f, &c, compte, 4.0f, m); };
+		float mat[16]; S::Etat e;
+		// la première touche : rien d'autre
+		{ Monde m; m.t[0] = true; VERIF(essai(m, 0, 0, e, mat) && m.j == "s" && e.o1324 == 7 && e.position[2] == 4.5f); }
+		// la seconde touche : la matrice montée de 0,7 × 1,1 (5,77 arrondi en float), arg5 levé
+		{ Monde m; m.t[1] = true; VERIF(essai(m, 0, 0, e, mat) && m.j == "sgS" && m.z[1] == (float)(0.7 * 1.100000023841858 + 5.0) && mat[14] == m.z[1] && e.o1324 == 7); }
+		// rien : +0x1324 à 1, le z reprend celui d'entrée (4), sauf le bit 0 de +0x1e24 levé
+		{ Monde m; VERIF(!essai(m, 0, 0, e, mat) && m.j == "sgS" && e.o1324 == 1 && e.position[2] == 4.0f); }
+		{ Monde m; VERIF(!essai(m, 0, 3, e, mat) && e.o1324 == 1 && e.position[2] == 4.5f); }
+		// le compte non nul, ou le saut : pas de seconde sonde
+		{ Monde m; VERIF(!essai(m, 2, 0, e, mat) && m.j == "s" && mat[14] == 5.0f && e.o1324 == 1); }
+		{ Monde m; m.saute = true; VERIF(!essai(m, 0, 0, e, mat) && m.j == "sg" && e.o1324 == 1); }
+		printf("la sonde du sol (00481f20) : la seconde sonde à 0,77 m plus haut avec arg5, +0x1324 et le z d'entrée quand rien ne touche\n");
 	}
 	printf(echecs ? "test_armes : %d échec(s)\n" : "test_armes : tout passe\n", echecs);
 	return echecs != 0;
