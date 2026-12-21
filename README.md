@@ -100,9 +100,12 @@ outside the repository.
 
 ## Status
 
-**9.6 % of `bully.exe`'s code recreated** (1479 of 20,819 functions), 14.2 %
-understood (code, docs, names). Breakdown in [docs/avancement.md](docs/avancement.md),
-regenerated on every commit by `tools/avancement.py`.
+**13.9 % of the game's own code recreated** (1464 of 14,463 functions), or 9.6 % of the whole `bully.exe` (1479 of 20,819); 14.2 % of the exe
+understood (code, docs, names). The game's own code is `bully.exe` minus the Gamebryo
+engine, Lua, TinyXML and the C runtime, which are not recreated by hand: the sorting of
+all 20,819 functions is in [docs/classement.md](docs/classement.md). Breakdown in
+[docs/avancement.md](docs/avancement.md), regenerated on every commit by
+`tools/avancement.py`.
 
 Early. Everything that loads from disk is done and tested. The first visible
 step is there: `outils/nif2obj` exports any model with its textures to OBJ,

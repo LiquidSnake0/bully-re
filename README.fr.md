@@ -25,10 +25,12 @@ posséder le jeu (Steam ou disque).
 
 ## Avancement
 
-**9,6 % du code de `bully.exe` recréé** (1479 fonctions sur 20 819), 14,2 % compris
-(code, documentation, noms). Le détail par sous-système est dans
-[docs/avancement.md](docs/avancement.md), régénéré à chaque commit par
-`tools/avancement.py`.
+**13,9 % du code du jeu recréé** (1464 fonctions sur 14 463), soit 9,6 % de `bully.exe` entier (1479 sur 20 819) ; 14,2 % de l'exe compris
+(code, documentation, noms). Le code du jeu, c'est `bully.exe` sans le moteur Gamebryo,
+Lua, TinyXML ni le runtime C, qui ne se recréent pas à la main : le tri des 20 819
+fonctions est dans [docs/classement.md](docs/classement.md). Le détail par
+sous-système est dans [docs/avancement.md](docs/avancement.md), régénéré à chaque
+commit par `tools/avancement.py`.
 
 Les **scripts Lua du jeu tournent** dans `outils/lancer_lua`, sur la VM Lua 5.0.2
 d'origine : `main.lua` et ses threads image par image, la banque des missions lue

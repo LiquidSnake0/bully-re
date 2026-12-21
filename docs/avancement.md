@@ -3,6 +3,19 @@
 Combien des fonctions de `bully.exe` le dépôt a recréées. Généré par
 `tools/avancement.py` (mis à jour à chaque commit) ; méthode dans l'en-tête du script.
 
+## Sur le code du jeu
+
+Le code propre à Bully (jeu et portage PC), sans le moteur Gamebryo, Lua, TinyXML ni le
+runtime C, qui ne se recréent pas à la main : le tri est dans [classement.md](classement.md).
+
+| | Fonctions | % du nombre | Octets de code | % du code |
+|---|---:|---:|---:|---:|
+| **Recréées** (citées dans `src/`) | 1 464 | 10,1 % | 430 332 | **13,9 %** |
+| Comprises (code, docs, outils, noms) | 2 362 | 16,3 % | 634 182 | 20,4 % |
+| Total du code du jeu | 14 463 | 100 % | 3 102 418 | 100 % |
+
+## Sur l'exe entier
+
 | | Fonctions | % du nombre | Octets de code | % du code |
 |---|---:|---:|---:|---:|
 | **Recréées** (citées dans `src/`) | 1 479 | 7,1 % | 430 900 | **9,6 %** |
