@@ -13,7 +13,10 @@ dépôt. Une fonction compte :
   - « comprise » si elle est recréée, ou citée dans docs/, outils/, tools/, ou
     nommée dans docs/fonctions-nommees.tsv.
 Une adresse qui n'est pas un début de fonction (une donnée, une constante) ne
-compte pas. Le pourcentage pondéré par la taille dit mieux l'effort : une
+compte pas. Le dénominateur affiché en premier est le code propre à Bully
+(catégorie « bully » de docs/classement-fonctions.tsv, voir docs/classement.md) :
+le moteur Gamebryo, Lua, TinyXML et le runtime C ne se recréent pas à la main.
+Le compte sur l'exe entier reste donné à côté. Le pourcentage pondéré par la taille dit mieux l'effort : une
 fonction de 20 octets ne vaut pas une boucle de jeu de 5 000.
 """
 import glob, os, re, sys, datetime
@@ -32,6 +35,13 @@ def fonctions():
             if len(p) >= 2:
                 f[int(p[0], 16)] = int(p[1])
     return f
+
+
+def du_jeu(f):
+    """Les fonctions classées « bully » : le code du jeu et du portage PC."""
+    with open("docs/classement-fonctions.tsv") as fh:
+        next(fh)
+        return {int(p[0], 16) for p in (l.split("\t") for l in fh) if len(p) > 2 and p[2] == "bully"} & f.keys()
 
 
 def citees(chemins, f):
@@ -58,13 +68,17 @@ def main():
         next(fh)
         nom = {int(l.split("\t")[0], 16) for l in fh if l.strip()} & f.keys()
     comp = rec | doc | nom
+    jeu = du_jeu(f)
+    rec_j, comp_j = rec & jeu, comp & jeu
     o = lambda s: sum(f[a] for a in s)
+    jeu_o = o(jeu)
     pc = lambda a, b: 100.0 * a / b
     v = lambda x: ("%.1f" % x).replace(".", ",")
     e = lambda n: "{:,}".format(n).replace(",", "\u202f")
     if "--court" in sys.argv:
-        print("bully-re : %d / %s fonctions recréées (%s %%, %s %% du code) ; %d comprises (%s %% du code)"
-              % (len(rec), e(total_n), v(pc(len(rec), total_n)), v(pc(o(rec), total_o)), len(comp), v(pc(o(comp), total_o))))
+        print("bully-re : code du jeu %d / %s fonctions recréées (%s %%, %s %% du code) ; exe entier %d / %s (%s %%, %s %% du code) ; %d comprises (%s %% de l'exe)"
+              % (len(rec_j), e(len(jeu)), v(pc(len(rec_j), len(jeu))), v(pc(o(rec_j), jeu_o)),
+                 len(rec), e(total_n), v(pc(len(rec), total_n)), v(pc(o(rec), total_o)), len(comp), v(pc(o(comp), total_o))))
         return
     sous = {}
     for c, s in par_fichier.items():
@@ -75,6 +89,19 @@ def main():
         "",
         "Combien des fonctions de `bully.exe` le dépôt a recréées. Généré par",
         "`tools/avancement.py` (mis à jour à chaque commit) ; méthode dans l'en-tête du script.",
+        "",
+        "## Sur le code du jeu",
+        "",
+        "Le code propre à Bully (jeu et portage PC), sans le moteur Gamebryo, Lua, TinyXML ni le",
+        "runtime C, qui ne se recréent pas à la main : le tri est dans [classement.md](classement.md).",
+        "",
+        "| | Fonctions | % du nombre | Octets de code | % du code |",
+        "|---|---:|---:|---:|---:|",
+        "| **Recréées** (citées dans `src/`) | %s | %s %% | %s | **%s %%** |" % (e(len(rec_j)), v(pc(len(rec_j), len(jeu))), e(o(rec_j)), v(pc(o(rec_j), jeu_o))),
+        "| Comprises (code, docs, outils, noms) | %s | %s %% | %s | %s %% |" % (e(len(comp_j)), v(pc(len(comp_j), len(jeu))), e(o(comp_j)), v(pc(o(comp_j), jeu_o))),
+        "| Total du code du jeu | %s | 100 %% | %s | 100 %% |" % (e(len(jeu)), e(jeu_o)),
+        "",
+        "## Sur l'exe entier",
         "",
         "| | Fonctions | % du nombre | Octets de code | % du code |",
         "|---|---:|---:|---:|---:|",
@@ -93,15 +120,18 @@ def main():
     open("docs/avancement.md", "w").write("\n".join(lignes))
     # Les chiffres repris en tête des deux README.
     for fichier, motif, texte in (
-        ("README.fr.md", r"\*\*[0-9,]+ % du code de `bully.exe` recréé\*\* \([0-9]+ fonctions sur [0-9 \u202f]+\), [0-9,]+ % compris",
-         "**%s %% du code de `bully.exe` recréé** (%d fonctions sur %s), %s %% compris" % (v(pc(o(rec), total_o)), len(rec), e(total_n), v(pc(o(comp), total_o)))),
-        ("README.md", r"\*\*[0-9.]+ % of `bully.exe`'s code recreated\*\* \([0-9]+ of [0-9,]+ functions\), [0-9.]+ %",
-         "**%.1f %% of `bully.exe`'s code recreated** (%d of {:,} functions), %.1f %%".format(total_n) % (pc(o(rec), total_o), len(rec), pc(o(comp), total_o)))):
+        ("README.fr.md", r"\*\*[0-9,]+ % du code du jeu recréé\*\* \([0-9]+ fonctions sur [0-9 \u202f]+\), soit [0-9,]+ % de `bully.exe` entier \([0-9]+ sur [0-9 \u202f]+\) ; [0-9,]+ % de l'exe compris",
+         "**%s %% du code du jeu recréé** (%d fonctions sur %s), soit %s %% de `bully.exe` entier (%d sur %s) ; %s %% de l'exe compris"
+         % (v(pc(o(rec_j), jeu_o)), len(rec_j), e(len(jeu)), v(pc(o(rec), total_o)), len(rec), e(total_n), v(pc(o(comp), total_o)))),
+        ("README.md", r"\*\*[0-9.]+ % of the game's own code recreated\*\* \([0-9]+ of [0-9,]+ functions\), or [0-9.]+ % of the whole `bully.exe` \([0-9]+ of [0-9,]+\); [0-9.]+ % of the exe",
+         "**%.1f %% of the game's own code recreated** (%d of %s functions), or %.1f %% of the whole `bully.exe` (%d of %s); %.1f %% of the exe"
+         % (pc(o(rec_j), jeu_o), len(rec_j), "{:,}".format(len(jeu)), pc(o(rec), total_o), len(rec), "{:,}".format(total_n), pc(o(comp), total_o)))):
         t = open(fichier).read()
         n = re.sub(motif, lambda m: texte, t)
         if n != t:
             open(fichier, "w").write(n)
-    print("docs/avancement.md : %d recréées (%s %% du code), %d comprises" % (len(rec), v(pc(o(rec), total_o)), len(comp)))
+    print("docs/avancement.md : %d recréées sur le code du jeu (%s %% du code), %d sur l'exe (%s %%), %d comprises"
+          % (len(rec_j), v(pc(o(rec_j), jeu_o)), len(rec), v(pc(o(rec), total_o)), len(comp)))
 
 
 if __name__ == "__main__":
