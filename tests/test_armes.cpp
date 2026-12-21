@@ -1766,6 +1766,30 @@ main(void)
 		{ Chute m; m.r[1] = 0.0f; m.r[2] = 1.0f; const float n[3] = {-0.2f, 0.0f, 0.98f}; S::Etat e = chute(2, 0, -0.5f, 1, 1, 0x3a); S::VitesseAuContact(e, n, m);
 		  VERIF(m.droites == 1 && e.o1490 == 0); }
 		printf("la vitesse au contact (00481f20) : la chute amortie de 0,1 × n.z, la poussée le long de la pente (0,3, 0,1 ou 0,005), l'atterrissage dur sous −0,3\n");
+		// l'atterrissage dur (de 0x482cea à 0x482d76), ses appelées
+		{ S::Anneau a; for(uint32 x = 1; x <= 6; x++) S::Retenir(a, x); VERIF(a.rang == 1 && a.mots[0] == 5 && a.mots[1] == 6 && a.mots[4] == 4);
+		  VERIF(S::Octet4255b0(0) == 0); }
+		{ struct Chaine { const void *suivants[4]; int n476 = 0, n485 = 0; bool amb = true;
+		    const void *Suivant(const void *e){ return suivants[*(const int *)e]; } bool F476470(const void *){ n476++; return amb; } void F485900(){ n485++; } };
+		  const int p0 = 0, p1 = 1, p2 = 2, p3 = 3;
+		  Chaine ch; ch.suivants[0] = &p1; ch.suivants[1] = &p2; ch.suivants[2] = nullptr; ch.suivants[3] = nullptr;
+		  S::Composant2f0 c; c.porteur = &p0; c.o18 = 1000;
+		  S::Noter(c, nullptr, 2000, ch); VERIF(c.o2c == 0 && c.o18 == 1000 && ch.n476 == 0);         // qui nul : rien
+		  S::Noter(c, &p1, 2000, ch); VERIF(c.o2c == 0 && c.o18 == 1000);                           // p1 n'est pas le bout de la chaîne
+		  S::Noter(c, &p2, 2000, ch); VERIF(c.o2c == 2 && ch.n485 == 1 && c.o18 == 2000);           // p2 l'est : 1 000 ms après, entre 500 et 10 000
+		  S::Noter(c, &p2, 2300, ch); VERIF(c.o2c == 1 && ch.n485 == 1 && c.o18 == 2300);           // 300 ms : pas assez
+		  S::Composant2f0 seul; seul.porteur = &p3; S::Noter(seul, &p3, 5000, ch); VERIF(seul.o2c == 0); }   // une chaîne vide
+		struct Dur {
+			std::string j; int32 mode = 2;
+			void Noter2f0(){ j += "n"; } int32 ModeCamera(){ j += "c"; return mode; }
+			void DemanderCamera(int32 a, int32 b, int32 c, int32 d, int32 e){ j += "D" + std::to_string(a) + std::to_string(b) + std::to_string(c) + std::to_string(d) + std::to_string(e); }
+			uint8 Octet4255b0(){ j += "o"; return 0; } void Oter(float x){ j += x == 1.0f ? "-1" : "?"; }
+		};
+		{ Dur m; S::Etat e; e.type = 0xd; S::AtterrissageDur(e, 1234, m); VERIF(m.j == "ncD10100o-1" && e.o4cc == 1234 && e.anneau3bc.rang == 1); }
+		{ Dur m; m.mode = 1; S::Etat e; e.type = 0xd; S::AtterrissageDur(e, 1, m); VERIF(m.j == "nco-1"); }
+		{ Dur m; S::Etat e; e.type = 4; S::AtterrissageDur(e, 1, m); VERIF(m.j == "no-1"); }
+		{ Dur m; S::Etat e; e.type = 0xd; e.o138c = 1; S::AtterrissageDur(e, 1, m); VERIF(m.j == "n" && e.o4cc == 1); }
+		printf("l'atterrissage dur (00481f20) : un point de santé ôté, le retour de la caméra au joueur depuis une caméra de visée\n");
 	}
 	printf(echecs ? "test_armes : %d échec(s)\n" : "test_armes : tout passe\n", echecs);
 	return echecs != 0;

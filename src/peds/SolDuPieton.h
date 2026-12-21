@@ -11,6 +11,34 @@
 struct CSolDuPieton {
 	typedef CVolProjectile::ContactBalaye Contact;
 
+	// FUN_0048be00(x) (méthode du composant +0x3bc d'un piéton, lue à l'assembleur de 0x48be00 à 0x48be2b, ret 4) : le rang +0x148
+	// monte de 1 (« add ; cmp 5 ; jl », signé) et repart à 0 à 5 ; le mot de ce rang dans les cinq de +0x134 reçoit x.
+	struct Anneau { uint32 mots[5] = {0, 0, 0, 0, 0}; int32 rang = 0; };
+	static void Retenir(Anneau &a, uint32 x) {
+		a.rang++;
+		if(a.rang >= 5) a.rang = 0;
+		a.mots[a.rang] = x;
+	}
+	// FUN_004255b0 (lue à l'assembleur de 0x4255b0 à 0x4255b5, 6 octets) : l'octet 0xbceb1e. Il est dans le .bss (0 au départ) et
+	// cette lecture est la seule occurrence de son adresse dans le binaire.
+	static uint8 Octet4255b0(uint8 bceb1e) { return bceb1e; }
+	// FUN_00485930(qui) (méthode du composant +0x2f0 d'un piéton, lue à l'assembleur de 0x485930 à 0x4859a3, ret 4) : e = le mot
+	// +0x2f4 du porteur (le premier mot du composant), puis, tant que le +0x2f4 de e n'est pas nul, e = ce mot : le dernier non
+	// nul de la chaîne. qui non nul, e non nul et égal à qui : +0x2c à 1 ; puis FUN_00476470 sur le porteur (ecx reste le
+	// porteur) vraie, et l'horloge (0xc1a9b4) strictement au-dessus de +0x18 + 500 et strictement sous +0x18 + 10 000 (sans
+	// signe) : +0x2c à 2 et 00485900 sur le composant ; +0x18 reçoit l'horloge. Avec qui nul (la réponse au contact) : rien.
+	// `m` porte : Suivant(e) (le mot +0x2f4), F476470(porteur), F485900().
+	struct Composant2f0 { const void *porteur = nullptr; uint32 o18 = 0, o2c = 0; };
+	template<class M>
+	static void Noter(Composant2f0 &c, const void *qui, uint32 maintenant, M &m) {
+		const void *e = m.Suivant(c.porteur);
+		while(e){ const void *s = m.Suivant(e); if(!s) break; e = s; }
+		if(!qui || !e || e != qui) return;
+		c.o2c = 1;
+		if(m.F476470(c.porteur) && maintenant > c.o18 + 500u && maintenant < c.o18 + 10000u){ c.o2c = 2; m.F485900(); }
+		c.o18 = maintenant;
+	}
+
 	// Ce que la réponse lit et écrit du piéton, sous le nom de son offset.
 	struct Etat {
 		float position[3] = {0, 0, 0};  // la position : la ligne +0x30 de la matrice +0x14 si elle existe, sinon +4, +8, +0xc
@@ -28,6 +56,10 @@ struct CSolDuPieton {
 		uint32 o1474 = 0;               // +0x1474 : le déplacement de CPhysical (voir DeplacementPieton.h)
 		uint32 o1318 = 0;               // +0x1318 : mis à 0 avant la sonde (0x4827f6), à 1 par la réponse au contact
 		uint32 o1490 = 0;               // +0x1490 : mis à 1 sur une surface particulière quand la droite du piéton longe la pente
+		int32 type = 0;                 // +0x1310 : 0xd pour le joueur
+		uint32 o1344 = 0, o138c = 0;    // +0x1344 (le drapeau 12) et +0x138c (invulnérable, 30)
+		uint32 o4cc = 0;                // +0x4cc (+0x110 du composant +0x3bc) : l'instant du dernier atterrissage dur
+		Anneau anneau3bc;               // +0x4f0 à +0x504 (+0x134 à +0x148 du composant +0x3bc)
 	};
 
 	// FUN_004735a0(sortie) (méthode du piéton, lue à l'assembleur de 0x4735a0 à 0x4735cf, ret 4) : la droite du piéton. La
@@ -203,5 +235,30 @@ struct CSolDuPieton {
 		if(!(v[2] < 0.0f)) v[2] = 0.0f;
 		moi.o1318 = 1;
 		moi.o1324 = 0;
+	}
+
+	// Le passage de 0x482cea à 0x482d76 : l'atterrissage dur (la vitesse z sous −0,3, +0x1318 nul ; VitesseAuContact).
+	// - FUN_00485930(0) sur le composant +0x2f0 (« push 0x0 » en 0x482cea) : rien (`m.Noter2f0()`).
+	// - Le composant +0x3bc (« lea ecx,[esi+0x3bc] ; test ecx,ecx » : jamais nul) : +0x4cc reçoit l'horloge (0xc1a9b4), puis
+	//   FUN_0048be00(0) : un 0 retenu dans son anneau.
+	// - +0x1344 et +0x138c nuls tous deux : le joueur (+0x1310 = 0xd) avec le mode de la caméra (0xc3ccf8) à 2, 0xd, 0xa ou 4 :
+	//   FUN_004f2ad0 sur 0xc3cc68 avec (1, 0, 1, 0, 0) (le premier mot posé à 1 par « mov [eax],0x1 » sur la place réservée par
+	//   « push ecx ») : la demande du mode 1 (CameraReturnToPlayer, src/render/CameraMgr.h) ; puis, pour tout piéton,
+	//   FUN_004255b0 (son octet rendu n'est pas lu) et FUN_004782a0(1,0) sur le piéton (« fld1 ; push ecx ; fstp [esp] ») : un
+	//   point de santé ôté (la santé ôtée, comme la piste SetHealth en +0x1a : src/core/ActionController.h).
+	// `m` porte : Noter2f0(), ModeCamera() (0xc3ccf8), DemanderCamera(a, b, c, d, e) (FUN_004f2ad0), Octet4255b0(), Oter(x)
+	// (FUN_004782a0).
+	template<class M>
+	static void AtterrissageDur(Etat &moi, uint32 maintenant, M &m) {
+		m.Noter2f0();
+		moi.o4cc = maintenant;
+		Retenir(moi.anneau3bc, 0);
+		if(moi.o1344 != 0 || moi.o138c != 0) return;
+		if(moi.type == 0xd){
+			const int32 mode = m.ModeCamera();
+			if(mode == 2 || mode == 0xd || mode == 0xa || mode == 4) m.DemanderCamera(1, 0, 1, 0, 0);
+		}
+		(void)m.Octet4255b0();
+		m.Oter(1.0f);
 	}
 };
