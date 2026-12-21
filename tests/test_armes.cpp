@@ -1747,6 +1747,12 @@ main(void)
 		  VERIF(S::Droite(r, m14, [](float *){}) == r && r[1] == -1.0f);
 		  bool place = false; S::Droite(r, nullptr, [&](float *){ place = true; }); VERIF(place);
 		  float w[3] = {1.0f, 2.0f, 3.0f}; S::Multiplier(w, 0.5f); VERIF(w[0] == 0.5f && w[1] == 1.0f && w[2] == 1.5f); }
+		// FUN_004734b0 : la droite tirée du cap, la première ligne de la matrice de FUN_0046db50 pour le même cap
+		{ float r[3], pl[4] = {1.0f, 2.0f, 3.0f, 0.7f}, mp[16]; CPlacementMatrice::Matrice(pl, mp);
+		  S::Droite(r, nullptr, [&](float *o){ S::DroiteParLePlacement(o, pl[3]); });
+		  VERIF(fabsf(r[0] - mp[0]) < 1e-6f && fabsf(r[1] - mp[1]) < 1e-6f && r[2] == 0.0f);
+		  const float a[3] = {1.0f, 2.0f, 3.0f}, b[3] = {4.0f, 5.0f, 6.0f}; float o[3]; S::ProduitVectoriel(o, a, b);
+		  VERIF(o[0] == -3.0f && o[1] == 6.0f && o[2] == -3.0f); }
 		struct Chute {
 			int durs = 0; int droites = 0; float r[3] = {0.0f, -1.0f, 0.0f};
 			void AtterrissageDur(){ durs++; } void Droite(float *o){ droites++; for(int i = 0; i < 3; i++) o[i] = r[i]; }

@@ -64,12 +64,32 @@ struct CSolDuPieton {
 	};
 
 	// FUN_004735a0(sortie) (méthode du piéton, lue à l'assembleur de 0x4735a0 à 0x4735cf, ret 4) : la droite du piéton. La
-	// matrice +0x14 non nulle : ses trois premiers réels (la première ligne) copiés dans la sortie ; sinon 004734b0(sortie) sur
-	// son placement (+4 : la droite tirée du cap ; décompilé seulement). Elle rend la sortie.
+	// matrice +0x14 non nulle : ses trois premiers réels (la première ligne) copiés dans la sortie ; sinon FUN_004734b0(sortie) sur
+	// son placement (+4 : DroiteParLePlacement). Elle rend la sortie.
 	template<class F>
 	static float *Droite(float *sortie, const float *matrice14, F &&parLePlacement) {
 		if(matrice14){ for(int i = 0; i < 3; i++) sortie[i] = matrice14[i]; return sortie; }
 		parLePlacement(sortie);
+		return sortie;
+	}
+	// FUN_004145e0(sortie, a, b) (cdecl, lue à l'assembleur de 0x4145e0 à 0x41461a ; déjà comptée, Balayes.h la cite dans le
+	// test général) : le produit vectoriel a × b, dans l'ordre de ses instructions (« fsubp st(1),st », de e9 : le premier produit
+	// moins le second) : x = a.y b.z − a.z b.y, y = a.z b.x − b.z a.x, z = b.y a.x − a.y b.x, chacun arrondi en float.
+	static void ProduitVectoriel(float *o, const float *a, const float *b) {
+		o[0] = (float)((double)a[1] * b[2] - (double)a[2] * b[1]);
+		o[1] = (float)((double)a[2] * b[0] - (double)b[2] * a[0]);
+		o[2] = (float)((double)b[1] * a[0] - (double)a[1] * b[0]);
+	}
+	// FUN_004734b0(sortie) (méthode d'un placement, lue à l'assembleur de 0x4734b0 à 0x473513, ret 4 ; FUN_004735a0 l'appelle sur
+	// +4 quand le piéton n'a pas de matrice) : sur sa pile, u = (0, 0, 1) (fldz, fst, fld1) et v = (−sin c, cos c, 0), le cap c
+	// étant le réel +0xc du placement (0085aec0 puis « fchs », 0085ad50, chacun arrondi en float par fstp / fld) ; puis
+	// FUN_004145e0(sortie, &v, &u) (les trois push comptés : la sortie, v en [esp+0x10] du cadre, u en [esp+0x4]) : v × u =
+	// (cos c, sin c, 0), la première ligne de la matrice que FUN_00412ad0 tire du même cap. Elle rend la sortie.
+	static float *DroiteParLePlacement(float *sortie, float cap) {
+		const float u[3] = {0.0f, 0.0f, 1.0f};
+		const float sn = (float)std::sin((double)cap), cs = (float)std::cos((double)cap);
+		const float v[3] = {-sn, cs, 0.0f};
+		ProduitVectoriel(sortie, v, u);
 		return sortie;
 	}
 	// FUN_0088a490(k) (méthode d'un vecteur, lue à l'assembleur de 0x88a490 à 0x88a4ae, ret 4) : chaque composante fois k,
