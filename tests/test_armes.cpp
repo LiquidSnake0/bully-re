@@ -1703,6 +1703,28 @@ main(void)
 		{ Monde m; VERIF(!essai(m, 2, 0, e, mat) && m.j == "s" && mat[14] == 5.0f && e.o1324 == 1); }
 		{ Monde m; m.saute = true; VERIF(!essai(m, 0, 0, e, mat) && m.j == "sg" && e.o1324 == 1); }
 		printf("la sonde du sol (00481f20) : la seconde sonde à 0,77 m plus haut avec arg5, +0x1324 et le z d'entrée quand rien ne touche\n");
+		// la pose au contact (de 0x482a22 à 0x482c73)
+		VERIF(fabsf(S::SeuilC2b1a8() - 0.9396926f) < 1e-6f);
+		struct Liens {
+			std::string j; bool m14 = false;
+			void Lier(const void *e){ j += "+"; j += *(const char *)e; } void Delier(const void *e){ j += "-"; j += *(const char *)e; }
+			bool Methode14(const void *){ return m14; }
+		};
+		const char ea = 'a', eb = 'b';
+		for(int i = 0; i < 16; i++) mat[i] = 0.0f;
+		mat[12] = 1.0f; mat[13] = 2.0f; mat[14] = 3.0f;   // le départ du balayage
+		S::Etat p; p.position[0] = 3.0f; p.position[1] = 2.0f; p.position[2] = 1.0f; p.o1758 = &ea;
+		S::Contact c; c.point[0] = 7.0f; c.entite = &eb; c.normale[2] = 0.9f; c.o1c = 0x11; c.o20 = 0x2221; c.o22 = 0x2423; c.fraction = 0.505f;
+		{ Liens l; S::PoserAuContact(p, mat, c, S::SeuilC2b1a8(), l);
+		  const float f = (float)(0.505f - 0.004999999888241291);
+		  VERIF(p.position[0] == (float)(1.0 + (float)(f * 2.0f)) && p.position[1] == 2.0f && p.position[2] == (float)(3.0 + (float)(f * -2.0f)));
+		  VERIF(l.j == "-a+b" && p.o1758 == &eb && p.o1be == 0x23 && p.o174c[0] == 7.0f && p.o1768 == 0x11 && p.o1770 == 0.505f);
+		  VERIF(p.o176c[0] == 0x21 && p.o176c[1] == 0x22 && p.o176c[2] == 0x23 && p.o176c[3] == 0x24 && p.o173c[2] == 0.9f && p.o175c[2] == 0.9f); }
+		// la même entité : ni liée ni déliée ; sa méthode +0x14 vraie sur une pente de plus de 20° : +0x175c garde l'ancienne normale
+		{ Liens l; l.m14 = true; c.normale[2] = 0.5f; S::PoserAuContact(p, mat, c, S::SeuilC2b1a8(), l);
+		  VERIF(l.j == "" && p.o173c[2] == 0.5f && p.o175c[2] == 0.9f); }
+		{ Liens l; l.m14 = true; c.normale[2] = 0.95f; S::PoserAuContact(p, mat, c, S::SeuilC2b1a8(), l); VERIF(p.o175c[2] == 0.95f); }
+		printf("la pose au contact (00481f20) : la position à la fraction moins 0,005 du balayage, le contact du sol en +0x173c à +0x1770, la normale gardée sous 20°\n");
 	}
 	printf(echecs ? "test_armes : %d échec(s)\n" : "test_armes : tout passe\n", echecs);
 	return echecs != 0;
