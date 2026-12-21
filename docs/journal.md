@@ -2544,3 +2544,33 @@ lancement en permettait dix).
 - **Chronos** : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à
   182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, inchangés, réussies à chaque commit, 0 mort du joueur.
 - **Bilan** : 1 479 fonctions recréées (9,6 % du code), 2 395 comprises (14,2 %).
+
+## 21.12.2026, séance 2, de mesure (de 21 h 23 à 21 h 36)
+
+Pas de moteur : le classement des 20 819 fonctions de `bully.exe` par origine, pour savoir quel est le vrai dénominateur.
+Méthode, tableaux et limites dans `docs/classement.md`.
+
+- **Le script** (`tools/classer_fonctions.py`) : huit plages posées par l'ordre de l'éditeur de liens (le jeu jusqu'à
+  0073abb0, Lua 5.0.2 jusqu'à 00746430, Gamebryo, TinyXML à partir de 00857000, le runtime C à partir de 0085ab5a, encore
+  Gamebryo à partir de 00877bc0, les funclets à partir de 008d9b9a), puis les preuves propres de chaque fonction (octets,
+  noms, RTTI, vtable posée, chaînes, `src/`) et les inlines des en-têtes de Gamebryo, de la STL et de TinyXML compilés dans
+  les objets du jeu (181 fonctions). Une seconde.
+- **La réponse** : 14 463 fonctions et 3 102 418 octets de code de Bully (69 % de l'exe), dont 1 464 et 430 332 octets
+  recréés : 10,1 % des fonctions, 13,9 % des octets (contre 7,1 % et 9,6 % sur l'exe). En fourchette, avec la marge de
+  l'échantillon : 10,1 à 10,9 % des fonctions, 13,9 à 14,9 % des octets. Le reste : Gamebryo 5 139 fonctions (27 % du
+  code), runtime C et STL 600, Lua 293, TinyXML 96, généré 226, inconnu 2.
+- **Les 414 « lua… » de Ghidra** sont les liaisons du jeu, pas Lua : la VM n'a aucun nom dans l'index.
+- **Le contrôle** (graine 20261221) : jeu 100 tirées, 0 erreur établie, 2 douteuses ; Gamebryo, Lua, runtime C, funclets et
+  sauts d'import 30 chacun, 0 erreur ; TinyXML 5 sur 30 sont des inlines de la STL (bonne catégorie).
+- **Pour les séances de série** : 6 119 fonctions du jeu restantes font 64 octets ou moins, dont 1 582 dans les tracks et
+  1 022 dans les conditions de l'arbre d'actions, 290 liaisons Lua, 146 composants du HUD.
+- **Mes erreurs** : (1) la première règle des sauts d'import prenait tout saut `ff 25` de 6 octets : 4 sur 41 passaient
+  par des pointeurs de `.data` (00753230…), trouvé au premier tirage, règle corrigée et tirage refait ; (2) la première
+  règle des inlines prenait toute fonction qui pose une vtable `Ni…`, y compris un objet qu'elle alloue (0040a7d0, du
+  jeu) : restreinte à l'objet reçu ; (3) les messages de la STL et de Gamebryo comptaient comme chaînes du jeu (005b0050,
+  00407870) : écartés ; (4) une adresse d'IAT écrite avec le préfixe hexadécimal dans le script (une donnée, pas une
+  fonction : le compte n'a pas bougé), réécrite nue avant le premier commit.
+- **Les comptes** : `tools/avancement.py --court` avant et après chaque commit : 1 479 recréées, 2 395 comprises, inchangés.
+  Ni README, ni `tools/avancement.py`, ni `docs/avancement.md` touchés ; rien dans `src/`, `outils/`, `tests/`.
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; aucune compilation, aucune mission (pas
+  de code de moteur touché). Aucun stash. Disque : 3,6 To libres.
