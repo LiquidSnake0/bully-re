@@ -1,11 +1,12 @@
 // La réponse d'un piéton à la sonde du sol, dans 00481f20 (5 656 octets, ret 8 ; appelée par ProcessCollision 004839c0 et par
 // 00483540). Elle est lue à l'assembleur de l'appel de la sonde (0x48294e) à la remise de la référence du contact (0x483156),
-// et recréée ici par morceaux, dans l'ordre de l'assembleur. Ce qui précède l'appel (du début de 00481f20 à 0x48294e : la matrice
-// locale, la boucle des côtés par 0046c970, la montée du z de la position) n'est lu qu'en partie (docs/suite.md, point 0 d).
+// et recréée ici par morceaux, dans l'ordre de l'assembleur. Ce qui précède l'appel (du début de 00481f20 à 0x48294e) n'est lu qu'en
+// partie : la montée (0x48240e) et la matrice de la sonde (0x48280b) ; la boucle des côtés par 0046c970 n'est pas lue.
 // Les fonctions qu'elle appelle passent par `m`.
 #pragma once
 #include "../objects/Projectiles.h"
 #include "../collision/Balayes.h"
+#include "ContactPieton.h"
 #include <cmath>
 
 struct CSolDuPieton {
@@ -125,6 +126,45 @@ struct CSolDuPieton {
 	// vaut 0,35 (écrit en 0x571500 par CTempColModels::Initialise) : 0,7.
 	static float Methode70(float cf311c) { return (float)((double)cf311c + cf311c); }
 
+	// FUN_008b5f90 (lue à l'assembleur de 0x8b5f90 à 0x8b5f93) : « mov eax,[ecx+0x14] ; ret » : le pointeur de la matrice
+	// +0x14 d'une entité, sans repli sur son placement.
+	static const float *Matrice14(const float *o14) { return o14; }
+	// FUN_004125d0(source) (méthode d'une matrice, lue à l'assembleur de 0x4125d0 à 0x41261c, ret 4) : les trois réels des quatre
+	// lignes (+0x0, +0x10, +0x20, +0x30) copiés par fld / fstp ; ni les quatrièmes mots ni le mot +0x40 (au contraire de
+	// FUN_004128c0, CContactPieton::CopierMatrice).
+	static void CopierLignes(float *m, const float *source) {
+		for(int l = 0; l < 4; l++) for(int i = 0; i < 3; i++) m[l * 4 + i] = source[l * 4 + i];
+	}
+	// Le passage de 0x48240e à 0x482456 : la montée [esp+0x44], mise à 0 juste avant (0x482405). A = [esp+0x134], le z de la
+	// position copié en 0x48224a ; B = [esp+0xf8], le z de la ligne +0x30 de la matrice de la sonde ([esp+0xc0]), posée en
+	// 0x4821bf depuis +0x1564 (la position d'avant le pas, gardée par 0047d510 : CDeplacementPieton::posAvant). « fld A ; fld B ;
+	// fcom st(1) ; test ah,0x41 ; jne » : B strictement au-dessus de A (le piéton descend) seulement. Alors « fsubp st(2),st »
+	// (de ea) puis « fsub st(2),st » (dc ea) : la montée = (A − B) − le double 0x900c18 (0,05000000074505806), arrondie ; et le z
+	// de la position (la ligne +0x30 de la matrice +0x14, sinon +0xc) = B + 0,05, arrondi. Le piéton est donc tenu 5 cm au-dessus
+	// de sa hauteur d'avant pendant la boucle des côtés (0046c970), et la montée le rend à A avant la sonde du sol (MatriceDuSol).
+	// Rend la montée ; écrit le z de la position.
+	static float Montee(float zAvant, float *zPosition) {
+		if(!(zAvant > *zPosition)) return 0.0f;
+		const float a = *zPosition;
+		const float montee = (float)(((double)a - zAvant) - 0.05000000074505806);
+		*zPosition = (float)((double)zAvant + 0.05000000074505806);
+		return montee;
+	}
+	// Le passage de 0x48280b à 0x4828cb : la matrice de la sonde du sol. Le z de la ligne +0x30 de [esp+0xc0] est gardé
+	// ([esp+0x2c], 0x48282a : B, ou ce que la boucle des côtés en a fait) ; puis [esp+0xc0] reçoit la matrice du piéton
+	// (008b5f90, FUN_004125d0) redressée sur (0, 0, 1) (FUN_004134b0, CContactPieton::Redresser) : son x et son y sont ceux du
+	// piéton maintenant. « fld [esp+0xf8] ; fld [esp+0x2c] ; fcompp ; test ah,0x41 ; jne » : le z gardé strictement au-dessus du
+	// nouveau le remplace (x, y recopiés tels quels, le quatrième mot reçoit [esp+0x30]). Puis le z de la position monte de la
+	// montée (« fld ; fadd [esp+0x44] ; fstp », 0x4828c7). Le balayage de la sonde du sol est donc vertical : de (x, y, le plus
+	// haut des deux z) à la position du piéton.
+	static void MatriceDuSol(float *matrice, const float *matricePieton, float zGarde, float *zPosition, float montee) {
+		CopierLignes(matrice, matricePieton);
+		const float haut[3] = {0.0f, 0.0f, 1.0f};
+		CContactPieton::Redresser(matrice, haut);
+		if(zGarde > matrice[14]) matrice[14] = zGarde;
+		*zPosition = (float)((double)*zPosition + montee);
+	}
+
 	// Le passage de 0x482953 à 0x482a1c, et celui de 0x4830fc à 0x483128 : ce que 00481f20 fait de ce que rend la sonde du sol.
 	// - La première sonde (0x48294e) : FUN_0047fdb0(matrice, centre, rayon, &contact, 0) (CSondePieton::Sonder, src/peds/Sonde.h).
 	//   Touché (« test al,al ; jne 0x482a22 ») : la réponse au contact (plus bas), on rend vrai.
@@ -140,7 +180,7 @@ struct CSolDuPieton {
 	// - Ni l'une ni l'autre (0x4830fc) : +0x1324 reçoit 1 (le « mov » de 0x483103 suit le « test BYTE PTR [esi+0x1e24],0x1 » et
 	//   ne touche pas aux drapeaux : +0x1324 est posé dans les deux cas) ; le bit 0 de +0x1e24 baissé, le z de la position (la
 	//   ligne +0x30 de la matrice +0x14 si elle existe, sinon +0xc) reprend [esp+0x180] : le z de la matrice que la fonction a
-	//   copiée en entrant (008b5f90 puis FUN_004128c0 vers [esp+0x148] en 0x482100 ; sa ligne +0x30 est en [esp+0x178]).
+	//   copiée en entrant (FUN_008b5f90 puis FUN_004128c0 vers [esp+0x148] en 0x482100 ; sa ligne +0x30 est en [esp+0x178]).
 	//   On rend faux.
 	// `m` porte : Sonder(matrice, centre, rayon, &contact, arg5) (FUN_0047fdb0), SauteOuGrimpe() (FUN_00476c20) et Methode70() (la
 	// méthode +0x70 du piéton).

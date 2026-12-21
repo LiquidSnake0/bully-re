@@ -1703,6 +1703,23 @@ main(void)
 		{ Monde m; VERIF(!essai(m, 2, 0, e, mat) && m.j == "s" && mat[14] == 5.0f && e.o1324 == 1); }
 		{ Monde m; m.saute = true; VERIF(!essai(m, 0, 0, e, mat) && m.j == "sg" && e.o1324 == 1); }
 		printf("la sonde du sol (00481f20) : la seconde sonde à 0,77 m plus haut avec arg5, +0x1324 et le z d'entrée quand rien ne touche\n");
+		// la montée (de 0x48240e à 0x482456) et la matrice de la sonde du sol (de 0x48280b à 0x4828cb)
+		{ float z = 4.0f; VERIF(S::Montee(5.0f, &z) == (float)((4.0 - 5.0) - 0.05000000074505806) && z == (float)(5.0 + 0.05000000074505806));
+		  float z2 = 4.0f; VERIF(S::Montee(4.0f, &z2) == 0.0f && z2 == 4.0f && S::Montee(3.0f, &z2) == 0.0f && z2 == 4.0f);
+		  float src[17], dst[17]; for(int i = 0; i < 17; i++){ src[i] = (float)(i + 1); dst[i] = -1.0f; }
+		  S::CopierLignes(dst, src); VERIF(dst[0] == 1.0f && dst[14] == 15.0f && dst[3] == -1.0f && dst[15] == -1.0f && dst[16] == -1.0f);
+		  VERIF(S::Matrice14(src) == src);
+		  // le piéton descend de 5 à 4 : tenu à 5,05, la matrice part de 5,05 (le z gardé 5 est dessous), la position rendue à 4
+		  float pieton[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 3, 0, 0}, mz[16];
+		  float zp = 4.0f; const float mt = S::Montee(5.0f, &zp); pieton[14] = zp;
+		  S::MatriceDuSol(mz, pieton, 5.0f, &zp, mt);
+		  VERIF(mz[12] == 2.0f && mz[13] == 3.0f && mz[14] == (float)(5.0 + 0.05000000074505806) && fabsf(zp - 4.0f) < 1e-6f);
+		  // sur le plat : le balayage a une longueur nulle ; il monte de 4 à 4,5 : la matrice part de 4,5 (le z gardé 4 est dessous) ;
+		  // un z gardé plus haut (6) la remplace
+		  pieton[14] = 4.0f; float z3 = 4.0f; S::MatriceDuSol(mz, pieton, 4.0f, &z3, S::Montee(4.0f, &z3)); VERIF(mz[14] == 4.0f && z3 == 4.0f);
+		  pieton[14] = 4.5f; float z4 = 4.5f; S::MatriceDuSol(mz, pieton, 4.0f, &z4, S::Montee(4.0f, &z4)); VERIF(mz[14] == 4.5f && z4 == 4.5f);
+		  S::MatriceDuSol(mz, pieton, 6.0f, &z4, 0.0f); VERIF(mz[14] == 6.0f && z4 == 4.5f); }
+		printf("la montée et la matrice de la sonde du sol (00481f20) : 5 cm au-dessus de la hauteur d'avant quand il descend, un balayage vertical\n");
 		// la pose au contact (de 0x482a22 à 0x482c73)
 		VERIF(fabsf(S::SeuilC2b1a8() - 0.9396926f) < 1e-6f);
 		struct Liens {

@@ -9141,13 +9141,20 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 	s.modele.spheres = cf312c.s; s.modele.nSpheres = cf312c.d.nSpheres;
 	s.cf3124.spheres = cf3124.s; s.cf3124.nSpheres = cf3124.d.nSpheres;
 	s.etat.type = 0xd;
-	// les deux matrices par FUN_0046db50 (le placement : la position et le cap (lacet − 90) × π / 180, comme PedSetPosPoint)
-	CCollisionBalayee::Matrice arg1;
+	// Les matrices par FUN_0046db50 (le placement : la position et le cap (lacet − 90) × π / 180, comme PedSetPosPoint). La sonde
+	// du sol de 00481f20 balaie à la verticale : la montée (CSolDuPieton::Montee, 0x48240e) avec B = le z de la position d'avant
+	// (`avant`, supposé : +0x1564, la position d'avant le pas) ; la boucle des côtés (0046c970) n'est pas suivie : le z gardé
+	// est B ; puis la matrice de la sonde (MatriceDuSol, 0x48280b) : x et y du joueur maintenant, le plus haut des deux z.
+	CCollisionBalayee::Matrice arg1, courante;
 	const float h = (float)((q->cap - 90.0) * 3.14159265358979323846 / 180.0);
-	const float pa[4] = {avant.x, avant.y, avant.z, h}, pm[4] = {q->pos.x, q->pos.y, q->pos.z, h};
-	CPlacementMatrice::Matrice(pa, arg1.m);
+	float zPos = q->pos.z;
+	const float montee = CSolDuPieton::Montee(avant.z, &zPos);
+	const float pc[4] = {q->pos.x, q->pos.y, zPos, h};
+	CPlacementMatrice::Matrice(pc, courante.m);
+	CSolDuPieton::MatriceDuSol(arg1.m, courante.m, avant.z, &zPos, montee);
+	const float pm[4] = {q->pos.x, q->pos.y, zPos, h};
 	CPlacementMatrice::Matrice(pm, s.mp.m);
-	float centre[3] = {q->pos.x, q->pos.y, q->pos.z + 1.0f};
+	float centre[3] = {q->pos.x, q->pos.y, zPos + 1.0f};
 	CRelevePieton::Ent moi; moi.o108 = 3; moi.type = 0xd;
 	{ const CVector v = VitessePieton(SCRIPT_PED_JOUEUR); moi.vitesse[0] = v.x; moi.vitesse[1] = v.y; moi.vitesse[2] = v.z; }   // le rayon du balayage des listes en grandit
 	CVolProjectile::ContactBalaye meilleur;
@@ -9167,7 +9174,7 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 	} so;
 	so.s = &s; so.moi = &moi;
 	CSolDuPieton::Etat sol;
-	sol.position[0] = q->pos.x; sol.position[1] = q->pos.y; sol.position[2] = q->pos.z;
+	sol.position[0] = q->pos.x; sol.position[1] = q->pos.y; sol.position[2] = zPos;
 	const float zArg1 = arg1.m[14];
 	bool touche = CSolDuPieton::SondeDuSol(sol, arg1.m, centre, 1.0f, &meilleur, 0, q->pos.z, so);
 	if(touche){
