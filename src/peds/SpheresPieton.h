@@ -80,7 +80,7 @@ RamenerAutourDePi(float x)
 // 0 à 5 (FUN_004744e0 ; une sphère absente est passée) : la première dont le centre est à moins de (+4) + son rayon de la
 // position du piéton, strictement (la distance dans l'espace, arrondie à float), décide seule :
 //  - `avant` : l'avant du piéton (FUN_00415350, qui écrase le vecteur vers la sphère : il ne sert qu'à la distance) ;
-//  - `droite` : la première ligne de sa matrice (sans matrice, 004734b0) ;
+//  - `droite` : la première ligne de sa matrice (sans matrice, FUN_004734b0 : CSolDuPieton::DroiteParLePlacement) ;
 //  - d : la position de l'autre moins celle du piéton, normée (FUN_00414cc0 ; ici un vecteur nul reste nul, une garde de
 //    l'hôte) ;
 //  - l'angle : l'arc cosinus borné (FUN_00413c10) de avant · d ; si droite · d est strictement négatif (comparé au réel

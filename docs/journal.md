@@ -2510,3 +2510,37 @@ permettait dix).
   182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, inchangés, réussies à chaque commit, 0 mort du joueur.
 - **Bilan** : 1 471 fonctions recréées (9,6 % du code), 2 390 comprises (14,2 %).
 
+## 21.12.2026, séance 1 (de 19 h 04 à 19 h 40)
+
+Le chantier : le point 0 de « Suite, dans l'ordre » de `docs/suite.md`, son point d : la réponse de 00481f20 au contact de la
+sonde, pour que la sonde agisse, dans l'ordre du message de lancement. Neuf commits de moteur et celui-ci (le message de
+lancement en permettait dix).
+
+- **Les deux sondes** (774958e) : de 0x482953 à 0x482a1c et de 0x4830fc à 0x483128 ; la seconde part 0,77 m plus haut avec
+  arg5 ; FUN_004747d0 (la méthode +0x70 de CPed : 2 × 0xcf311c).
+- **La pose au contact** (9bd25cb) : de 0x482a22 à 0x482c73 ; le contact du sol en +0x1be, +0x173c à +0x1770 ; le seuil
+  0xc2b1a8 = cos 20° (FUN_008dbf60, absent de l'index).
+- **La vitesse au contact** (227ab08) : de 0x482c73 à 0x4830fa ; FUN_004735a0, FUN_0088a490.
+- **L'atterrissage dur** (feca965) : de 0x482cea à 0x482d76 ; FUN_00485930, FUN_0048be00, FUN_004255b0.
+- **La réponse branchée dans l'outil en observation** (ffd56d9) : 1_05, la citrouille.
+- **Le balayage des listes FUN_0046c4b0 suivi** (7e06da4) : rien n'y touche (mesuré).
+- **La montée et la matrice de la sonde du sol** (ed1df19) : de 0x48240e à 0x482456 et de 0x48280b à 0x4828cb ; le balayage
+  est vertical ; FUN_004125d0, FUN_008b5f90.
+- **La sonde agit sur la position du joueur** (8384e04) : dans 1_05 le joueur passe sur la citrouille de 117,35 s à 117,71 s.
+  Un essai d'avant ed1df19 (le balayage horizontal) arrêtait le joueur contre la citrouille et faisait échouer 1_05 : défait.
+- **FUN_004734b0** (2282817) : la droite tirée du cap.
+- **Mes erreurs** : (1) le premier test de test_armes compilé hors du verrou, pendant la vérification de départ ; (2) une
+  adresse de fonction non recréée écrite 0x481f20 dans un commentaire : vue par `tools/avancement.py` avant le premier commit,
+  corrigée, mais `docs/avancement.md` était déjà régénéré avec ce compte (1 473) et je ne l'ai plus régénéré ensuite
+  (`--court` ne l'écrit pas) : il est resté à 1 473 dans les neuf commits de moteur, les README étant justes ; régénéré dans
+  celui-ci (1 479) ; (3) le message de 8384e04 dit que VitesseAuContact s'arrête « à sa deuxième ligne » : la vitesse du
+  joueur y est nulle, elle s'arrête dès la première ; (4) un cas du test de la vitesse au contact attendait +0x1490 bas avec
+  une droite qui le lève : le test corrigé avant le commit.
+- **Les comptes des README** : contrôlés contre `tools/avancement.py` avant chaque commit : 1 472, 1 472, 1 474, 1 477,
+  1 477, 1 477, 1 478, 1 478, 1 479.
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; l'index lu par Python ; `verif.sh`,
+  `asm.py`, `qui.sh`, `compte.sh` copiés de la séance 2026-12-20a (le dossier de `verif.sh` changé), `pe.py` aussi. Aucun
+  stash. REA amont : pas demandé. Disque : 3,6 To libres.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à
+  182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, inchangés, réussies à chaque commit, 0 mort du joueur.
+- **Bilan** : 1 479 fonctions recréées (9,6 % du code), 2 395 comprises (14,2 %).

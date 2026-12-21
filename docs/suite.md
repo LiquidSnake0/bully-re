@@ -147,8 +147,12 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             0. **le prochain chantier : la réponse de 00481f20 au contact de la sonde, pour que la sonde agisse (d, « Le 20.12 »
-                plus bas)**, puis les points suivants. **Faits le 20.12 (séance 1)** (voir « Fait ») : les champs physiques
+             0. **le prochain chantier : la boucle des côtés de 00481f20 (de 0x48252b à 0x482777, 0046c970 par secteur), puis
+                la vitesse au contact qui agit (d, « Le 21.12 » plus bas)**, puis les points suivants. **Faits le 21.12 (séance
+                1)** (voir « Fait ») : la réponse de 00481f20 au contact lue et recréée (CSolDuPieton, src/peds/SolDuPieton.h :
+                774958e, 9bd25cb, 227ab08, feca965), la montée et la matrice de la sonde du sol (ed1df19), le balayage des
+                listes suivi (7e06da4), la réponse branchée (ffd56d9) puis agissant sur la position du joueur (8384e04),
+                FUN_004734b0 (2282817). **Faits le 20.12 (séance 1)** (voir « Fait ») : les champs physiques
                 d'un piéton (7087642), le relevé +0x1588 (746ab0f, 3a8ae12), les modèles 0xcf3124, 0xcf3128, 0xcf312c
                 (b374073), la sonde du joueur branchée dans l'outil en observation (cfe3181, f94bd21, 88d386e, 619ea9e),
                 004853e0 (1bd90f6). **Faits le
@@ -258,6 +262,51 @@ chantier. Un point fini passe en bas, avec son commit.
                    0x4830f0 ; +0x18b0. Lu en passant : 005ebb10 (sur 0xd13730) est la recherche d'une entité dans la table des
                    suiveurs de trajet (le compte +0x580, des entrées de 0x2c octets : CSuiveursTrajet::Trouver,
                    src/entities/SuiviTrajet.h) ; la méthode +0x10 de CPed est 00828240 (« xor al,al ; ret »).
+                   **Le 21.12 (séance 1)** (voir « Fait ») : la réponse de 00481f20 est lue à l'assembleur de 0x48240e à
+                   0x48294e (sauf la boucle des côtés) et de 0x482953 à 0x483156, et recréée par morceaux
+                   (src/peds/SolDuPieton.h, test_armes) : la montée (Montee, 0x48240e : le piéton qui descend est tenu à sa
+                   hauteur d'avant + 0,05 pendant la boucle des côtés, puis rendu), la matrice de la sonde (MatriceDuSol,
+                   0x48280b : x, y du piéton maintenant, le plus haut des deux z : **le balayage de la sonde du sol est
+                   vertical**, de longueur nulle sur le plat ; la position d'avant, +0x1564, n'y sert que par son z), les deux
+                   sondes (SondeDuSol : la seconde part 0,77 m plus haut, FUN_004747d0 = 2 × 0xcf311c, fois 1,1, avec arg5 ;
+                   rien touché : +0x1324 = 1 et le z d'entrée), la pose au contact (PoserAuContact : la fraction − 0,005 ; le
+                   contact du sol en +0x1be, +0x173c à +0x1770, +0x1758 lié ; +0x175c, la normale gardée, sauf une pente de
+                   plus de 20° (0xc2b1a8 = cos 20°, FUN_008dbf60) sur une entité dont la méthode +0x14 est vraie), la vitesse
+                   (VitesseAuContact : rien si vz ≥ 0 ; vz = 0 sans +0x1474 ou si n.z ≤ 0 ; sinon vz × (1 − 0,1 n.z) et une
+                   poussée le long de la pente de facteur 0,3, 0,1 ou 0,005 selon h · n et la droite du piéton,
+                   FUN_004735a0, FUN_004734b0 ; +0x1490 sur les surfaces 8, 0x23, 0x2a, 0x38, 0x3a ; vz gardée négative),
+                   l'atterrissage dur (AtterrissageDur, vz < −0,3 avec +0x1318 nul, et +0x1318 est remis à 0 en 0x4827f6
+                   avant chaque sonde : un point de santé ôté par FUN_004782a0, le retour de la caméra au joueur depuis les
+                   modes 2, 0xd, 0xa, 4 ; FUN_00485930, FUN_0048be00, FUN_004255b0). **Dans l'outil** (SonderLeJoueur,
+                   CSolOutil) : la sonde balaie à la verticale (B = le z du joueur à la sonde d'avant, supposé +0x1564 ; le
+                   z gardé = B, la boucle des côtés n'étant pas suivie ; le compte [esp+0x18] nul) ; +0x15f8 levé, les
+                   listes passent par FUN_0046c4b0 (mesuré : aucune entité n'y atteint la méthode +0xa4, le test des sphères
+                   FUN_00465bc0 n'est jamais vrai) ; **la position que rend PoserAuContact est posée sur le joueur** : dans
+                   1_05, de 117,35 s à 117,71 s, il passe sur la citrouille dpe_pumpkin (z jusqu'à 6,195 au lieu de 5,511),
+                   puis l'outil le rend au sol ; les six autres missions ne touchent rien. **Ce qui reste, dans l'ordre** :
+                   - **la boucle des côtés** (de 0x48252b à 0x482777 : pour chaque secteur, 0046c970 (recréée :
+                     CVolProjectile, src/objects/Projectiles.h, « BalayerSecteur ») sur ses listes avec la matrice
+                     [esp+0xc0] (la position +0x1564 d'avant le pas) ; un contact monte le compte [esp+0x18] (0x482735) ; à
+                     la dernière passe (ebp = edi − 1), ou pour le joueur avec 0xc2b110 au-dessus de 0xa33944, 0xc2b10c non
+                     nul et FUN_00476c20 fausse, la position est reposée sur [esp+0xf0] (0x482779) et le compte remis à 0).
+                     Non lue : de 0x482456 à 0x482735 (le choix des listes par +0x13c0, +0x13a8, +0x13ac, les passes edi).
+                     C'est elle qui arrête le joueur contre un objet ; sans elle, l'outil n'a que la sonde du sol. **Un essai
+                     fait avant ed1df19, avec l'ancien arg1 (la position d'avant : un balayage horizontal), a mesuré** : le
+                     joueur arrêté contre la citrouille de 117,35 s à la fin de 1_05 (posé à 0,08 à 0,25 m en arrière à chaque
+                     image) et 1_05 en échec ; défait sans commit. Avec la boucle, la citrouille (un objet cassable) devra
+                     aussi être poussée ou cassée : la poussée FUN_0046b880 passe par `m` sur rien dans l'outil (supposé :
+                     la cause, non mesuré) ;
+                   - **la vitesse au contact qui agit** : l'outil n'intègre pas la vitesse du joueur (VitessePieton la refait
+                     des positions) et n'a pas +0x1474 (DeplacementPieton.h, `locomotion` : FUN_00469760 à la place, non
+                     suivi) ; mesuré dans 1_05 : la vitesse du joueur est nulle à chaque contact, VitesseAuContact rend dès
+                     sa première ligne. Les champs du contact du sol (+0x1758, +0x1744) sont ceux que lit le glissement sur une
+                     pente (FUN_0047a130, GlisserSurPente, non branché) ;
+                   - **l'appelante** : ProcessCollision (004839c0) et 00483540, et les deux arguments de 00481f20 (l'octet
+                     [esp+0x190] lu en 0x481f2b : non nul, la sonde n'est pas sautée par 004ce540 / 006ca660 ; l'octet
+                     [esp+0x194] lu en 0x4821d4 : 0047d9f0 ou la méthode +0x94) ; la caméra proche (de 0x482268 à 0x4823fc,
+                     0xc3cc68, 0056ea30, 005646e0) ; la suite après 0x483156 ; 00485900 (38 octets, appelée par
+                     FUN_00485930) ;
+                   - non lues, toujours par `m` : celles de la liste « Le 20.12 » ci-dessous.
                    **Le 20.12 (séance 1)** (voir « Fait ») : les champs physiques sont posés (CPousseePhysique::PoserCPhysical,
                    PoserCPed : la masse 70, l'inertie 100, +0x160 = 0,4 / 70, l'élasticité 0,05 ; le constructeur de CPhysical
                    00468d40 met la vitesse, la rotation et le centre de masse à 0 et +0x20 et +0xf0 à 1) et portés par
@@ -624,6 +673,15 @@ chantier. Un point fini passe en bas, avec son commit.
      cookies du compte, rien à voir avec la rétro-ingénierie).
 
 ## Fait
+
+- La réponse de 00481f20 au contact de la sonde du sol (21.12, séance 1 ; 774958e, 9bd25cb, 227ab08, feca965, ffd56d9,
+  7e06da4, ed1df19, 8384e04, 2282817), lue à l'assembleur et recréée par morceaux (CSolDuPieton, src/peds/SolDuPieton.h ;
+  test_armes) : **les deux sondes** (SondeDuSol, FUN_004747d0), **la pose au contact** (PoserAuContact, FUN_008dbf60 : le seuil
+  0xc2b1a8), **la vitesse** (VitesseAuContact, FUN_004735a0, FUN_0088a490, FUN_004734b0), **l'atterrissage dur**
+  (AtterrissageDur, FUN_00485930, FUN_0048be00, FUN_004255b0), **la montée et la matrice de la sonde** (Montee, MatriceDuSol,
+  FUN_004125d0, FUN_008b5f90 : le balayage est vertical) ; dans l'outil, **le balayage des listes** FUN_0046c4b0 suivi quand
+  +0x15f8 est levé (rien n'y touche) et **la sonde du sol qui agit sur la position du joueur** (1_05 : sur la citrouille de
+  117,35 s à 117,71 s). Les temps des missions ne changent pas.
 
 - La sonde d'un piéton, ses champs et son branchement en observation (20.12, séance 1 ; 7087642, 746ab0f, 3a8ae12, b374073,
   cfe3181, f94bd21, 88d386e, 1bd90f6, 619ea9e) : **l'état physique d'un piéton** posé comme les constructeurs de CPhysical

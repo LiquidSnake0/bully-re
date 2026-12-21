@@ -1161,3 +1161,14 @@ dpe_pumpkin » dans 1_05 à 117,35 s et 117,51 s, et ses passages par les listes
 collision du monde » vient à 0,00 s. Les temps, mesurés à chacun des neuf commits de moteur, ne bougent pas : `1_01` à
 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s), `1_04` à 60,92 s, `1_05` à 182,00 s, `1_06_01` à
 61,81 s et `1_07` à 150,97 s, toutes réussies, le joueur ne mourant dans aucune.
+
+Le 21.12 (séance 1), aucune commande ne change. La sonde du sol de 00481f20 (CSolDuPieton, src/peds/SolDuPieton.h) balaie à
+la verticale et **agit sur la position du joueur** (8384e04) : dans `1_05`, de 117,35 s à 117,71 s, le joueur passe sur la
+citrouille dpe_pumpkin (« la réponse de 00481f20 au contact (seconde sonde) pose le joueur en … » : z jusqu'à 6,195 au lieu
+de 5,511), puis l'outil le rend au sol ; les instants de sa locomotion qui suivent changent un peu (de 117,74 s à 199,81 s),
+la mission réussit au même instant. Les six autres missions ne touchent rien. Les lignes « passe par les listes des
+secteurs » disent maintenant « le balayage FUN_0046c4b0 » (il est suivi, rien n'y touche). Les temps, mesurés à chacun des
+neuf commits de moteur, ne bougent pas : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,12 s (aux briques 147,97 s),
+`1_04` à 60,92 s, `1_05` à 182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, toutes réussies, le joueur ne mourant dans
+aucune.
+
