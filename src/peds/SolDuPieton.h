@@ -5,6 +5,7 @@
 // Les fonctions qu'elle appelle passent par `m`.
 #pragma once
 #include "../objects/Projectiles.h"
+#include "../collision/Balayes.h"
 #include <cmath>
 
 struct CSolDuPieton {
@@ -23,7 +24,26 @@ struct CSolDuPieton {
 		uint32 o1768 = 0;               // +0x1768 : le mot +0x1c du contact
 		uint8 o176c[4] = {0, 0, 0, 0};  // +0x176c à +0x176f : les octets +0x20 à +0x23 du contact
 		float o1770 = 0.0f;             // +0x1770 : sa fraction
+		float vitesse[3] = {0, 0, 0};   // +0x124, +0x128, +0x12c : la vitesse de CPhysical
+		uint32 o1474 = 0;               // +0x1474 : le déplacement de CPhysical (voir DeplacementPieton.h)
+		uint32 o1318 = 0;               // +0x1318 : mis à 0 avant la sonde (0x4827f6), à 1 par la réponse au contact
+		uint32 o1490 = 0;               // +0x1490 : mis à 1 sur une surface particulière quand la droite du piéton longe la pente
 	};
+
+	// FUN_004735a0(sortie) (méthode du piéton, lue à l'assembleur de 0x4735a0 à 0x4735cf, ret 4) : la droite du piéton. La
+	// matrice +0x14 non nulle : ses trois premiers réels (la première ligne) copiés dans la sortie ; sinon 004734b0(sortie) sur
+	// son placement (+4 : la droite tirée du cap ; décompilé seulement). Elle rend la sortie.
+	template<class F>
+	static float *Droite(float *sortie, const float *matrice14, F &&parLePlacement) {
+		if(matrice14){ for(int i = 0; i < 3; i++) sortie[i] = matrice14[i]; return sortie; }
+		parLePlacement(sortie);
+		return sortie;
+	}
+	// FUN_0088a490(k) (méthode d'un vecteur, lue à l'assembleur de 0x88a490 à 0x88a4ae, ret 4) : chaque composante fois k,
+	// arrondie en float.
+	static void Multiplier(float *v, float k) {
+		v[0] = (float)((double)v[0] * k); v[1] = (float)((double)v[1] * k); v[2] = (float)((double)k * v[2]);
+	}
 
 	// FUN_008dbf60 (un initialiseur du programme, absent de l'index : non compté ; lu à l'assembleur de 0x8dbf60 à 0x8dbf79, 26 octets) : le réel 0xc2b1a8 reçoit
 	// le cosinus (0085ad50) du double 0x90d1e8 (0,3490658700466156 : 20°), arrondi en float. 0,9397 : le seuil d'une pente,
@@ -102,5 +122,86 @@ struct CSolDuPieton {
 		moi.o1324 = 1;
 		if(!(moi.o1e24 & 1)) moi.position[2] = zEntree;
 		return false;
+	}
+
+	// Le passage de 0x482c73 à 0x4830fa : la réponse au contact, sa seconde partie (la vitesse). n est la normale du contact.
+	// - La vitesse z (+0x12c) n'est pas strictement négative (« fldz ; fcom [+0x12c] ; test ah,0x41 ; jne 0x4830ee » : nulle,
+	//   positive ou non ordonnée) : +0x1324 à 0 et la fin.
+	// - +0x1474 nul, ou n.z pas strictement positif (« fcom [esp+0xb0] ; test ah,0x5 ; jp 0x4830d2 ») : la vitesse z à 0 (le 0
+	//   de la pile), +0x1318 à 1, +0x1324 à 0, la fin.
+	// - +0x1318 nul et la vitesse z strictement sous le réel 0x90cf08 (−0,3 ; fcomp, test ah,0x41, jne) : l'atterrissage dur
+	//   (de 0x482cea à 0x482d76, `m.AtterrissageDur()`).
+	// - v' = vz − (0,1 × n.z) × vz (le double 0x900128, 0,10000000149011612 ; « fsubp st(2),st », de ea : st(2) moins st(0)),
+	//   arrondi en float, écrit dans +0x12c ; a = (0, 0, v') ([esp+0x34]). d = (−0 × n.x + −0 × n.y) + n.z × (−v') (le double
+	//   0x90d1d0, −0 ; « fchs » sur v'), arrondi ([esp+0x18]) : la vitesse qui entre dans le sol.
+	// - h = (vx, vy, 0) normé (FUN_00414cc0, son facteur jeté) ; k = une copie de n ([esp+0x74]).
+	// - L'octet +0x1be vaut 8, 0x23, 0x2a, 0x38 ou 0x3a (0x482e03 à 0x482e2d) : k fois (d × le double 0x900d78, 0,3, arrondi),
+	//   chaque composante arrondie ; e = n · h (« fld n.x ; fmul h.x ; fld n.y ; fmul h.y ; faddp ; fld n.z ; fmul h.z ; faddp »,
+	//   arrondi) ; e strictement sous le réel 0x900e84 (−0,15 ; fcom, test ah,0x5, jp) : r = la droite (FUN_004735a0) ; si
+	//   0,5 × |r · n| (le double 0x8ff1f8 ; r · n arrondi puis sa valeur absolue arrondie) est strictement sous |e|, +0x1490 à 1.
+	// - Sinon, le facteur de k (FUN_0088a490 avec d × le facteur, arrondi) : e = h · n (FUN_004144f0) ; e strictement positif (fcom
+	//   contre 0, test ah,0x41, je) → 0,3 (le double 0x900d78). Sinon r = la droite et, si |r · n| (FUN_004144f0(r, n), sa valeur
+	//   absolue arrondie) est strictement au-dessus de |e| (comparé au double [esp+0x44], « fcomp ; test ah,0x41 ; je ») → 0,3 ;
+	//   sinon e2 = h · n de nouveau ; e2 au plus le réel 0x900d48 (−0,707 ; fcom, test ah,0x41, jne : dessous, égal ou non
+	//   ordonné) → 0,1 (le double 0x900128) ; sinon, la droite relue, 0,5 × |r · n| strictement sous |e2| (« test ah,0x5 ; jp »)
+	//   → 0,005 (le double 0x90c740), sinon 0,1.
+	// - 0x483059 : le z de k à 0 ; la vitesse z à 0 ; s = a + k (FUN_00412850) ; la vitesse plus s, chaque composante arrondie
+	//   (la vitesse z devient donc v') ; puis la vitesse z gardée si elle est strictement négative, sinon 0 (« fcom st(1) ; test
+	//   ah,0x5 ; jp » : nulle, positive ou non ordonnée donne 0) ; +0x1318 à 1, +0x1324 à 0.
+	// `m` porte : AtterrissageDur() et Droite(sortie) (FUN_004735a0).
+	template<class M>
+	static void VitesseAuContact(Etat &moi, const float *n, M &m) {
+		float *v = moi.vitesse;
+		if(!(v[2] < 0.0f)){ moi.o1324 = 0; return; }
+		if(moi.o1474 == 0 || !(0.0f < n[2])){ v[2] = 0.0f; moi.o1318 = 1; moi.o1324 = 0; return; }
+		if(moi.o1318 == 0 && -0.30000001192092896f > v[2]) m.AtterrissageDur();
+		const float vp = (float)((double)v[2] - (0.10000000149011612 * n[2]) * v[2]);
+		v[2] = vp;
+		const float a[3] = {0.0f, 0.0f, vp};
+		const float mvp = -vp;
+		const float d = (float)(((double)n[0] * -0.0 + -0.0 * (double)n[1]) + (double)n[2] * mvp);
+		float h[3] = {v[0], v[1], 0.0f};
+		CCollisionBalayee::Normaliser(h);
+		float k[3] = {n[0], n[1], n[2]};
+		const uint8 sol = moi.o1be;
+		if(sol == 8 || sol == 0x23 || sol == 0x2a || sol == 0x38 || sol == 0x3a){
+			const float s = (float)((double)d * 0.30000001192092896);
+			Multiplier(k, s);
+			const float e = (float)(((double)n[0] * h[0] + (double)n[1] * h[1]) + (double)n[2] * h[2]);
+			if(e < -0.15000000596046448f){
+				float r[3]; m.Droite(r);
+				const float rn = std::fabs((float)(((double)r[1] * n[1] + (double)n[0] * r[0]) + (double)r[2] * n[2]));
+				if(rn * 0.5 < std::fabs(e)) moi.o1490 = 1;
+			}
+		}else{
+			double facteur;
+			const float e = CCollisionBalayee::Scalaire(h, n);
+			if(e > 0.0f) facteur = 0.30000001192092896;
+			else {
+				const float ae = std::fabs(e);
+				float r[3]; m.Droite(r);
+				const float rn = std::fabs(CCollisionBalayee::Scalaire(r, n));
+				if(rn > (double)ae) facteur = 0.30000001192092896;
+				else {
+					const float e2 = CCollisionBalayee::Scalaire(h, n);
+					if(!(e2 > -0.7070000171661377f)) facteur = 0.10000000149011612;
+					else {
+						const float ae2 = std::fabs(e2);
+						m.Droite(r);
+						const float rn2 = std::fabs(CCollisionBalayee::Scalaire(r, n));
+						facteur = rn2 * 0.5 < (double)ae2 ? 0.004999999888241291 : 0.10000000149011612;
+					}
+				}
+			}
+			Multiplier(k, (float)((double)d * facteur));
+		}
+		k[2] = 0.0f;
+		v[2] = 0.0f;
+		float s[3];
+		for(int i = 0; i < 3; i++) s[i] = (float)((double)a[i] + k[i]);
+		for(int i = 0; i < 3; i++) v[i] = (float)((double)s[i] + v[i]);
+		if(!(v[2] < 0.0f)) v[2] = 0.0f;
+		moi.o1318 = 1;
+		moi.o1324 = 0;
 	}
 };

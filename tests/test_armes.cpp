@@ -1725,6 +1725,47 @@ main(void)
 		  VERIF(l.j == "" && p.o173c[2] == 0.5f && p.o175c[2] == 0.9f); }
 		{ Liens l; l.m14 = true; c.normale[2] = 0.95f; S::PoserAuContact(p, mat, c, S::SeuilC2b1a8(), l); VERIF(p.o175c[2] == 0.95f); }
 		printf("la pose au contact (00481f20) : la position à la fraction moins 0,005 du balayage, le contact du sol en +0x173c à +0x1770, la normale gardée sous 20°\n");
+		// la vitesse au contact (de 0x482c73 à 0x4830fa)
+		{ float r[3]; const float m14[16] = {0.0f, -1.0f, 0.0f};
+		  VERIF(S::Droite(r, m14, [](float *){}) == r && r[1] == -1.0f);
+		  bool place = false; S::Droite(r, nullptr, [&](float *){ place = true; }); VERIF(place);
+		  float w[3] = {1.0f, 2.0f, 3.0f}; S::Multiplier(w, 0.5f); VERIF(w[0] == 0.5f && w[1] == 1.0f && w[2] == 1.5f); }
+		struct Chute {
+			int durs = 0; int droites = 0; float r[3] = {0.0f, -1.0f, 0.0f};
+			void AtterrissageDur(){ durs++; } void Droite(float *o){ droites++; for(int i = 0; i < 3; i++) o[i] = r[i]; }
+		};
+		const float plat[3] = {0.0f, 0.0f, 1.0f};
+		auto chute = [](float vx, float vy, float vz, uint32 o1474, uint32 o1318, uint8 sol){
+			S::Etat e; e.vitesse[0] = vx; e.vitesse[1] = vy; e.vitesse[2] = vz; e.o1474 = o1474; e.o1318 = o1318; e.o1324 = 7; e.o1be = sol; return e; };
+		// la vitesse z positive : +0x1324 à 0 seulement
+		{ Chute m; S::Etat e = chute(1, 0, 0.5f, 1, 0, 0); S::VitesseAuContact(e, plat, m); VERIF(e.o1324 == 0 && e.vitesse[2] == 0.5f && e.o1318 == 0 && m.durs == 0); }
+		// sans +0x1474 : la vitesse z à 0, +0x1318 à 1
+		{ Chute m; S::Etat e = chute(1, 0, -1.0f, 0, 0, 0); S::VitesseAuContact(e, plat, m); VERIF(e.vitesse[2] == 0.0f && e.o1318 == 1 && e.o1324 == 0 && m.durs == 0); }
+		// sur le plat, en tombant vite : l'atterrissage dur, v' = −1 × 0,9 gardé, la vitesse horizontale intacte (k horizontal nul)
+		{ Chute m; S::Etat e = chute(1, 0, -1.0f, 1, 0, 0); S::VitesseAuContact(e, plat, m);
+		  VERIF(m.durs == 1 && e.vitesse[2] == (float)(-1.0 - (0.10000000149011612 * 1.0f) * -1.0) && e.vitesse[0] == 1.0f && e.vitesse[1] == 0.0f && e.o1318 == 1); }
+		// +0x1318 déjà levé, ou −0,3 juste : pas d'atterrissage dur
+		{ Chute m; S::Etat e = chute(1, 0, -1.0f, 1, 1, 0); S::VitesseAuContact(e, plat, m); VERIF(m.durs == 0); }
+		{ Chute m; S::Etat e = chute(1, 0, -0.30000001192092896f, 1, 0, 0); S::VitesseAuContact(e, plat, m); VERIF(m.durs == 0); }
+		// une pente qui monte devant lui (n · h = −0,6, au-dessus de −0,707), la droite (0, −1, 0) perpendiculaire à n :
+		// 0,5 × |r · n| = 0 sous 0,6 : le facteur 0,005
+		{ Chute m; const float n[3] = {-0.6f, 0.0f, 0.8f}; S::Etat e = chute(2, 0, -0.5f, 1, 1, 0); S::VitesseAuContact(e, n, m);
+		  const float vp = (float)(-0.5 - (0.10000000149011612 * 0.8f) * -0.5), d = (float)(0.8f * -vp);
+		  const float kx = (float)(-0.6f * (float)(d * 0.004999999888241291));
+		  VERIF(m.droites == 2 && e.vitesse[2] == vp && e.vitesse[0] == (float)(kx + 2.0f)); }
+		// la même pente plus raide (n · h = −0,8, sous −0,707) : 0,1 ; une pente qui descend devant lui (n · h > 0) : 0,3 sans la droite
+		{ Chute m; const float n[3] = {-0.8f, 0.0f, 0.6f}; S::Etat e = chute(2, 0, -0.5f, 1, 1, 0); S::VitesseAuContact(e, n, m);
+		  const float vp = (float)(-0.5 - (0.10000000149011612 * 0.6f) * -0.5), d = (float)(0.6f * -vp);
+		  VERIF(m.droites == 1 && e.vitesse[0] == (float)((float)(-0.8f * (float)(d * 0.10000000149011612)) + 2.0f)); }
+		{ Chute m; const float n[3] = {0.6f, 0.0f, 0.8f}; S::Etat e = chute(2, 0, -0.5f, 1, 1, 0); S::VitesseAuContact(e, n, m);
+		  const float vp = (float)(-0.5 - (0.10000000149011612 * 0.8f) * -0.5), d = (float)(0.8f * -vp);
+		  VERIF(m.droites == 0 && e.vitesse[0] == (float)((float)(0.6f * (float)(d * 0.30000001192092896)) + 2.0f)); }
+		// une surface particulière (8) : 0,3, et +0x1490 levé quand la droite longe la pente (n · h = −0,6 sous −0,15)
+		{ Chute m; const float n[3] = {-0.6f, 0.0f, 0.8f}; S::Etat e = chute(2, 0, -0.5f, 1, 1, 8); S::VitesseAuContact(e, n, m);
+		  VERIF(m.droites == 1 && e.o1490 == 1); }
+		{ Chute m; m.r[1] = 0.0f; m.r[2] = 1.0f; const float n[3] = {-0.2f, 0.0f, 0.98f}; S::Etat e = chute(2, 0, -0.5f, 1, 1, 0x3a); S::VitesseAuContact(e, n, m);
+		  VERIF(m.droites == 1 && e.o1490 == 0); }
+		printf("la vitesse au contact (00481f20) : la chute amortie de 0,1 × n.z, la poussée le long de la pente (0,3, 0,1 ou 0,005), l'atterrissage dur sous −0,3\n");
 	}
 	printf(echecs ? "test_armes : %d échec(s)\n" : "test_armes : tout passe\n", echecs);
 	return echecs != 0;
