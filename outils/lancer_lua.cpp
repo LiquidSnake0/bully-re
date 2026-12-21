@@ -9178,19 +9178,22 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 	const float zArg1 = arg1.m[14];
 	bool touche = CSolDuPieton::SondeDuSol(sol, arg1.m, centre, 1.0f, &meilleur, 0, q->pos.z, so);
 	if(touche){
-		// la réponse au contact, en observation : ce qu'elle ferait de la position et de la vitesse du joueur (la vitesse :
+		// la réponse au contact : ce qu'elle fait de la position et de la vitesse du joueur (la vitesse :
 		// VitessePieton, m par pas ; +0x1318 remis à 0 avant la sonde en 0x4827f6 ; +0x1474 nul, non suivi par l'outil)
 		const CVector v = VitessePieton(SCRIPT_PED_JOUEUR);
 		sol.vitesse[0] = v.x; sol.vitesse[1] = v.y; sol.vitesse[2] = v.z;
 		sol.o1474 = s.etat.o1474 ? 1 : 0; sol.type = 0xd;
 		CSolDuPieton::PoserAuContact(sol, arg1.m, meilleur, CSolDuPieton::SeuilC2b1a8(), so);
 		CSolDuPieton::VitesseAuContact(sol, meilleur.normale, so);
-		printf("%6.2f s  la réponse de 00481f20 au contact (%s sonde) poserait le joueur en (%.3f, %.3f, %.3f), à %.3f m de (%.3f, %.3f, %.3f) ; "
+		printf("%6.2f s  la réponse de 00481f20 au contact (%s sonde) pose le joueur en (%.3f, %.3f, %.3f), à %.3f m de (%.3f, %.3f, %.3f) ; "
 		       "surface %d ; vitesse (%.3f, %.3f, %.3f) → (%.3f, %.3f, %.3f)%s\n", maintenant / 1000.0, arg1.m[14] != zArg1 ? "seconde" : "première",
 		       sol.position[0], sol.position[1], sol.position[2],
 		       std::sqrt((sol.position[0] - q->pos.x) * (sol.position[0] - q->pos.x) + (sol.position[1] - q->pos.y) * (sol.position[1] - q->pos.y) + (sol.position[2] - q->pos.z) * (sol.position[2] - q->pos.z)),
 		       q->pos.x, q->pos.y, q->pos.z, sol.o1be, v.x, v.y, v.z, sol.vitesse[0], sol.vitesse[1], sol.vitesse[2], so.dur ? ", atterrissage dur" : "");
 	}
+	// La réponse agit sur la position du joueur (la pose au contact, 0x482b4a) ; sa vitesse (VitesseAuContact) n'agit sur rien :
+	// l'outil ne l'intègre pas (VitessePieton la refait des positions).
+	if(touche){ CScriptPed *qj = pietons.Acceder(SCRIPT_PED_JOUEUR); qj->pos = CVector(sol.position[0], sol.position[1], sol.position[2]); }
 	static int avantObjet = -1, avantPieton = -1;
 	static bool parListes = false;
 	const CRelevePieton::Ent *te = touche && meilleur.entite ? (const CRelevePieton::Ent *)meilleur.entite : nil;
