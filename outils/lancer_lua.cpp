@@ -9154,13 +9154,15 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 	const float montee = CSolDuPieton::Montee(avant.z, &zPos);
 	const float pc[4] = {q->pos.x, q->pos.y, zPos, h};
 	CPlacementMatrice::Matrice(pc, courante.m);
-	// La boucle des côtés (CSolDuPieton::BoucleDesCotes, de 0x482456 à 0x4827f0), en observation. La matrice [esp+0xc0] : celle
+	uint32 compteCotes = 0;   // [esp+0x18]
+	// La boucle des côtés (CSolDuPieton::BoucleDesCotes, de 0x482456 à 0x4827f0). La matrice [esp+0xc0] : celle
 	// du joueur, sa ligne +0x30 à la position d'avant (`avant`, supposé +0x1564). Supposés : +0x13c0 levé (PedReset l'écrit à 1),
 	// [esp+0x17] nul (la caméra proche n'est pas suivie), 0xc2b110 et 0xc2b10c nuls (non suivis). +0x15f8 : celui du relevé.
 	// Le centre et le rayon : FUN_00466b50 et FUN_00465cc0 sur le modèle 0xcf312c, (0, 0, 1) au-dessus de la position et 1. Les
 	// deux parcours ont arg5 = 0 : la méthode +0xa4 fait sa réponse, et la position qu'elle pose (0041c390) est suivie dans la copie
-	// de la sonde ; le joueur de l'outil passe par sa propre entrée des piétons (FUN_0047af60 se passe elle-même). Rien n'agit :
-	// la position, le code de balayage et l'état de la copie sont rendus après, et le journal dit ce que la boucle ferait.
+	// de la sonde ; le joueur de l'outil passe par sa propre entrée des piétons (FUN_0047af60 se passe elle-même). La position où
+	// elle finit est posée sur le joueur (x et y ; z dans la position tenue par la montée, `zPos`, et sur le joueur quand il n'y a
+	// pas de montée) ; le compte [esp+0x18] passe à la sonde du sol. L'état de la copie est rendu après.
 	{
 		CRelevePieton::Ent *moiC = &s.ents[objets.size() + SCRIPT_PED_JOUEUR];
 		CCollisionBalayee::Matrice mc = courante;
@@ -9168,7 +9170,6 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 		s.mp = courante;
 		const CContactPieton::Etat etatAvant = s.etat;
 		s.etat.position[0] = q->pos.x; s.etat.position[1] = q->pos.y; s.etat.position[2] = zPos;
-		const uint16 codeAvant = codeDeBalayage;
 		struct CCotesOutil {
 			CSondeOutil *s; CRelevePieton::Ent *moi;
 			typedef CVolProjectile::ContactBalaye C;
@@ -9189,11 +9190,11 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 		ec.position[0] = q->pos.x; ec.position[1] = q->pos.y; ec.position[2] = zPos;
 		ec.o13c0 = 1; ec.o15f8 = pr.o15f8 ? 1 : 0; ec.type = 0xd;
 		CVolProjectile::ContactBalaye kc;
-		uint32 compte = 0;
+		uint32 &compte = compteCotes;
 		s.poses = 0;
 		const int passes = CSolDuPieton::BoucleDesCotes(ec, mc.m, &kc, &compte, false, co);
 		const bool repose = ec.position[0] != q->pos.x || ec.position[1] != q->pos.y || ec.position[2] != zPos;
-		const float *fin = repose ? ec.position : s.etat.position;
+		float fin[3]; for(int i = 0; i < 3; i++) fin[i] = repose ? ec.position[i] : s.etat.position[i];
 		const CRelevePieton::Ent *te = (const CRelevePieton::Ent *)kc.entite;
 		static int avantPasses = 1, avantEnt = -1; static bool avantRepose = false;
 		const int clef = !te ? -1 : te->pieton >= 0 ? 100000 + te->pieton : te->objet;
@@ -9202,15 +9203,22 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 			const CVueObjet *d = te && te->objet >= 0 ? DonneesObjet(objets[te->objet].modele) : nil;
 			std::string nom = !te ? "rien" : te->pieton >= 0 ? "le piéton " + std::to_string(te->pieton) : d ? d->nom : "?";
 			printf("%6.2f s  la boucle des côtés (00481f20) : %d passe(s), dernier contact %s, %d pose(s) de la position%s ; le joueur "
-			       "serait en (%.3f, %.3f, %.3f), à %.3f m de (%.3f, %.3f, %.3f) ; %d image(s) avec contact jusqu'ici\n", maintenant / 1000.0, passes, nom.c_str(), s.poses,
+			       "est mis en (%.3f, %.3f, %.3f), à %.3f m de (%.3f, %.3f, %.3f) ; %d image(s) avec contact jusqu'ici\n", maintenant / 1000.0, passes, nom.c_str(), s.poses,
 			       repose ? ", reposé à la position d'avant le pas" : "", fin[0], fin[1], fin[2],
 			       std::sqrt((fin[0] - q->pos.x) * (fin[0] - q->pos.x) + (fin[1] - q->pos.y) * (fin[1] - q->pos.y) + (fin[2] - zPos) * (fin[2] - zPos)),
 			       q->pos.x, q->pos.y, zPos, images);
 			avantPasses = passes; avantRepose = repose; avantEnt = clef;
 		}
-		codeDeBalayage = codeAvant;
 		s.etat = etatAvant;
 		s.poses = 0;
+		if(passes > 1){
+			CScriptPed *qj = pietons.Acceder(SCRIPT_PED_JOUEUR);
+			qj->pos.x = fin[0]; qj->pos.y = fin[1];
+			if(montee == 0.0f) qj->pos.z = fin[2];
+			zPos = fin[2];
+			const float pf[4] = {q->pos.x, q->pos.y, zPos, h};
+			CPlacementMatrice::Matrice(pf, courante.m);
+		}
 	}
 	CSolDuPieton::MatriceDuSol(arg1.m, courante.m, avant.z, &zPos, montee);
 	const float pm[4] = {q->pos.x, q->pos.y, zPos, h};
@@ -9221,8 +9229,7 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 	CVolProjectile::ContactBalaye meilleur;
 	meilleur.fraction = 3.4028234663852886e+38f;   // l'appelante (00481f20, 0x48290d) remet le meilleur à FLT_MAX
 	// La sonde du sol de 00481f20 (CSolDuPieton::SondeDuSol) : la première sonde, puis la seconde montée de 0,77 avec arg5.
-	// Supposés : le compte [esp+0x18] nul (la boucle des côtés par 0046c970 n'est pas suivie), le z d'entrée celui du joueur
-	// (la montée de 0x4828c7 n'est pas suivie).
+	// Supposé : le z d'entrée celui du joueur (la montée de 0x4828c7 n'est pas suivie).
 	struct CSolOutil {
 		CSondeOutil *s; CRelevePieton::Ent *moi; bool dur = false;
 		bool Sonder(float *mat, const float *c, float r, CVolProjectile::ContactBalaye *k, bool a5) { return CSondePieton::Sonder(moi, (const float *)mat, c, r, k, a5, *s); }
@@ -9237,7 +9244,7 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 	CSolDuPieton::Etat sol;
 	sol.position[0] = q->pos.x; sol.position[1] = q->pos.y; sol.position[2] = zPos;
 	const float zArg1 = arg1.m[14];
-	bool touche = CSolDuPieton::SondeDuSol(sol, arg1.m, centre, 1.0f, &meilleur, 0, q->pos.z, so);
+	bool touche = CSolDuPieton::SondeDuSol(sol, arg1.m, centre, 1.0f, &meilleur, compteCotes, q->pos.z, so);
 	if(touche){
 		// la réponse au contact : ce qu'elle fait de la position et de la vitesse du joueur (la vitesse :
 		// VitessePieton, m par pas ; +0x1318 remis à 0 avant la sonde en 0x4827f6 ; +0x1474 nul, non suivi par l'outil)
