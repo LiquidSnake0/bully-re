@@ -27,7 +27,7 @@ struct CSolDuPieton {
 	// +0x2f4 du porteur (le premier mot du composant), puis, tant que le +0x2f4 de e n'est pas nul, e = ce mot : le dernier non
 	// nul de la chaîne. qui non nul, e non nul et égal à qui : +0x2c à 1 ; puis FUN_00476470 sur le porteur (ecx reste le
 	// porteur) vraie, et l'horloge (0xc1a9b4) strictement au-dessus de +0x18 + 500 et strictement sous +0x18 + 10 000 (sans
-	// signe) : +0x2c à 2 et 00485900 sur le composant ; +0x18 reçoit l'horloge. Avec qui nul (la réponse au contact) : rien.
+	// signe) : +0x2c à 2 et FUN_00485900 sur le composant (CScriptPedPool::QuitterSonMeneur) ; +0x18 reçoit l'horloge. Avec qui nul (la réponse au contact) : rien.
 	// `m` porte : Suivant(e) (le mot +0x2f4), F476470(porteur), F485900().
 	struct Composant2f0 { const void *porteur = nullptr; uint32 o18 = 0, o2c = 0; };
 	template<class M>

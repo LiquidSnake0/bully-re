@@ -672,6 +672,13 @@ main(void)
 		VERIF(g.RenvoyerAllie(SCRIPT_PED_JOUEUR, algie));
 		VERIF(j->suiveur == -1 && a->meneur == -1 && a->suiveur == -1 && a->laisse == 0 && a->etatAllie == 1 && a->sprintSansFin);
 		VERIF(g.Acceder(autre)->meneur == -1 && g.Acceder(autre)->laisse == 0);
+		// FUN_00485900 : le suiveur quitte son meneur (les champs du renvoi d'abord, puis FUN_00485880) ; sans meneur, faux, mais
+		// les champs du renvoi sont posés quand même.
+		VERIF(g.RecruterAllie(SCRIPT_PED_JOUEUR, algie, true) && a->meneur == SCRIPT_PED_JOUEUR && a->laisse != 0);
+		a->etatAllie = 3; a->sprintSansFin = false;
+		VERIF(g.QuitterSonMeneur(algie) && j->suiveur == -1 && a->meneur == -1 && a->laisse == 0 && a->etatAllie == 1 && a->sprintSansFin);
+		a->etatAllie = 3; a->sprintSansFin = false;
+		VERIF(!g.QuitterSonMeneur(algie) && a->etatAllie == 1 && a->sprintSansFin && !g.QuitterSonMeneur(-1));
 		// Un nouveau suiveur remplace l'ancien ; le piéton supprimé n'est plus tenu par personne.
 		VERIF(g.RecruterAllie(SCRIPT_PED_JOUEUR, algie, true) && g.RecruterAllie(SCRIPT_PED_JOUEUR, autre, true));
 		VERIF(j->suiveur == autre && a->meneur == -1);

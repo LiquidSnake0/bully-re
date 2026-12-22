@@ -25,7 +25,7 @@ posséder le jeu (Steam ou disque).
 
 ## Avancement
 
-**13,9 % du code du jeu recréé** (1464 fonctions sur 14 463), soit 9,6 % de `bully.exe` entier (1479 sur 20 819) ; 14,2 % de l'exe compris
+**13,9 % du code du jeu recréé** (1465 fonctions sur 14 463), soit 9,6 % de `bully.exe` entier (1480 sur 20 819) ; 14,2 % de l'exe compris
 (code, documentation, noms). Le code du jeu, c'est `bully.exe` sans le moteur Gamebryo,
 Lua, TinyXML ni le runtime C, qui ne se recréent pas à la main : le tri des 20 819
 fonctions est dans [docs/classement.md](docs/classement.md). Le détail par
