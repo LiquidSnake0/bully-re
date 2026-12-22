@@ -1718,6 +1718,19 @@ struct CJugeOutil : CJugeAction {
 		if(type == kRumbleMission) return rumbleMission;
 		if(type == kCachette) return 0;
 		if(type == kHeure) return ConditionMission(type, mots);
+		// PlayerInTriggerVolume (FUN_005ff940, CDatPools::ConditionDansDeclencheur) : le joueur dans le déclencheur nommé en +4.
+		static const uint32 kJoueurDansDecl = ActionHash("PlayerInTriggerVolume");
+		if(type == kJoueurDansDecl){
+			const std::string nom = f.ChaineCitee((uint32)d + 8);
+			const bool r = donnees.ConditionDansDeclencheur(nom.c_str(), pietons.Acceder(SCRIPT_PED_JOUEUR)->pos);
+			static std::map<std::string, int> vu;
+			auto it = vu.find(nom);
+			if(it == vu.end() || it->second != (int)r){
+				vu[nom] = r;
+				printf("%6.2f s  PlayerInTriggerVolume « %s » (FUN_005ff940) : %s%s\n", t, nom.c_str(), r ? "vrai" : "faux", donnees.Declencheur(nom.c_str()) == -1 ? " (déclencheur absent)" : "");
+			}
+			return r;
+		}
 		nonLues[type]++;
 		return -1;
 	}

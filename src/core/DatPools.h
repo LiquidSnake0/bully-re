@@ -64,6 +64,12 @@ public:
 	const CTriggerPointPoint *Point(int handle, int n) const;
 	// PlayerIsInTrigger / PedIsInTrigger (FUN_006d6e50) : la position est dans la zone du déclencheur.
 	bool DansDeclencheur(int handle, const CVector &pos) const;
+	// FUN_005ff940 (le juge de PlayerInTriggerVolume, l'emplacement 1 de la table de ConditionPlayerInTriggerVolume ; lue à
+	// l'assembleur de 0x5ff940 à 0x5ff99d, ret 4) : le nom +4 de la condition cherché dans les déclencheurs (FUN_006d78c0, ecx =
+	// 0x20c7e98) ; -1 : faux ; un indice négatif, une case libre (le bit 0x80 de son octet dans le tableau +4 du pool 0x20c7c48)
+	// ou une adresse de case nulle (+0 du pool plus l'indice fois la taille +0xc) : faux ; sinon FUN_006d6e50 sur la position du
+	// joueur (0xc1aea8 : la ligne +0x30 de sa matrice +0x14, sinon +4) et son octet. `pos` est cette position.
+	bool ConditionDansDeclencheur(const char *nom, const CVector &pos) const;
 	// Un point dans la zone d'un déclencheur (pour l'outil, qui y pose le joueur) : la moyenne des sommets de son périmètre, dans
 	// le repère du monde (le lacet, puis la position), à mi-hauteur sans dépasser 0,5 m. Faux sans déclencheur ni périmètre.
 	bool CentreDeclencheur(int handle, CVector &centre) const;

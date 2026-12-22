@@ -162,6 +162,14 @@ CDatPools::DansDeclencheur(int h, const CVector &pos) const
 }
 
 bool
+CDatPools::ConditionDansDeclencheur(const char *nom, const CVector &pos) const
+{
+	const int h = Declencheur(nom);   // FUN_006d78c0
+	if(h == -1 || h < 0) return false;
+	return DansDeclencheur(h, pos);   // la case libre (ZoneParHandle), puis FUN_006d6e50
+}
+
+bool
 CDatPools::CentreDeclencheur(int h, CVector &centre) const
 {
 	const CTriggerZone *z = ZoneParHandle(h);
