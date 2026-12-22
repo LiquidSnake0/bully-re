@@ -1718,19 +1718,24 @@ struct CJugeOutil : CJugeAction {
 		if(type == kRumbleMission) return rumbleMission;
 		if(type == kCachette) return 0;
 		if(type == kHeure) return ConditionMission(type, mots);
-		// PlayerInTriggerVolume (FUN_005ff940, CDatPools::ConditionDansDeclencheur) : le joueur dans le déclencheur nommé en +4.
-		static const uint32 kJoueurDansDecl = ActionHash("PlayerInTriggerVolume");
-		if(type == kJoueurDansDecl){
+		// PlayerInTriggerVolume (FUN_005ff940, CDatPools::ConditionDansDeclencheur) : le joueur dans le déclencheur nommé en +4 ;
+		// InTriggerVolume (FUN_005ff8d0) : le piéton du contexte (l'outil rend faux sans piéton : le jeu ne le teste pas).
+		static const uint32 kJoueurDansDecl = ActionHash("PlayerInTriggerVolume"), kDansDecl = ActionHash("InTriggerVolume");
+		if(type == kJoueurDansDecl || (type == kDansDecl && moi)){
+			const bool joueur = type == kJoueurDansDecl;
 			const std::string nom = f.ChaineCitee((uint32)d + 8);
-			const bool r = donnees.ConditionDansDeclencheur(nom.c_str(), pietons.Acceder(SCRIPT_PED_JOUEUR)->pos);
+			const bool r = donnees.ConditionDansDeclencheur(nom.c_str(), joueur ? pietons.Acceder(SCRIPT_PED_JOUEUR)->pos : moi->pos);
 			static std::map<std::string, int> vu;
-			auto it = vu.find(nom);
+			const std::string clef = (joueur ? std::string("J ") : std::to_string(ped) + " ") + nom;
+			auto it = vu.find(clef);
 			if(it == vu.end() || it->second != (int)r){
-				vu[nom] = r;
-				printf("%6.2f s  PlayerInTriggerVolume « %s » (FUN_005ff940) : %s%s\n", t, nom.c_str(), r ? "vrai" : "faux", donnees.Declencheur(nom.c_str()) == -1 ? " (déclencheur absent)" : "");
+				vu[clef] = r;
+				if(joueur) printf("%6.2f s  PlayerInTriggerVolume « %s » (FUN_005ff940) : %s%s\n", t, nom.c_str(), r ? "vrai" : "faux", donnees.Declencheur(nom.c_str()) == -1 ? " (déclencheur absent)" : "");
+				else printf("%6.2f s  InTriggerVolume « %s » du piéton %d (FUN_005ff8d0) : %s%s\n", t, nom.c_str(), ped, r ? "vrai" : "faux", donnees.Declencheur(nom.c_str()) == -1 ? " (déclencheur absent)" : "");
 			}
 			return r;
 		}
+		if(type == kDansDecl) return 0;
 		nonLues[type]++;
 		return -1;
 	}

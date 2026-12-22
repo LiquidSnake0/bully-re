@@ -10,7 +10,7 @@ runtime C, qui ne se recréent pas à la main : le tri est dans [classement.md](
 
 | | Fonctions | % du nombre | Octets de code | % du code |
 |---|---:|---:|---:|---:|
-| **Recréées** (citées dans `src/`) | 1 466 | 10,1 % | 430 466 | **13,9 %** |
+| **Recréées** (citées dans `src/`) | 1 467 | 10,1 % | 430 563 | **13,9 %** |
 | Comprises (code, docs, outils, noms) | 2 364 | 16,3 % | 634 316 | 20,4 % |
 | Total du code du jeu | 14 463 | 100 % | 3 102 418 | 100 % |
 
@@ -18,7 +18,7 @@ runtime C, qui ne se recréent pas à la main : le tri est dans [classement.md](
 
 | | Fonctions | % du nombre | Octets de code | % du code |
 |---|---:|---:|---:|---:|
-| **Recréées** (citées dans `src/`) | 1 481 | 7,1 % | 431 034 | **9,6 %** |
+| **Recréées** (citées dans `src/`) | 1 482 | 7,1 % | 431 131 | **9,6 %** |
 | Comprises (code, docs, outils, noms) | 2 397 | 11,5 % | 636 828 | 14,2 % |
 | Total de l'exe | 20 819 | 100 % | 4 480 993 | 100 % |
 
@@ -27,7 +27,7 @@ runtime C, qui ne se recréent pas à la main : le tri est dans [classement.md](
 | Dossier | Fonctions | Octets |
 |---|---:|---:|
 | `src/peds` | 635 | 159 552 |
-| `src/core` | 471 | 139 723 |
+| `src/core` | 472 | 139 820 |
 | `src/objects` | 241 | 85 178 |
 | `src/collision` | 72 | 37 146 |
 | `src/anim` | 96 | 30 270 |

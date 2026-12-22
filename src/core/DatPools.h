@@ -69,6 +69,10 @@ public:
 	// 0x20c7e98) ; -1 : faux ; un indice négatif, une case libre (le bit 0x80 de son octet dans le tableau +4 du pool 0x20c7c48)
 	// ou une adresse de case nulle (+0 du pool plus l'indice fois la taille +0xc) : faux ; sinon FUN_006d6e50 sur la position du
 	// joueur (0xc1aea8 : la ligne +0x30 de sa matrice +0x14, sinon +4) et son octet. `pos` est cette position.
+	// FUN_005ff8d0 (le juge d'InTriggerVolume, l'emplacement 1 de la table de ConditionInTriggerVolume ; lue à l'assembleur de
+	// 0x5ff8d0 à 0x5ff92e, ret 4) : la même, instruction pour instruction, sauf la position : celle du piéton du contexte (« mov
+	// edx,[esp+0x8] ; mov eax,[edx+0x8] » : +8 de l'argument ; la ligne +0x30 de sa matrice +0x14, sinon +4), lue sans tester le
+	// piéton.
 	bool ConditionDansDeclencheur(const char *nom, const CVector &pos) const;
 	// Un point dans la zone d'un déclencheur (pour l'outil, qui y pose le joueur) : la moyenne des sommets de son périmètre, dans
 	// le repère du monde (le lacet, puis la position), à mi-hauteur sans dépasser 0,5 m. Faux sans déclencheur ni périmètre.

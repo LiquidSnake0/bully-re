@@ -100,7 +100,7 @@ outside the repository.
 
 ## Status
 
-**13.9 % of the game's own code recreated** (1466 of 14,463 functions), or 9.6 % of the whole `bully.exe` (1481 of 20,819); 14.2 % of the exe
+**13.9 % of the game's own code recreated** (1467 of 14,463 functions), or 9.6 % of the whole `bully.exe` (1482 of 20,819); 14.2 % of the exe
 understood (code, docs, names). The game's own code is `bully.exe` minus the Gamebryo
 engine, Lua, TinyXML and the C runtime, which are not recreated by hand: the sorting of
 all 20,819 functions is in [docs/classement.md](docs/classement.md). Breakdown in
