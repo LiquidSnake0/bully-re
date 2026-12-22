@@ -50,6 +50,35 @@ ComparerCondition(float a, float b, unsigned op)
 	}
 }
 
+// FUN_005fb850 (cdecl, lue à l'assembleur de 0x5fb850 à 0x5fb8ad ; FUN_005fbb50 n'est qu'un « jmp 0x5fb850 », appelé par
+// quatorze juges), le comparateur entier des conditions : « cmp eax,0x5 ; ja » : un opérateur au-dessus de 5 (sans signe) rend
+// faux ; sinon la table 0x5fb8b0 (six adresses, lues dans le fichier) : 0 a = b ; 1 a ≠ b ; 2 a < b (« jge » : signé) ;
+// 3 a > b (« jle ») ; 4 a ≤ b (« jg ») ; 5 a ≥ b (« jge » vers « mov al,0x1 »).
+inline bool
+ComparerEntiers(int a, int b, unsigned op)
+{
+	switch(op){
+	case 0: return a == b;
+	case 1: return a != b;
+	case 2: return a < b;
+	case 3: return a > b;
+	case 4: return a <= b;
+	case 5: return a >= b;
+	default: return false;
+	}
+}
+
+// FUN_005fdab0 (le juge de SpecialPoints, l'emplacement 1 de la table de ConditionSpecialPoints ; lue à l'assembleur de
+// 0x5fdab0 à 0x5fdace, ret 4) : le mot +0x18c8 du piéton du contexte (+8 de l'argument, lu sans le tester) comparé au mot +4 de
+// la condition par l'opérateur +8 (« push [ecx+0x8] ; push [ecx+0x4] ; push eax ; call 0x5fbb50 »). +0x18c8 : les points
+// « spéciaux » du piéton (le nom de la condition), écrits à 4 en 0x4803ff (dans 0047ffe0), par 00478e30 (un mot +0x78, non
+// lu), par PedSetSpecial (00474200), par 00472c80 et par 00476fa0 ; l'outil ne les suit pas.
+inline bool
+ConditionPointsSpeciaux(int o18c8, int seuil, unsigned op)
+{
+	return ComparerEntiers(o18c8, seuil, op);
+}
+
 // FUN_005fd650 (ConditionActionRequestButton), l'état du bouton d'une action : l'octet de son état (bit 0, bit 1) lu
 // selon le mode +8 : 3 : aucun des deux bits ; 2 : l'un des deux ; sinon : le bit 0.
 inline bool

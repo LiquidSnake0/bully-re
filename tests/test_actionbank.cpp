@@ -144,6 +144,13 @@ main(void)
 		// FUN_005fb750 : les six comparateurs (≈ à 1e-5 près) ; FUN_005fd650 : l'état d'un bouton selon le mode.
 		VERIF(ComparerCondition(1.0f, 1.000001f, 0) && !ComparerCondition(1.0f, 1.1f, 0) && ComparerCondition(1.0f, 1.1f, 1));
 		VERIF(ComparerCondition(0.1f, 0.2f, 2) && !ComparerCondition(0.2f, 0.2f, 2) && ComparerCondition(0.3f, 0.2f, 3));
+		// FUN_005fb850 (le comparateur entier) et SpecialPoints (FUN_005fdab0)
+		VERIF(ComparerEntiers(3, 3, 0) && !ComparerEntiers(3, 4, 0) && ComparerEntiers(3, 4, 1) && !ComparerEntiers(3, 3, 1));
+		VERIF(ComparerEntiers(-1, 0, 2) && !ComparerEntiers(0, 0, 2) && ComparerEntiers(1, -1, 3) && !ComparerEntiers(0, 0, 3));
+		VERIF(ComparerEntiers(0, 0, 4) && ComparerEntiers(-5, 0, 4) && !ComparerEntiers(1, 0, 4) && ComparerEntiers(0, 0, 5) && !ComparerEntiers(-1, 0, 5));
+		VERIF(!ComparerEntiers(0, 0, 6) && !ComparerEntiers(0, 0, 0xffffffffu));
+		VERIF(ConditionPointsSpeciaux(4, 3, 5) && !ConditionPointsSpeciaux(4, 5, 5) && ConditionPointsSpeciaux(4, 4, 0));
+		printf("SpecialPoints (FUN_005fdab0) : le mot +0x18c8 du piéton comparé au seuil par FUN_005fb850, six opérateurs signés\n");
 		VERIF(ComparerCondition(0.2f, 0.2f, 4) && ComparerCondition(0.2f, 0.2f, 5) && !ComparerCondition(0.1f, 0.2f, 5) && !ComparerCondition(0.1f, 0.2f, 9));
 		VERIF(EtatBoutonCondition(1, 1) && !EtatBoutonCondition(2, 1) && EtatBoutonCondition(2, 2) && EtatBoutonCondition(0, 3) && !EtatBoutonCondition(1, 3));
 		// rand() du CRT : graine 1 → 41, puis 18467, 6334 (les premières valeurs connues de Visual C++).
