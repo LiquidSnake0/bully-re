@@ -147,8 +147,13 @@ chantier. Un point fini passe en bas, avec son commit.
         b. **la piste Locomotion : sa branche commune est faite le 23.11** (voir « Fait »). Ce qui reste, dans l'ordre :
            - **pistes sans vitesse et déplacement des piétons : faits le 25.11 ; CombatLoco, FollowPath et la couche du
              joueur : faits le 26.11** (voir « Fait »). Ce qui reste, dans l'ordre (le prochain chantier est le premier) :
-             0. **le prochain chantier : la boucle des côtés de 00481f20 (de 0x48252b à 0x482777, 0046c970 par secteur), puis
-                la vitesse au contact qui agit (d, « Le 21.12 » plus bas)**, puis les points suivants. **Faits le 21.12 (séance
+             0. **le prochain chantier : la fin de la prise de 1_02 sans la liste inconnue d'IsUsingDoor** (b, « ce qui reste
+                posé à la main » : juger IsUsingDoor fausse, sa vraie valeur dans l'outil, fait échouer 1_02 ; mesuré le 22.12),
+                **puis les supposés de la boucle des côtés** (d, « Le 22.12 » plus bas : 0xc2b110 et 0xc2b10c par 00483540,
+                [esp+0x17] par la caméra proche, +0x13c0, l'autre piéton qui ne répond pas), **puis la vitesse au contact qui
+                agit** (d, « Le 21.12 »), puis les points suivants. **Faits le 22.12 (séance 1)** (voir « Fait ») : la boucle
+                des côtés de 00481f20 lue, recréée et agissant sur le joueur dans l'outil (7883afa, 64d86c9, 4875595), 00485900
+                (f8aa661), cinq juges de conditions (e4c9ee5, fc3b2fa, e2ce568, 1455711, 6f0ee26). **Faits le 21.12 (séance
                 1)** (voir « Fait ») : la réponse de 00481f20 au contact lue et recréée (CSolDuPieton, src/peds/SolDuPieton.h :
                 774958e, 9bd25cb, 227ab08, feca965), la montée et la matrice de la sonde du sol (ed1df19), le balayage des
                 listes suivi (7e06da4), la réponse branchée (ffd56d9) puis agissant sur la position du joueur (8384e04),
@@ -196,14 +201,27 @@ chantier. Un point fini passe en bas, avec son commit.
                      (0,35), lu après le commit ; les replis de la cible de FUN_005ff1d0 (FUN_004d7630, +0x544) non plus ;
                    - **ce qui reste posé à la main dans la commande de 1_02** : les `--sequence` de 48, 51 et 53 s (les leçons
                      d'avant la prise), la parade (`--jouer` de 42 et 45 s), l'humiliation (`--jouer …/Humiliate_Init@84`), et
-                     `--frapper` (un coup léger toutes les 0,6 s) ;
+                     `--frapper` (un coup léger toutes les 0,6 s). **Mesuré le 22.12 (1455711)** : IsUsingDoor (FUN_00606b00,
+                     recréée : ConditionUtiliseUnePorte) est sous « not » dans les conditions de GIVE et RCV de Grapples.cat
+                     (tools/cat.py Grapples.cat --pistes --mots, lignes 107, 1731, 1742, 2261, 2275, 2292, 2306). L'outil la
+                     juge -1 : la liste est inconnue. Jugée fausse (l'outil n'a pas +0x1dd4, l'entité qu'un piéton utilise), la
+                     liste passe : à 61,55 s le contrôleur du joueur ne va plus à /Global/TrainingPlayer/Default/#1fa5b359,
+                     PedReset ne lâche plus le partenaire de prise à 61,58 s, et 1_02 échoue à 88,64 s. La commande de la prise
+                     (le bouton 3 de 61 s à 62,5 s, le bouton 2 à 65,5 s) repose donc sur cette liste inconnue : à refaire avec
+                     IsUsingDoor fausse, en lisant ce que GIVE et RCV jouent alors (la prise continue : sur quel bouton elle
+                     finit dans le jeu) ;
                    - **les conditions que 1_02 juge encore -1** (la fin de son journal, « conditions pas encore lues ») :
-                     TargetFriendsAttacker (00601010, 309 octets ; 5 800 jugements), SpecialPoints (005fdab0, 33 octets, lue :
-                     005fbb50, un saut vers 005fb850, avec le +0x18c8 du piéton et les mots +4 et +8 de la condition ; 005fb850
-                     non lue, +0x18c8 non suivi ; 4 847), FactionScan (775), IsPlayerFacingMirror (00606890, 271 octets ; 604),
-                     AcquirePunishableTarget (57), TargetProjectile (19), PlayerInTriggerVolume (005ff940, 96 octets ; 10),
-                     IsUsingDoor (00606b00, 54 octets, lue : le +0x1dd4 du piéton, une entité de genre 6 dont le +0x184 n'est pas
-                     nul ; l'outil n'a pas ce +0x1dd4 ; 1), DamageFromBurningFire (1).
+                     TargetFriendsAttacker (00601010, 309 octets ; 5 800 jugements), SpecialPoints (FUN_005fdab0 et
+                     FUN_005fb850 recréées le 22.12, e2ce568 : ConditionPointsSpeciaux ; reste -1 parce que l'outil ne suit pas
+                     +0x18c8 : écrit à 4 en 0x4803ff (dans 0047ffe0), par 00478e30 (un mot +0x78, non lu : sans doute la fiche
+                     de statistiques, à lire), par PedSetSpecial (00474200), 00472c80 et 00476fa0 ; 4 847), FactionScan (775),
+                     IsPlayerFacingMirror (00606890, 271 octets ; 604), AcquirePunishableTarget (57), TargetProjectile (19),
+                     IsUsingDoor (recréée, gardée à -1 : voir le point d'avant). Jugées depuis le 22.12 : PlayerInTriggerVolume
+                     (FUN_005ff940, e4c9ee5 : GirlsBathroom1 et 2, faux), InTriggerVolume (FUN_005ff8d0, fc3b2fa : CafTrigger,
+                     absent des déclencheurs de l'outil ; s'il est chargé dans le jeu à ce moment n'est pas cherché),
+                     DamageFromBurningFire (FUN_0065ab60, 6f0ee26 : l'arme du coup à −7, faux). Dans les autres missions
+                     restent aussi #51223f18, #2d6e411a, #615bb746, #1c54efa3, #00f5a5d8, #358047dd, #50fdfde3 (noms non
+                     cherchés).
                    Lu et écarté le 15.12 (séance 1) : l'ordre des scripts et des piétons dans une image (0042fd60 : les scripts
                    avant les piétons ; l'inversion casse 1_02).
                 a. **le relais au partenaire de prise : fait le 15.12** (58d707d, `RelaisAuPartenaire`, src/peds/CoupRecu.h ; les
@@ -262,6 +280,28 @@ chantier. Un point fini passe en bas, avec son commit.
                    0x4830f0 ; +0x18b0. Lu en passant : 005ebb10 (sur 0xd13730) est la recherche d'une entité dans la table des
                    suiveurs de trajet (le compte +0x580, des entrées de 0x2c octets : CSuiveursTrajet::Trouver,
                    src/entities/SuiviTrajet.h) ; la méthode +0x10 de CPed est 00828240 (« xor al,al ; ret »).
+                   **Le 22.12 (séance 1)** (voir « Fait ») : **la boucle des côtés est lue de 0x482456 à 0x4827f0 et recréée**
+                   (CSolDuPieton::BoucleDesCotes, 7883afa ; son en-tête dit le déroulé) : quatre passes quand +0x13c0 n'est pas
+                   nul (écrit à 1 seulement, par PedReset 006162d0, 006ac910 et 006acba0), le contact +0x1864 oublié quand
+                   +0x13a8 est levé sans +0x13ac, FUN_0047ab70 puis FUN_0047af60 avec arg5 = 0 (la méthode +0xa4 fait toute sa
+                   réponse ; les piétons sont testés), ou, +0x15f8 levé, FUN_0046c970 par secteur avec (0, 1) ; une passe sans
+                   contact arrête ; à la dernière, ou pour le joueur avec 0xc2b110 > 12 (0xa33944), 0xc2b10c non nul et
+                   FUN_00476c20 fausse, la position reprend la ligne +0x30 de [esp+0xc0] (la position d'avant le pas). **Dans
+                   l'outil** (SonderLeJoueur) : appelée à chaque image (64d86c9), puis agissant (4875595) : la position où elle
+                   finit est posée sur le joueur, son compte passe à la sonde du sol. Mesuré : le joueur est repoussé des
+                   piétons qu'il touche (de 0,02 à 0,17 m par image ; 1_02 16 images avec contact, 1_03 80, 1_05 163 dont une
+                   repose à 113,36 s, 1_07 51) ; il ne passe plus sur la citrouille de 1_05 ; 1_03, 1_05 et 1_07 finissent de
+                   0,20 à 0,76 s plus tard. **Ce qui reste, dans l'ordre** :
+                   - **les supposés de l'outil** : +0x13c0 levé ; [esp+0x17] nul (posé à 1 en 0x48232f, dans la caméra proche de
+                     0x482268 à 0x4823fc : le joueur, +0x13e8 ou +0x131c, 0xc3cc68 et 004f11a0, la distance à la caméra
+                     0xc3ccf4 contre 0xc3cd00 × 0x90ce08 ; non lue au-delà) ; 0xc2b110 (compté de 1 en 1 dans 00483540 en
+                     0x483453, remis à 0 en 0x4834b4, 0x4834de, 0x4834ec et par 004750b3 ; à lire : ce qu'il compte) et 0xc2b10c
+                     (posé à 1 par le morceau de l'octet 0xc2b10b de la méthode +0xa4, CContactPieton::SansPietons, g.c2b10c ;
+                     remis à 0 en 0x4834a3) : l'outil les tient à 0 ;
+                   - **l'autre piéton ne répond pas** : dans l'outil seul le joueur a la sonde et la boucle ; le piéton touché
+                     n'est ni repoussé ni arrêté (dans le jeu, sa propre boucle le fait) ;
+                   - la citrouille (un objet cassable) n'est plus touchée dans 1_05 (le trajet a changé) : la poussée
+                     FUN_0046b880 et la casse restent non suivies.
                    **Le 21.12 (séance 1)** (voir « Fait ») : la réponse de 00481f20 est lue à l'assembleur de 0x48240e à
                    0x48294e (sauf la boucle des côtés) et de 0x482953 à 0x483156, et recréée par morceaux
                    (src/peds/SolDuPieton.h, test_armes) : la montée (Montee, 0x48240e : le piéton qui descend est tenu à sa
@@ -673,6 +713,15 @@ chantier. Un point fini passe en bas, avec son commit.
      cookies du compte, rien à voir avec la rétro-ingénierie).
 
 ## Fait
+
+- La boucle des côtés de 00481f20 et cinq juges de conditions (22.12, séance 1 ; 7883afa, 64d86c9, 4875595, f8aa661, e4c9ee5,
+  fc3b2fa, e2ce568, 1455711, 6f0ee26) : **la boucle des côtés** lue de 0x482456 à 0x4827f0 et recréée
+  (CSolDuPieton::BoucleDesCotes, test_armes), appelée par l'outil puis **agissant sur le joueur** (il est repoussé des
+  piétons qu'il touche ; 1_03, 1_05, 1_07 finissent de 0,20 à 0,76 s plus tard) ; **FUN_00485900** (le piéton quitte son
+  meneur, CScriptPedPool::QuitterSonMeneur, test_scriptpeds) ; **PlayerInTriggerVolume** (FUN_005ff940) et **InTriggerVolume**
+  (FUN_005ff8d0) jugées dans les missions (CDatPools::ConditionDansDeclencheur) ; **SpecialPoints** (FUN_005fdab0) et le
+  comparateur entier **FUN_005fb850** (et FUN_005fbb50), **IsUsingDoor** (FUN_00606b00, gardée à -1 : la juger fausse casse
+  1_02), **DamageFromBurningFire** (FUN_0065ab60, jugée) dans src/core/ConditionListe.h (test_actionbank).
 
 - La réponse de 00481f20 au contact de la sonde du sol (21.12, séance 1 ; 774958e, 9bd25cb, 227ab08, feca965, ffd56d9,
   7e06da4, ed1df19, 8384e04, 2282817), lue à l'assembleur et recréée par morceaux (CSolDuPieton, src/peds/SolDuPieton.h ;
