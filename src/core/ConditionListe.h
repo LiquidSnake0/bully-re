@@ -79,6 +79,18 @@ ConditionPointsSpeciaux(int o18c8, int seuil, unsigned op)
 	return ComparerEntiers(o18c8, seuil, op);
 }
 
+// FUN_00606b00 (le juge d'IsUsingDoor, l'emplacement 1 de la table de ConditionIsUsingDoor ; lue à l'assembleur de 0x606b00 à
+// 0x606b33, ret 4) : faux sans piéton (+8 de l'argument) ; faux si son mot +0x1dd4 (une entité) est nul ; faux si le genre de
+// cette entité (l'octet +0x108 & 7) n'est pas 6 ; vrai si son mot +0x184 n'est pas nul. `porte` est l'entité +0x1dd4 (nulle :
+// aucune), `genre` son +0x108 & 7, `o184` son +0x184.
+inline bool
+ConditionUtiliseUnePorte(bool pieton, bool porte, int genre, unsigned o184)
+{
+	if(!pieton || !porte) return false;
+	if(genre != 6) return false;
+	return o184 != 0;
+}
+
 // FUN_005fd650 (ConditionActionRequestButton), l'état du bouton d'une action : l'octet de son état (bit 0, bit 1) lu
 // selon le mode +8 : 3 : aucun des deux bits ; 2 : l'un des deux ; sinon : le bit 0.
 inline bool

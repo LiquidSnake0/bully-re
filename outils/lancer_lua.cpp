@@ -1736,6 +1736,9 @@ struct CJugeOutil : CJugeAction {
 			return r;
 		}
 		if(type == kDansDecl) return 0;
+		// IsUsingDoor (FUN_00606b00, ConditionUtiliseUnePorte) n'est pas branchée : l'outil n'a pas le mot +0x1dd4 d'un piéton
+		// (elle serait fausse), et la juger fausse change 1_02 (mesuré le 22.12 : « not IsUsingDoor » garde GIVE et RCV de
+		// Grapples.cat ; à 61,55 s la prise n'est plus lâchée et la mission échoue à 88,64 s). Elle reste -1 : docs/suite.md.
 		nonLues[type]++;
 		return -1;
 	}

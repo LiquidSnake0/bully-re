@@ -151,6 +151,10 @@ main(void)
 		VERIF(!ComparerEntiers(0, 0, 6) && !ComparerEntiers(0, 0, 0xffffffffu));
 		VERIF(ConditionPointsSpeciaux(4, 3, 5) && !ConditionPointsSpeciaux(4, 5, 5) && ConditionPointsSpeciaux(4, 4, 0));
 		printf("SpecialPoints (FUN_005fdab0) : le mot +0x18c8 du piéton comparé au seuil par FUN_005fb850, six opérateurs signés\n");
+		// IsUsingDoor (FUN_00606b00)
+		VERIF(ConditionUtiliseUnePorte(true, true, 6, 1) && !ConditionUtiliseUnePorte(true, true, 6, 0) && !ConditionUtiliseUnePorte(true, true, 4, 1));
+		VERIF(!ConditionUtiliseUnePorte(true, false, 6, 1) && !ConditionUtiliseUnePorte(false, true, 6, 1));
+		printf("IsUsingDoor (FUN_00606b00) : l'entité +0x1dd4 du piéton, de genre 6, au +0x184 non nul\n");
 		VERIF(ComparerCondition(0.2f, 0.2f, 4) && ComparerCondition(0.2f, 0.2f, 5) && !ComparerCondition(0.1f, 0.2f, 5) && !ComparerCondition(0.1f, 0.2f, 9));
 		VERIF(EtatBoutonCondition(1, 1) && !EtatBoutonCondition(2, 1) && EtatBoutonCondition(2, 2) && EtatBoutonCondition(0, 3) && !EtatBoutonCondition(1, 3));
 		// rand() du CRT : graine 1 → 41, puis 18467, 6334 (les premières valeurs connues de Visual C++).
