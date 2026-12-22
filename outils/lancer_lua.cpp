@@ -9113,7 +9113,10 @@ struct CSondeOutil : CRelevePieton {
 	}
 	CCollisionBalayee::SphereCol *SpheresCf3128() { return nil; }
 	int TestDeuxSpheres(const float *, const float *, const float *, const float *, bool, P::Contact *, bool, bool, bool, bool, bool, uint8, uint8 *, bool) { return 0; }
-	void PoserPosition(const float *) {}
+	// la pose de la position (0041c390) par la réponse de la méthode +0xa4 (arg5 nul : seulement dans la boucle des côtés) : suivie
+	// dans la copie (l'état, la matrice du joueur), sans agir sur le joueur
+	int poses = 0;
+	void PoserPosition(const float *p) { poses++; for(int i = 0; i < 3; i++){ etat.position[i] = p[i]; mp.m[12 + i] = p[i]; } }
 	void PietonTouche(Ent *) {}
 	void Paire(Ent *, P::Contact *, float) {}
 	bool EstPieton(const void *) { return false; }
@@ -9151,6 +9154,64 @@ SonderLeJoueur(CRelevePieton &r, const CSondePieton::Proches &pr, const CVector 
 	const float montee = CSolDuPieton::Montee(avant.z, &zPos);
 	const float pc[4] = {q->pos.x, q->pos.y, zPos, h};
 	CPlacementMatrice::Matrice(pc, courante.m);
+	// La boucle des côtés (CSolDuPieton::BoucleDesCotes, de 0x482456 à 0x4827f0), en observation. La matrice [esp+0xc0] : celle
+	// du joueur, sa ligne +0x30 à la position d'avant (`avant`, supposé +0x1564). Supposés : +0x13c0 levé (PedReset l'écrit à 1),
+	// [esp+0x17] nul (la caméra proche n'est pas suivie), 0xc2b110 et 0xc2b10c nuls (non suivis). +0x15f8 : celui du relevé.
+	// Le centre et le rayon : FUN_00466b50 et FUN_00465cc0 sur le modèle 0xcf312c, (0, 0, 1) au-dessus de la position et 1. Les
+	// deux parcours ont arg5 = 0 : la méthode +0xa4 fait sa réponse, et la position qu'elle pose (0041c390) est suivie dans la copie
+	// de la sonde ; le joueur de l'outil passe par sa propre entrée des piétons (FUN_0047af60 se passe elle-même). Rien n'agit :
+	// la position, le code de balayage et l'état de la copie sont rendus après, et le journal dit ce que la boucle ferait.
+	{
+		CRelevePieton::Ent *moiC = &s.ents[objets.size() + SCRIPT_PED_JOUEUR];
+		CCollisionBalayee::Matrice mc = courante;
+		mc.m[12] = avant.x; mc.m[13] = avant.y; mc.m[14] = avant.z;
+		s.mp = courante;
+		const CContactPieton::Etat etatAvant = s.etat;
+		s.etat.position[0] = q->pos.x; s.etat.position[1] = q->pos.y; s.etat.position[2] = zPos;
+		const uint16 codeAvant = codeDeBalayage;
+		struct CCotesOutil {
+			CSondeOutil *s; CRelevePieton::Ent *moi;
+			typedef CVolProjectile::ContactBalaye C;
+			void Delier(const void *) {}
+			uint16 Code() { return s->Code(); } void PoserCode(uint16 c) { s->PoserCode(c); } void ViderCodes() {}
+			void Centre(float *c) { c[0] = s->etat.position[0]; c[1] = s->etat.position[1]; c[2] = s->etat.position[2] + 1.0f; }
+			float Rayon() { return 1.0f; }
+			void PoserC2b10b(uint8) {}
+			bool Proches(const float *mat, const float *c, float r, C *k) { return CSondePieton::SondeProches(moi, mat, c, r, k, false, *s); }
+			bool Secteurs(const float *mat, const float *c, float r, C *k) { return CSondePieton::SondeSecteurs(moi, mat, c, r, k, false, *s); }
+			int NombreSecteurs() { return s->NombreSecteurs(moi); }
+			bool BalayerSecteur(const float *mat, int i, C *k) {
+				return CVolProjectile::BalayerSecteur(k, true, [&](int rang, C *l) { return CVolProjectile::BalayerListe(moi, mat, s->Liste(moi, i, rang), l, false, *s); });
+			}
+			uint32 C2b110() { return 0; } uint32 C2b10c() { return 0; } bool SauteOuGrimpe() { return s->SauteOuGrimpe(); }
+		} co{&s, moiC};
+		CSolDuPieton::Etat ec;
+		ec.position[0] = q->pos.x; ec.position[1] = q->pos.y; ec.position[2] = zPos;
+		ec.o13c0 = 1; ec.o15f8 = pr.o15f8 ? 1 : 0; ec.type = 0xd;
+		CVolProjectile::ContactBalaye kc;
+		uint32 compte = 0;
+		s.poses = 0;
+		const int passes = CSolDuPieton::BoucleDesCotes(ec, mc.m, &kc, &compte, false, co);
+		const bool repose = ec.position[0] != q->pos.x || ec.position[1] != q->pos.y || ec.position[2] != zPos;
+		const float *fin = repose ? ec.position : s.etat.position;
+		const CRelevePieton::Ent *te = (const CRelevePieton::Ent *)kc.entite;
+		static int avantPasses = 1, avantEnt = -1; static bool avantRepose = false;
+		const int clef = !te ? -1 : te->pieton >= 0 ? 100000 + te->pieton : te->objet;
+		static int images = 0; if(passes > 1) images++;
+		if(passes != avantPasses || repose != avantRepose || (passes > 1 && clef != avantEnt)){
+			const CVueObjet *d = te && te->objet >= 0 ? DonneesObjet(objets[te->objet].modele) : nil;
+			std::string nom = !te ? "rien" : te->pieton >= 0 ? "le piéton " + std::to_string(te->pieton) : d ? d->nom : "?";
+			printf("%6.2f s  la boucle des côtés (00481f20) : %d passe(s), dernier contact %s, %d pose(s) de la position%s ; le joueur "
+			       "serait en (%.3f, %.3f, %.3f), à %.3f m de (%.3f, %.3f, %.3f) ; %d image(s) avec contact jusqu'ici\n", maintenant / 1000.0, passes, nom.c_str(), s.poses,
+			       repose ? ", reposé à la position d'avant le pas" : "", fin[0], fin[1], fin[2],
+			       std::sqrt((fin[0] - q->pos.x) * (fin[0] - q->pos.x) + (fin[1] - q->pos.y) * (fin[1] - q->pos.y) + (fin[2] - zPos) * (fin[2] - zPos)),
+			       q->pos.x, q->pos.y, zPos, images);
+			avantPasses = passes; avantRepose = repose; avantEnt = clef;
+		}
+		codeDeBalayage = codeAvant;
+		s.etat = etatAvant;
+		s.poses = 0;
+	}
 	CSolDuPieton::MatriceDuSol(arg1.m, courante.m, avant.z, &zPos, montee);
 	const float pm[4] = {q->pos.x, q->pos.y, zPos, h};
 	CPlacementMatrice::Matrice(pm, s.mp.m);
