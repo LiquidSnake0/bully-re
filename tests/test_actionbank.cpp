@@ -155,6 +155,8 @@ main(void)
 		VERIF(ConditionUtiliseUnePorte(true, true, 6, 1) && !ConditionUtiliseUnePorte(true, true, 6, 0) && !ConditionUtiliseUnePorte(true, true, 4, 1));
 		VERIF(!ConditionUtiliseUnePorte(true, false, 6, 1) && !ConditionUtiliseUnePorte(false, true, 6, 1));
 		printf("IsUsingDoor (FUN_00606b00) : l'entité +0x1dd4 du piéton, de genre 6, au +0x184 non nul\n");
+		VERIF(ConditionBruleParLeFeu(-7) && !ConditionBruleParLeFeu(-1) && !ConditionBruleParLeFeu(7) && !ConditionBruleParLeFeu(0));
+		printf("DamageFromBurningFire (FUN_0065ab60) : l'arme du dernier coup reçu vaut -7\n");
 		VERIF(ComparerCondition(0.2f, 0.2f, 4) && ComparerCondition(0.2f, 0.2f, 5) && !ComparerCondition(0.1f, 0.2f, 5) && !ComparerCondition(0.1f, 0.2f, 9));
 		VERIF(EtatBoutonCondition(1, 1) && !EtatBoutonCondition(2, 1) && EtatBoutonCondition(2, 2) && EtatBoutonCondition(0, 3) && !EtatBoutonCondition(1, 3));
 		// rand() du CRT : graine 1 → 41, puis 18467, 6334 (les premières valeurs connues de Visual C++).

@@ -91,6 +91,15 @@ ConditionUtiliseUnePorte(bool pieton, bool porte, int genre, unsigned o184)
 	return o184 != 0;
 }
 
+// FUN_0065ab60 (le juge de DamageFromBurningFire, l'emplacement 1 de la table de ConditionDamageFromBurningFire ; lue à
+// l'assembleur de 0x65ab60 à 0x65ab71, ret 4) : « mov ecx,[eax+0x10] » : l'objet +0x10 de l'argument (le relevé du dernier coup
+// reçu), lu sans le tester ; « cmp word [ecx+0x5e],0xfff9 ; sete al » : vrai quand le mot +0x5e (l'arme du coup) vaut −7.
+inline bool
+ConditionBruleParLeFeu(short o5e)
+{
+	return (unsigned short)o5e == 0xfff9;
+}
+
 // FUN_005fd650 (ConditionActionRequestButton), l'état du bouton d'une action : l'octet de son état (bit 0, bit 1) lu
 // selon le mode +8 : 3 : aucun des deux bits ; 2 : l'un des deux ; sinon : le bit 0.
 inline bool

@@ -1010,6 +1010,13 @@ struct CJugeOutil : CJugeAction {
 		// juge son type et le genre du coup : 0, +0x68 et le genre 2 ou 3 ; 1, +0x68, +0x69 et le genre 2 ; 2, +0x69 et le genre 1 ;
 		// 3, le genre 4 ; un autre, faux.
 		static const uint32 kArmeDuCoup = ActionHash("CollisionWeaponType");
+		// DamageFromBurningFire (FUN_0065ab60, ConditionBruleParLeFeu) : l'arme du dernier coup reçu (+0x5e du relevé) vaut −7 ;
+		// sans coup, -1 (supposé, comme CollisionWeaponType).
+		static const uint32 kFeu = ActionHash("DamageFromBurningFire");
+		if(type == kFeu){
+			auto r = coups.find(ped);
+			return ConditionBruleParLeFeu((short)(r == coups.end() ? -1 : r->second.arme));
+		}
 		if(type == kArmeDuCoup){
 			auto r = coups.find(ped);
 			int32 arme = r == coups.end() ? -1 : r->second.arme, genre = r == coups.end() ? 0 : r->second.genre;
