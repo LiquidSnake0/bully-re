@@ -1,7 +1,7 @@
 // La réponse d'un piéton à la sonde du sol, dans 00481f20 (5 656 octets, ret 8 ; appelée par ProcessCollision 004839c0 et par
 // 00483540). Elle est lue à l'assembleur de l'appel de la sonde (0x48294e) à la remise de la référence du contact (0x483156),
 // et recréée ici par morceaux, dans l'ordre de l'assembleur. Ce qui précède l'appel (du début de 00481f20 à 0x48294e) n'est lu qu'en
-// partie : la montée (0x48240e) et la matrice de la sonde (0x48280b) ; la boucle des côtés par 0046c970 n'est pas lue.
+// partie : la montée (0x48240e), la boucle des côtés (de 0x482456 à 0x4827f0, lue le 22.12) et la matrice de la sonde (0x48280b).
 // Les fonctions qu'elle appelle passent par `m`.
 #pragma once
 #include "../objects/Projectiles.h"
@@ -60,6 +60,12 @@ struct CSolDuPieton {
 		int32 type = 0;                 // +0x1310 : 0xd pour le joueur
 		uint32 o1344 = 0, o138c = 0;    // +0x1344 (le drapeau 12) et +0x138c (invulnérable, 30)
 		uint32 o4cc = 0;                // +0x4cc (+0x110 du composant +0x3bc) : l'instant du dernier atterrissage dur
+		uint32 o13c0 = 0;               // +0x13c0 : non nul, la boucle des côtés fait ses quatre passes (écrit à 1 par PedReset)
+		uint32 o13a8 = 0, o13ac = 0;    // +0x13a8, +0x13ac : +0x13a8 levé et +0x13ac nul, le contact +0x1864 est oublié
+		float o1864[3] = {0, 0, 0};     // +0x1864 à +0x186c, et +0x1874 à +0x187c : remis au vecteur 0xbcc564
+		const void *o1870 = nullptr;    // +0x1870 : une référence, déliée et mise à nul avec eux
+		float o1874[3] = {0, 0, 0};
+		uint8 o15f8 = 0;                // +0x15f8 : levé, la boucle des côtés passe par les secteurs (FUN_0046c970)
 		Anneau anneau3bc;               // +0x4f0 à +0x504 (+0x134 à +0x148 du composant +0x3bc)
 	};
 
@@ -320,5 +326,82 @@ struct CSolDuPieton {
 		}
 		(void)m.Octet4255b0();
 		m.Oter(1.0f);
+	}
+	// Le passage de 0x482456 à 0x4827f0 : la boucle des côtés (lu à l'assembleur le 22.12 ; ebp vaut 0 depuis « xor ebp,ebp » en
+	// 0x481f29). Elle vient après la montée (0x48240e) et avant la matrice de la sonde du sol (0x48280b).
+	// - Le nombre de passes [esp+0x10] : 4 quand +0x13c0 n'est pas nul (« mov ebx,0x4 ; jne »), sinon 0 (« xor ebx,ebx »). Dans
+	//   le désassemblage, +0x13c0 n'est écrit qu'à 1 : par PedReset (006162d0, en 0x616444), par 006ac910 et par 006acba0.
+	// - +0x13a8 non nul et +0x13ac nul (0x48246d) : +0x13a8 à 0 ; +0x1864 et +0x1874 reçoivent le vecteur 0xbcc564 (dans le bss :
+	//   supposé nul) ; la référence +0x1870, non nulle, est déliée (00465690 avec l'adresse du champ) puis mise à nul.
+	// - Le contact [esp+0x104] mis à zéro à la main (0x4824e3) : le point et la normale nuls, la référence nulle, la fraction au
+	//   réel 0x9009b8 (FLT_MAX). Sans passe (« jle 0x4827f2 ») : rien d'autre.
+	// - Chaque passe (ebp de 0 au nombre, 0x48252b) : le code de balayage (le mot 0xc1ae88) monte de 1, ou repart à 1 après
+	//   FUN_0045d6f0 quand il vaut 0xffff ; le centre [esp+0x34] par FUN_00466b50 et le rayon par FUN_00465cc0 (arrondi par
+	//   « fstp [esp+0x1c] ») ; bl = 0. Puis :
+	//   - +0x15f8 nul (0x482567) : si l'octet [esp+0x17] est levé (posé à 0 en 0x482251, à 1 en 0x48232f, dans le passage de la
+	//     caméra proche : non lu), l'octet 0xc2b10b à 1, FUN_0047ab70 puis FUN_0047af60 (la matrice [esp+0xc0], le centre, le
+	//     rayon, le contact [esp+0x104], 0), le code de balayage monte encore, 0xc2b10b à 0 ; puis, dans tous les cas, FUN_0047ab70
+	//     puis FUN_0047af60 avec les mêmes arguments. Chacune vraie lève bl. Leur arg5 est 0 (« push 0x0 ») : la méthode +0xa4 fait
+	//     toute sa réponse (CContactPieton), et FUN_0047af60 teste aussi les piétons.
+	//   - +0x15f8 levé (0x482665) : la même chose, l'appel des deux parcours remplacé par, pour chaque secteur de la liste +0x178
+	//     (le secteur en +8 du nœud, le suivant en +0x10), la fraction du contact remise à FLT_MAX (« fstp [esp+0x130] » après deux
+	//     push : +0x24 du contact) et FUN_0046c970(la matrice, le secteur, le contact, 0, 1) (« push 0x1 ; push 0x0 »).
+	//   - bl nul (0x48272b) : la boucle s'arrête.
+	//   - bl levé : le compte [esp+0x18] monte de 1 (0x482735). À la dernière passe (ebp = nombre − 1), ou pour le joueur
+	//     (+0x1310 = 0xd) quand le mot 0xc2b110 est strictement au-dessus du mot 0xa33944 (12 dans le fichier ; cette lecture est la seule occurrence
+	//     de son adresse ; « jbe » : sans signe), que le mot
+	//     0xc2b10c n'est pas nul (« jbe ») et que FUN_00476c20 (SauteOuGrimpe) est fausse : la position reçoit la ligne +0x30 de
+	//     [esp+0xc0] (0x482779 : la position d'avant le pas, +0x1564) : la ligne +0x30 de la matrice +0x14 si elle existe (son
+	//     quatrième mot reçoit [esp+0x30], non suivi) et, dans tous les cas, +4, +8, +0xc ; le compte est remis à 0 ; la boucle
+	//     s'arrête. Sinon la passe suivante.
+	// 0xc2b110 compte (de 1, « add eax,ebx ») dans 00483540 (0x483453) et y est remis à 0 (0x4834b4, 0x4834de, 0x4834ec) ; mis à 0
+	// avec 0xc2b10c par 004750b3 (le joueur). Rend le nombre de passes faites.
+	// `m` porte : Delier(e) (00465690), Code(), PoserCode(c), ViderCodes() (FUN_0045d6f0), Centre(c) (FUN_00466b50), Rayon()
+	// (FUN_00465cc0), PoserC2b10b(o), Proches(matrice, centre, rayon, contact) et Secteurs(matrice, centre, rayon, contact)
+	// (FUN_0047ab70 et FUN_0047af60 avec arg5 = 0), NombreSecteurs(), BalayerSecteur(matrice, s, contact) (FUN_0046c970 avec 0 et 1),
+	// C2b110(), C2b10c(), SauteOuGrimpe() (FUN_00476c20).
+	template<class M>
+	static int BoucleDesCotes(Etat &moi, const float *matrice, Contact *contact, uint32 *compte, bool procheCamera, M &m) {
+		const int passes = moi.o13c0 != 0 ? 4 : 0;
+		if(moi.o13a8 != 0 && moi.o13ac == 0){
+			moi.o13a8 = 0;
+			for(int i = 0; i < 3; i++){ moi.o1864[i] = 0.0f; moi.o1874[i] = 0.0f; }
+			if(moi.o1870){ m.Delier(moi.o1870); moi.o1870 = nullptr; }
+		}
+		for(int i = 0; i < 3; i++){ contact->point[i] = 0.0f; contact->normale[i] = 0.0f; }
+		contact->entite = nullptr;
+		contact->fraction = 3.4028234663852886e+38f;
+		auto monterCode = [&]{ bool remis = false; const uint16 c = CVolProjectile::CodeDeBalayage(m.Code(), &remis); if(remis) m.ViderCodes(); m.PoserCode(c); };
+		int faites = 0;
+		for(int p = 0; p < passes; p++){
+			faites++;
+			monterCode();
+			float centre[3];
+			m.Centre(centre);
+			const float rayon = m.Rayon();
+			bool touche = false;
+			auto parcourir = [&]{
+				if(!moi.o15f8){
+					if(m.Proches(matrice, centre, rayon, contact)) touche = true;
+					if(m.Secteurs(matrice, centre, rayon, contact)) touche = true;
+				}else{
+					const int ns = m.NombreSecteurs();
+					for(int s = 0; s < ns; s++){
+						contact->fraction = 3.4028234663852886e+38f;
+						if(m.BalayerSecteur(matrice, s, contact)) touche = true;
+					}
+				}
+			};
+			if(procheCamera){ m.PoserC2b10b(1); parcourir(); monterCode(); m.PoserC2b10b(0); }
+			parcourir();
+			if(!touche) break;
+			(*compte)++;
+			if(p == passes - 1 || (moi.type == 0xd && m.C2b110() > 12u && m.C2b10c() != 0 && !m.SauteOuGrimpe())){
+				for(int i = 0; i < 3; i++) moi.position[i] = matrice[12 + i];
+				*compte = 0;
+				break;
+			}
+		}
+		return faites;
 	}
 };

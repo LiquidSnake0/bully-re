@@ -1720,6 +1720,48 @@ main(void)
 		  pieton[14] = 4.5f; float z4 = 4.5f; S::MatriceDuSol(mz, pieton, 4.0f, &z4, S::Montee(4.0f, &z4)); VERIF(mz[14] == 4.5f && z4 == 4.5f);
 		  S::MatriceDuSol(mz, pieton, 6.0f, &z4, 0.0f); VERIF(mz[14] == 6.0f && z4 == 4.5f); }
 		printf("la montée et la matrice de la sonde du sol (00481f20) : 5 cm au-dessus de la hauteur d'avant quand il descend, un balayage vertical\n");
+		// la boucle des côtés (de 0x482456 à 0x4827f0)
+		{
+			struct Cotes {
+				std::string j; int touches = 0; uint16 code = 0xfffe; uint32 c2b110 = 0, c2b10c = 0; bool saute = false; int ns = 2;
+				void Delier(const void *){ j += "d"; }
+				uint16 Code(){ return code; } void PoserCode(uint16 c){ code = c; } void ViderCodes(){ j += "v"; }
+				void Centre(float *c){ c[0] = 1; c[1] = 2; c[2] = 3; } float Rayon(){ return 1.0f; }
+				void PoserC2b10b(uint8 o){ j += o ? "[" : "]"; }
+				bool Un(){ if(touches > 0){ touches--; return true; } return false; }
+				bool Proches(const float *, const float *ce, float r, S::Contact *){ j += "p"; return ce[2] == 3.0f && r == 1.0f && Un(); }
+				bool Secteurs(const float *, const float *, float, S::Contact *){ j += "s"; return false; }
+				int NombreSecteurs(){ return ns; }
+				bool BalayerSecteur(const float *, int, S::Contact *c){ VERIF(c->fraction == 3.4028234663852886e+38f); c->fraction = 0.5f; j += "B"; return Un(); }
+				uint32 C2b110(){ return c2b110; } uint32 C2b10c(){ return c2b10c; } bool SauteOuGrimpe(){ j += "g"; return saute; }
+			};
+			float mc[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 7, 8, 9, 0};
+			auto boucle = [&](Cotes &m, S::Etat &e, uint32 &compte, bool camera){
+				e.position[0] = 1; e.position[1] = 2; e.position[2] = 3;
+				S::Contact c; c.fraction = 0.25f; c.normale[2] = 1.0f;
+				const int n = S::BoucleDesCotes(e, mc, &c, &compte, camera, m);
+				VERIF(c.normale[2] == 0.0f && c.entite == nullptr);
+				return n; };
+			// +0x13c0 nul : aucune passe ; +0x13a8 levé et +0x13ac nul : le contact +0x1864 oublié, la référence déliée
+			{ Cotes m; S::Etat e; uint32 k = 5; e.o13a8 = 3; e.o1864[1] = 2.0f; e.o1874[2] = 4.0f; e.o1870 = &e;
+			  VERIF(boucle(m, e, k, false) == 0 && m.j == "d" && e.o13a8 == 0 && e.o1864[1] == 0.0f && e.o1874[2] == 0.0f && e.o1870 == nullptr && k == 5 && m.code == 0xfffe); }
+			{ Cotes m; S::Etat e; uint32 k = 0; e.o13a8 = 3; e.o13ac = 1; e.o1870 = &e; VERIF(boucle(m, e, k, false) == 0 && m.j.empty() && e.o13a8 == 3 && e.o1870 == &e); }
+			// rien touché : une passe, le code de balayage monté (0xffff, puis 1 après 0045d6f0 à la passe suivante)
+			{ Cotes m; S::Etat e; e.o13c0 = 1; uint32 k = 5; VERIF(boucle(m, e, k, false) == 1 && m.j == "ps" && k == 5 && m.code == 0xffff && e.position[0] == 1.0f); }
+			// deux passes qui touchent, la troisième non : le compte monte de 2, la position reste
+			{ Cotes m; S::Etat e; e.o13c0 = 1; m.touches = 2; uint32 k = 0; VERIF(boucle(m, e, k, false) == 3 && m.j == "psvpsps" && k == 2 && e.position[2] == 3.0f && m.code == 2); }
+			// toujours touché : quatre passes, la position reposée sur la ligne +0x30 de la matrice, le compte remis à 0
+			{ Cotes m; S::Etat e; e.o13c0 = 1; m.touches = 99; uint32 k = 0; VERIF(boucle(m, e, k, false) == 4 && k == 0 && e.position[0] == 7.0f && e.position[1] == 8.0f && e.position[2] == 9.0f); }
+			// le joueur, 0xc2b110 au-dessus de 12, 0xc2b10c non nul, pas de saut : reposé dès la première passe ; 12 ne suffit pas
+			{ Cotes m; S::Etat e; e.o13c0 = 1; e.type = 0xd; m.touches = 99; m.c2b110 = 13; m.c2b10c = 1; uint32 k = 3; VERIF(boucle(m, e, k, false) == 1 && m.j == "psg" && k == 0 && e.position[0] == 7.0f); }
+			{ Cotes m; S::Etat e; e.o13c0 = 1; e.type = 0xd; m.touches = 99; m.c2b110 = 12; m.c2b10c = 1; uint32 k = 0; VERIF(boucle(m, e, k, false) == 4 && m.j.find('g') == std::string::npos); }
+			{ Cotes m; S::Etat e; e.o13c0 = 1; e.type = 0xd; m.touches = 99; m.c2b110 = 13; m.c2b10c = 1; m.saute = true; uint32 k = 0; VERIF(boucle(m, e, k, false) == 4); }
+			// +0x15f8 levé : chaque secteur par 0046c970, la fraction remise à FLT_MAX avant chacun
+			{ Cotes m; S::Etat e; e.o13c0 = 1; e.o15f8 = 1; uint32 k = 0; VERIF(boucle(m, e, k, false) == 1 && m.j == "BB"); }
+			// la caméra proche ([esp+0x17]) : les deux parcours sous 0xc2b10b levé, le code qui monte, puis les deux encore
+			{ Cotes m; S::Etat e; e.o13c0 = 1; m.code = 3; uint32 k = 0; VERIF(boucle(m, e, k, true) == 1 && m.j == "[ps]ps" && m.code == 5); }
+		}
+		printf("la boucle des côtés (00481f20) : quatre passes au plus tant que les parcours touchent, puis la position d'avant le pas\n");
 		// la pose au contact (de 0x482a22 à 0x482c73)
 		VERIF(fabsf(S::SeuilC2b1a8() - 0.9396926f) < 1e-6f);
 		struct Liens {
