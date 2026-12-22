@@ -2574,3 +2574,44 @@ Méthode, tableaux et limites dans `docs/classement.md`.
   Ni README, ni `tools/avancement.py`, ni `docs/avancement.md` touchés ; rien dans `src/`, `outils/`, `tests/`.
 - **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; aucune compilation, aucune mission (pas
   de code de moteur touché). Aucun stash. Disque : 3,6 To libres.
+
+## 22.12.2026, séance 1 (de 19 h 44 à 20 h 20)
+
+Le point 0 de `docs/suite.md` : la boucle des côtés de 00481f20, puis les conditions que 1_02 juge -1 (le point 0 b).
+Neuf commits de moteur, un de docs.
+
+- **7883afa** : la boucle des côtés lue de 0x482456 à 0x4827f0 et recréée (CSolDuPieton::BoucleDesCotes) : quatre passes quand
+  +0x13c0 n'est pas nul, FUN_0047ab70 et FUN_0047af60 avec arg5 = 0 (ou FUN_0046c970 par secteur avec +0x15f8), arrêt à la
+  première passe sans contact, la position d'avant le pas à la dernière (ou pour le joueur avec 0xc2b110 > 12, 0xc2b10c et
+  sans saut). test_armes.
+- **64d86c9** : appelée par l'outil en observation (SonderLeJoueur) ; la pose de la position (0041c390) suivie dans la copie.
+  Mesuré : contacts presque tous avec des piétons (FUN_0047af60 avec arg5 = 0 ne les passe plus) ; 1_02 644 images, trois
+  reposes dans 1_03 et dans 1_05, la citrouille de 1_05 à 117,35 s.
+- **4875595** : elle agit : la position où elle finit est posée sur le joueur, son compte passe à la sonde du sol. Le joueur est
+  repoussé des piétons (1_02 16 images au lieu de 644) ; 1_03 à 146,32 s, 1_05 à 182,29 s, 1_07 à 151,73 s.
+- **f8aa661** : FUN_00485900 (CScriptPedPool::QuitterSonMeneur ; FUN_00485820 détachée en Renvoye). test_scriptpeds.
+- **e4c9ee5** : FUN_005ff940, PlayerInTriggerVolume (CDatPools::ConditionDansDeclencheur), jugée dans 1_02 et 1_05.
+- **fc3b2fa** : FUN_005ff8d0, InTriggerVolume, jugée dans 1_01, 1_03, 1_04 (CafTrigger, absent des déclencheurs de l'outil).
+- **e2ce568** : FUN_005fb850 (le comparateur entier, par sa table de six sauts), FUN_005fbb50, FUN_005fdab0 (SpecialPoints ;
+  +0x18c8 non suivi : reste -1). test_actionbank.
+- **1455711** : FUN_00606b00, IsUsingDoor, recréée et gardée à -1 : la juger fausse fait échouer 1_02 (« not IsUsingDoor »
+  garde GIVE et RCV de Grapples.cat ; la commande de la prise repose sur la liste inconnue). Le prochain chantier.
+- **6f0ee26** : FUN_0065ab60, DamageFromBurningFire (l'arme du coup à −7), jugée fausse dans cinq missions.
+- **Essais défaits** : le premier essai de 4875595 posait le joueur en (0, 0, 0) (la position lue après avoir rendu l'état de
+  la copie : 1_04, 1_05, 1_06_01, 1_07 en échec), corrigé avant le commit ; IsUsingDoor branchée (1_02 en échec à 88,64 s),
+  défaite dans 1455711.
+- **Mes erreurs** : (1) le message de 4875595 nomme 0x4829ad comme l'endroit où la sonde du sol lit le compte : c'est 0x48295b
+  (« cmp DWORD PTR [esp+0x18],0x0 »), lu après le push ; (2) le message de e2ce568 dit que PedSetSpecial (00474200) augmente
+  +0x18c8 en 0x474287 : 00474200 fait 121 octets et finit avant, 0x474287 et 0x4742d2 sont dans la fonction suivante (non
+  nommée) ; (3) dans 1455711, « lu par 004812d0 (0x481ed2), 0045eb4a, 004909b0, 00492127 » mêle une fonction et des adresses
+  d'instructions : 0x45eb4a, 0x4909b0, 0x492127 sont des instructions ; (4) un premier jet de 64d86c9 comparait les entités par
+  leur adresse dans une copie refaite à chaque image (des lignes de journal en trop), remplacé par leur rang avant le commit.
+- **Les comptes** : `tools/avancement.py --court` avant chaque commit, README et `docs/avancement.md` réécrits par
+  `tools/avancement.py` aux commits qui changent le compte. Départ : code du jeu 1 464 / 14 463 (10,1 % des fonctions, 13,9 %
+  du code), exe entier 1 479 / 20 819 (7,1 %, 9,6 %), 2 395 comprises (14,2 %). Arrivée : code du jeu 1 472 / 14 463 (10,2 %,
+  13,9 %), exe entier 1 487 / 20 819 (7,1 %, 9,6 %), 2 402 comprises (14,2 %).
+- **Outils** : `export/index.sqlite` et `build/bully.asm` présents, rien régénéré ; 005fb850 relue par objdump (l'index la
+  découpe à 0x5fb855). Aucun stash. Disque : 3,6 To libres.
+- **Chronos** : `1_01` à 10,46 s, `1_02` à 118,93 s, `1_03` à 146,32 s (aux briques 148,17 s), `1_04` à 60,92 s, `1_05` à
+  182,29 s, `1_06_01` à 61,81 s, `1_07` à 151,73 s, toutes réussies, 0 mort du joueur. Tests sans le jeu : 0 en erreur ; avec
+  le jeu : 47 essais, 0 en erreur.

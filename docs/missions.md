@@ -1172,3 +1172,14 @@ neuf commits de moteur, ne bougent pas : `1_01` à 10,46 s, `1_02` à 118,93 s, 
 `1_04` à 60,92 s, `1_05` à 182,00 s, `1_06_01` à 61,81 s et `1_07` à 150,97 s, toutes réussies, le joueur ne mourant dans
 aucune.
 
+Le 22.12 (séance 1), aucune commande ne change. **La boucle des côtés de 00481f20 agit sur le joueur** (4875595) : il est
+repoussé des piétons qu'il touche (« la boucle des côtés (00481f20) : n passe(s), dernier contact … ; le joueur est mis en … ») :
+`1_02` 16 images avec contact (journal identique à celui d'avant), `1_03` 80 (aux briques 65), `1_04` 11 (identique), `1_05` 163
+dont une repose à la position d'avant le pas (113,36 s, contre le piéton 9 ; le joueur ne passe plus sur la citrouille),
+`1_06_01` 18, `1_07` 51. Les trajets du joueur s'en trouvent décalés : `1_03` réussit à 146,32 s au lieu de 146,12 s (aux
+briques 148,17 s au lieu de 147,97 s), `1_05` à 182,29 s au lieu de 182,00 s, `1_07` à 151,73 s au lieu de 150,97 s ; `1_01`
+à 10,46 s, `1_02` à 118,93 s, `1_04` à 60,92 s et `1_06_01` à 61,81 s ne bougent pas ; toutes réussies, le joueur ne mourant
+dans aucune. Les conditions PlayerInTriggerVolume (`1_02`, `1_05`), InTriggerVolume (`1_01`, `1_03`, `1_04`) et
+DamageFromBurningFire sont jugées (fausses) au lieu de -1. **La commande de la prise de `1_02` repose sur une liste inconnue** :
+jugée fausse (sa vraie valeur dans l'outil), IsUsingDoor fait échouer `1_02` à 88,64 s ; elle reste jugée -1 (docs/suite.md,
+point 0).

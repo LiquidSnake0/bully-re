@@ -669,12 +669,30 @@ CScriptPedPool::RenvoyerAllie(int meneur, int allie)
 	if(a->suiveur >= 0 && a->suiveur != allie) RenvoyerAllie(allie, a->suiveur);   // ecx = l'allié + 0x2f0
 	if(m->suiveur != allie) return false;
 	a->meneur = -1;
-	// FUN_00485820 : FUN_004852e0 (le marqueur et la barre de santé, non suivis), FUN_004851f0 (le rappel Lua +0x141c, non
-	// suivi), +0x318, +0x13c8, +0x14d0 à 1, +0x14ec et +0x153c à 0, la laisse lâchée (FUN_004998f0) ; puis +0x2f8 du meneur.
-	a->etatAllie = 1; a->sprintSansFin = true; a->groupe14ec = 0;
-	if(a->laisse != 0){ a->laisse = 0; a->laissePieton = -1; }
+	Renvoye(allie);
 	m->suiveur = -1;
 	return true;
+}
+
+void
+CScriptPedPool::Renvoye(int handle)
+{
+	// FUN_00485820 : FUN_004852e0 (le marqueur et la barre de santé, non suivis), FUN_004851f0 (le rappel Lua +0x141c, non
+	// suivi), +0x318, +0x13c8, +0x14d0 à 1, +0x14ec et +0x153c à 0, la laisse lâchée (FUN_004998f0).
+	CScriptPed *a = Acceder(handle);
+	if(a == nil) return;
+	a->etatAllie = 1; a->sprintSansFin = true; a->groupe14ec = 0;
+	if(a->laisse != 0){ a->laisse = 0; a->laissePieton = -1; }
+}
+
+bool
+CScriptPedPool::QuitterSonMeneur(int handle)
+{
+	// FUN_00485900 (ecx = le groupe +0x2f0 du piéton)
+	CScriptPed *p = Acceder(handle);
+	Renvoye(handle);
+	if(p == nil || p->meneur < 0) return false;
+	return RenvoyerAllie(p->meneur, handle);
 }
 
 bool

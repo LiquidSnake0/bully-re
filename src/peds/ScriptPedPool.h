@@ -647,6 +647,14 @@ public:
 	// FUN_004851f0, le rappel Lua +0x141c ; +0x318, +0x13c8 et +0x14d0 à 1, +0x14ec et +0x153c à 0, la laisse lâchée s'il en a
 	// une, FUN_004998f0) et le suiveur du meneur (+0x2f8) vidé. Vrai s'il était le suiveur direct.
 	bool RenvoyerAllie(int meneur, int allie);
+	// FUN_00485820(piéton) (cdecl par sa pile, ret 4 ; lue à l'assembleur de 0x485820 à 0x48587a) : rien pour un piéton nul ; les
+	// champs du renvoi (ci-dessus). RenvoyerAllie l'appelle sur l'allié.
+	void Renvoye(int handle);
+	// FUN_00485900 (ecx = le groupe +0x2f0 du piéton, lue à l'assembleur de 0x485900 à 0x485925, 38 octets) : FUN_00485820 sur le
+	// piéton lui-même (le mot +0 du groupe, « push eax ; call 0x485820 ») ; puis, sans meneur (+4 du groupe, +0x2f4 du piéton,
+	// nul), faux (« xor al,al ») ; sinon FUN_00485880 sur le groupe du meneur (« lea ecx,[eax+0x2f0] ») avec le piéton, et son
+	// octet rendu. Le piéton quitte son meneur. FUN_00485930 l'appelle (CSolDuPieton::Noter, `m.F485900`).
+	bool QuitterSonMeneur(int handle);
 	// FUN_00485410 : le premier meneur de la chaîne (en remontant les +0x2f4), -1 sans meneur.
 	int PremierMeneur(int handle) const;
 	// FUN_004853e0 (ecx = le groupe +0x2f0 d'un piéton ; lue à l'assembleur de 0x4853e0 à 0x48540f, 48 octets) : faux sans meneur
